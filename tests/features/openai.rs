@@ -1,7 +1,7 @@
 use shodan::settings::build_settings;
 
 use super::support::{
-    LOGIN_PORT, RecordedProvider, TestHome, create_home, read_bottom_line, read_history,
+    LOGIN_PORT, RecordedProvider, create_home, create_openai_home, read_bottom_line, read_history,
     receive_request, run_test_application, run_test_application_with_configured_clipboard,
     send_response_bytes,
 };
@@ -60,29 +60,6 @@ fn get_login_state(screen: &ratatui::buffer::Buffer) -> String {
         .expect("the authorization URL contains state")
         .1
         .into_owned()
-}
-
-pub(crate) fn create_openai_home(address: &str) -> TestHome {
-    let home = create_home(serde_json::json!({
-        "default_provider": "openai",
-        "providers": {"openai": {
-            "address": address,
-            "authentication_address": address,
-            "default_model": "gpt-6.1-terra",
-            "models": [{"name": "gpt-6.1-terra", "thinking_level": "high"}, {"name": "gpt-6-luna", "thinking_level": "max"}]
-        }}
-    }));
-    std::fs::write(
-        home.path().join(".shodan/openai.json"),
-        serde_json::json!({
-            "type": "oauth", "access": "recorded-access", "refresh": "recorded-refresh",
-            "expires": 4_102_444_800_000_u64, "clientId": "recorded-client",
-            "scopes": ["chatgpt.tokens.use.direct"]
-        })
-        .to_string(),
-    )
-    .expect("the credentials can be written");
-    home
 }
 
 #[tokio::test]

@@ -3,7 +3,7 @@ use super::{
         RecordedProvider, create_home, read_bottom_line, read_screen, receive_request_or_error,
         run_test_application,
     },
-    support::{read_tool_history, send_scenario_response},
+    super::support::{read_tool_history, send_scenario_response},
 };
 use shodan::settings::build_settings;
 

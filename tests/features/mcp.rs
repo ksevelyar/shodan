@@ -1,5 +1,5 @@
 use super::{
-    openai::create_openai_home,
+    support::create_openai_home,
     support::{
         MockedBlenderMcp, RecordedProvider, read_history, receive_request,
         run_test_application_with_server, send_response_bytes,

@@ -4,7 +4,7 @@ use ratatui::buffer::Buffer;
 use shodan::settings::build_settings;
 
 use super::super::{
-    openai::create_openai_home,
+    support::create_openai_home,
     support::{
         RecordedProvider, read_history, receive_request, run_test_application, send_response_bytes,
     },

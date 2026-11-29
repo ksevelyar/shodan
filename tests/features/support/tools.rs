@@ -1,14 +1,10 @@
+use super::{
+    CapturedRequest, RecordedProvider, create_openai_home, read_bottom_line, read_history,
+    receive_request, run_test_application, send_response_bytes,
+};
 use std::{fs, path::Path};
 
-use super::super::{
-    openai::create_openai_home,
-    support::{
-        CapturedRequest, RecordedProvider, read_history, receive_request, run_test_application,
-        send_response_bytes,
-    },
-};
-
-pub(crate) async fn send_scenario_response(
+pub async fn send_scenario_response(
     request: &CapturedRequest,
     scenario: &str,
     response_number: usize,
@@ -19,7 +15,7 @@ pub(crate) async fn send_scenario_response(
         fs::read_to_string(&path).expect("the scenario has a recorded provider response");
     send_response_bytes(request, &response).await;
 }
-pub(crate) async fn run_tool_scenario(
+pub async fn run_tool_scenario(
     scenario: &str,
     tool: &str,
     prompt: &str,
@@ -76,13 +72,13 @@ pub(crate) async fn run_tool_scenario(
     application
         .wait_for_screen(|screen| {
             read_history(screen).contains(&expected_response)
-                && super::super::support::read_bottom_line(screen).contains('⏱')
+                && read_bottom_line(screen).contains('⏱')
         })
         .await;
     (output, screen)
 }
 
-pub(crate) fn prepare_scenario(directory: &str, scenario: &str) -> std::path::PathBuf {
+pub fn prepare_scenario(directory: &str, scenario: &str) -> std::path::PathBuf {
     let path = Path::new("target").join(directory).join(scenario);
     if path.exists() {
         fs::remove_dir_all(&path).expect("previous scenario can be removed");
@@ -91,7 +87,7 @@ pub(crate) fn prepare_scenario(directory: &str, scenario: &str) -> std::path::Pa
     path
 }
 
-pub(crate) fn read_tool_history(screen: &ratatui::buffer::Buffer) -> String {
+pub fn read_tool_history(screen: &ratatui::buffer::Buffer) -> String {
     (0..screen.area.height.saturating_sub(4))
         .filter(|&row| screen[(0, row)].bg != ratatui::style::Color::Rgb(35, 30, 39))
         .map(|row| {

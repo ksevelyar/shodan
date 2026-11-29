@@ -109,13 +109,11 @@ pub struct ApplicationSettings {
 }
 
 impl ApplicationSettings {
-    #[must_use]
     pub fn with_blender_server_command(mut self, command: Option<Vec<String>>) -> Self {
         self.blender_server_command = command;
         self
     }
 
-    #[must_use]
     pub fn with_clipboard_command(mut self, command: Vec<String>) -> Self {
         self.clipboard_command = Some(command);
         self

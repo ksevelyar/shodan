@@ -1,5 +1,5 @@
-#[path = "../tests/features/support/shared.rs"]
-mod support;
+#[path = "../tests/features/support.rs"]
+pub mod support;
 
 use std::{
     path::Path,
