@@ -83,3 +83,9 @@
 * User moves the cursor left through the message to the first line.
 * User sees the first line and the cursor in the input.
 * User presses Enter and sees all 12 lines in the conversation.
+
+
+### 9. User reads long hyphenated text
+
+* User sends a long message containing hyphens.
+* User sees the complete message in the conversation.
