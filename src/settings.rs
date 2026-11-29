@@ -11,7 +11,7 @@ use crate::{
     application::ApplicationError,
     models::Model,
     providers::{self, ProviderSelection as ProviderChoice, ProviderSettings},
-    session::Session,
+    sessions::Session,
 };
 
 #[derive(Clone, Deserialize)]

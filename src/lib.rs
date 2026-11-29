@@ -5,6 +5,6 @@ pub mod interface;
 mod mcp;
 mod models;
 mod providers;
-mod session;
+mod sessions;
 pub mod settings;
 pub mod tools;

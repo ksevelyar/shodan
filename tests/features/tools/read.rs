@@ -146,7 +146,6 @@ async fn user_reads_multiple_files() {
     for path in [
         "doc/architecture.md",
         "src/application.rs",
-        "src/session.rs",
         "src/chats.rs",
         "src/events.rs",
     ] {

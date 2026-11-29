@@ -37,7 +37,7 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 use crate::{
     application::ApplicationError,
     chats::Message,
-    session::{Session, Statistics},
+    sessions::{Session, Statistics},
     tools::{ToolCall, ToolOutput},
 };
 
@@ -1212,7 +1212,7 @@ fn draw_status(
     area: Rect,
     statistics: &Statistics,
     response_started: Option<tokio::time::Instant>,
-    session: &crate::session::Session,
+    session: &crate::sessions::Session,
 ) {
     let sent = statistics
         .prompt_tokens

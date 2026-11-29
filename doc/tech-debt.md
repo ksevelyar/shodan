@@ -11,14 +11,14 @@ A facade here is the interface available to other first-level modules, including
 - **Responsibility:** assemble application state and run the selected application mode.
 - **Jobs:** create a session and event channel, connect Blender, start interactive or single-prompt execution, start login, interpret interface actions, and restore the terminal.
 - **Facade:** `build`, `run`, `handle_action`, `Application`, and `ApplicationError`; it also re-exports `Events`, `Interface`, and `TerminalMode`.
-- **Coupling:** owns a `Session`, request task, event sender, mode, tool queue, and Blender connection. Calls `chats`, `events`, `interface`, `mcp`, `session`, and the nested `providers::openai` module. Other modules share its error type, while `chats` and `events` access application state.
+- **Coupling:** owns a `Session`, request task, event sender, mode, tool queue, and Blender connection. Calls `chats`, `events`, `interface`, `mcp`, `sessions`, and the nested `providers::openai` module. Other modules share its error type, while `chats` and `events` access application state.
 
 ### `chats`
 
 - **Responsibility:** conversation messages and the lifecycle of a response.
 - **Jobs:** construct initial messages, submit and abort responses, apply background events, sequence tool calls, and persist conversation changes through the session.
 - **Facade:** `Message`, `build_chat`, `send_message`, `abort_response`, and `apply_event`.
-- **Coupling:** directly changes `Application` and `Session` fields; calls `providers`, `tools`, `mcp`, and `session` operations. `Message` is shared with `events`, `interface`, `providers`, and `session`. Provider-specific response items are retained as JSON in model messages.
+- **Coupling:** directly changes `Application` and `Session` fields; calls `providers`, `tools`, `mcp`, and `sessions` operations. `Message` is shared with `events`, `interface`, `providers`, and `sessions`. Provider-specific response items are retained as JSON in model messages.
 
 ### `events`
 
@@ -46,7 +46,7 @@ A facade here is the interface available to other first-level modules, including
 - **Responsibility:** model configuration and thinking levels.
 - **Jobs:** represent model names and optional thinking levels; convert a thinking level to its provider value.
 - **Facade:** `Model`, `ThinkingLevel`, and `ThinkingLevel::as_provider_value`.
-- **Coupling:** `settings`, `providers`, and `session` share model types; `providers` and `interface` call the conversion method.
+- **Coupling:** `settings`, `providers`, and `sessions` share model types; `providers` and `interface` call the conversion method.
 
 ### `providers`
 
@@ -55,7 +55,7 @@ A facade here is the interface available to other first-level modules, including
 - **Facade:** `build`, `stream_response`, `Provider`, `ProviderSettings`, `ProviderSelection`, `ProviderConnection`, `Provider::get_name`, `Provider::get_openai_authentication_address`, and `ProviderSelection::get_name`. Its `llama` and `openai` nested modules are also crate-visible; other first-level modules call their default-definition and login functions directly.
 - **Coupling:** consumes `Message`, model and tool types, emits `Event` through a channel, and uses `ApplicationError`. OpenAI login calls `settings` and `interface`. `settings` uses nested provider definitions, while `application` starts nested OpenAI login. Nested `llama` and `openai` implement their respective protocols.
 
-### `session`
+### `sessions`
 
 - **Responsibility:** active and saved conversation session state.
 - **Jobs:** construct and save sessions, restore selections, manage prompt contexts and model selection, and track messages, turns, and statistics.
@@ -90,14 +90,14 @@ flowchart LR
     application --> interface
     application --> mcp
     application --> providers
-    application --> session
+    application --> sessions
     application --> settings
     application --> tools
     chats --> application
     chats --> events
     chats --> mcp
     chats --> providers
-    chats --> session
+    chats --> sessions
     chats --> settings
     chats --> tools
     events --> application
@@ -108,7 +108,7 @@ flowchart LR
     interface --> chats
     interface --> models
     interface --> providers
-    interface --> session
+    interface --> sessions
     interface --> tools
     providers --> application
     providers --> chats
@@ -117,14 +117,14 @@ flowchart LR
     providers --> models
     providers --> settings
     providers --> tools
-    session --> application
-    session --> chats
-    session --> models
-    session --> providers
+    sessions --> application
+    sessions --> chats
+    sessions --> models
+    sessions --> providers
     settings --> application
     settings --> models
     settings --> providers
-    settings --> session
+    settings --> sessions
     tools --> application
 ```
 
@@ -141,7 +141,7 @@ flowchart LR
     application -->|build_interface, restore_terminal, take_input, reset_view| interface
     application -->|Connection::connect| mcp
     application -->|openai::perform_login, Provider::get_openai_authentication_address| providers
-    application -->|Session::build, cycle_context, cycle_model, save| session
+    application -->|Session::build, cycle_context, cycle_model, save| sessions
     events -->|handle_action| application
     events -->|apply_event| chats
     events -->|draw, wait_for_input, handle_input, finish_login, is_selection_dragging, advance_selection_scroll| interface
@@ -152,16 +152,16 @@ flowchart LR
     chats -->|stream_response| providers
     chats -->|describe_tools, is_available, execute| tools
     chats -->|Connection::definitions, contains, call| mcp
-    chats -->|Session::save, get_context_name, get_selected_model, clear_messages| session
-    session -->|build_chat| chats
-    session -->|build, Provider::get_name, ProviderSelection::get_name| providers
-    settings -->|Session::get_saved_selection, select_model_position| session
+    chats -->|Session::save, get_context_name, get_selected_model, clear_messages| sessions
+    sessions -->|build_chat| chats
+    sessions -->|build, Provider::get_name, ProviderSelection::get_name| providers
+    settings -->|Session::get_saved_selection, select_model_position| sessions
     settings -->|llama::get_default_definition, openai::get_default_definition, ProviderSelection::get_name| providers
     providers -->|get_device_identifier, add_provider| settings
     providers -->|copy_to_clipboard| interface
     providers -->|ThinkingLevel::as_provider_value| models
     providers -->|ToolOutput::content| tools
-    interface -->|Session::get_context_name, get_selected_model| session
+    interface -->|Session::get_context_name, get_selected_model| sessions
     interface -->|Provider::get_name| providers
     interface -->|ThinkingLevel::as_provider_value| models
     interface -->|ToolOutput::content| tools
@@ -177,11 +177,11 @@ Dashed arrows show a module using another module's types or state, rather than a
 flowchart LR
     chats -. "Application fields" .-> application
     events -. "Application and ApplicationError" .-> application
-    interface -. "Session, Statistics" .-> session
+    interface -. "Session, Statistics" .-> sessions
     interface -. "Message" .-> chats
     interface -. "ToolCall and ToolOutput" .-> tools
-    session -. "Message" .-> chats
-    session -. "Provider and ProviderSettings" .-> providers
+    sessions -. "Message" .-> chats
+    sessions -. "Provider and ProviderSettings" .-> providers
     settings -. "ProviderSettings and ProviderSelection" .-> providers
     providers -. "Message" .-> chats
     providers -. "Model and ThinkingLevel" .-> models
@@ -209,7 +209,7 @@ These are observations and possible directions, not approved changes. Priorities
 
 ### 3. Cyclic responsibilities around startup and persistence — medium
 
-`settings::build_settings` calls session selection methods, while `Session::build` constructs a provider and `session` depends on provider settings. OpenAI login also calls `settings` to update provider configuration. These paths couple configuration, saved sessions, and provider setup in both directions, making their change boundaries harder to reason about. Investigate a clearer owner for startup selection and for provider configuration updates.
+`settings::build_settings` calls session selection methods, while `Session::build` constructs a provider and `sessions` depends on provider settings. OpenAI login also calls `settings` to update provider configuration. These paths couple configuration, saved sessions, and provider setup in both directions, making their change boundaries harder to reason about. Investigate a clearer owner for startup selection and for provider configuration updates.
 
 ### 4. Presentation coupled to conversation and session representation — medium
 
@@ -221,4 +221,4 @@ These are observations and possible directions, not approved changes. Priorities
 
 ### 6. Error ownership crosses module boundaries — lower
 
-`providers`, `session`, `settings`, `interface`, and public tool helpers depend on `application::ApplicationError`. This makes the application module part of their error contracts even when they perform lower-level work. Investigate whether errors should remain centralized or move closer to their owning responsibilities, taking conversion and complexity costs into account.
+`providers`, `sessions`, `settings`, `interface`, and public tool helpers depend on `application::ApplicationError`. This makes the application module part of their error contracts even when they perform lower-level work. Investigate whether errors should remain centralized or move closer to their owning responsibilities, taking conversion and complexity costs into account.
