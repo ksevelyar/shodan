@@ -13,7 +13,27 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: cachix/install-nix-action@v27
-      - name: Check
-        run: nix develop --command ci
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - name: Cache Nix store
+        uses: nix-community/cache-nix-action@v7
+        with:
+          primary-key: nix-${{ hashFiles('flake.lock', 'flake.nix') }}
+          restore-prefixes-first-match: nix-
+      - name: Cache Cargo dependencies and build artifacts
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ hashFiles('flake.lock', 'flake.nix') }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            cargo-${{ hashFiles('flake.lock', 'flake.nix') }}-${{ hashFiles('Cargo.lock') }}-
+            cargo-${{ hashFiles('flake.lock', 'flake.nix') }}-
+      - name: Check formatting
+        run: nix develop --command cargo fmt --all -- --check --color always
+      - name: Check lints
+        run: nix develop --command cargo clippy --all-features --workspace --all-targets -- -D warnings
+      - name: Run tests
+        run: nix develop --command cargo test --all-features --workspace
