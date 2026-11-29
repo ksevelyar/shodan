@@ -70,7 +70,7 @@ fn process_image(bytes: Vec<u8>, format: image::ImageFormat) -> io::Result<(Stri
         let (output_width, output_height) = image.dimensions();
         let mut output = Vec::new();
         image::codecs::jpeg::JpegEncoder::new_with_quality(&mut output, 90)
-            .encode_image(&image.to_rgb8())
+            .encode_image(&image.into_rgb8())
             .map_err(io::Error::other)?;
         (
             output,
