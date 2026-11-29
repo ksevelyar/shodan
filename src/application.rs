@@ -10,7 +10,7 @@ use crate::{
     events::{self, EventSender},
     interface::{self, build_interface},
     providers,
-    session::Session,
+    sessions::Session,
     settings::{ApplicationSettings, Mode},
 };
 
