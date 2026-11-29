@@ -64,3 +64,16 @@ cargo bench --bench conversation -- conversation_scroll/technical_debt_reads/1
 ```sh
 cargo bench --bench conversation -- technical_debt_selection_drag/drag
 ```
+
+## 7. User asks model to read an image with large dimensions
+
+* User asks Shodan to describe a 2560 by 1600 pixel image.
+* Model calls `read` for the image.
+* Model receives the image as a 2000 by 1250 JPEG.
+* User sees the original and output dimensions.
+
+`image_read/large_dimensions` measures the time from sending the recorded model response containing the `read` call until the mock provider receives the follow-up request. Application and mock-provider setup are outside the measurement. The benchmark uses the existing image fixture and recorded model response.
+
+```sh
+cargo bench --bench tools -- image_read/large_dimensions
+```

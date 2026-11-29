@@ -1,6 +1,6 @@
 use std::fs;
 
-use super::support::{prepare_scenario, run_tool_scenario};
+use super::super::support::{prepare_scenario, run_tool_scenario};
 
 #[tokio::test]
 async fn user_creates_file() {

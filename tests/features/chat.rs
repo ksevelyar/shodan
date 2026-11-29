@@ -434,12 +434,8 @@ async fn user_aborts_tool_call_response() {
             ("user", next_prompt),
         ],
     );
-    super::tools::support::send_scenario_response(
-        &second_request,
-        "user_aborts_tool_call_response",
-        2,
-    )
-    .await;
+    super::support::send_scenario_response(&second_request, "user_aborts_tool_call_response", 2)
+        .await;
     application
         .wait_for_screen(|screen| read_screen(screen).contains("Hello"))
         .await;
@@ -516,7 +512,7 @@ async fn user_watches_model_thinking() {
     }
     send_response_bytes(&first_request, &response[thinking_end..]).await;
     let second_request = receive_request_or_error(&mut requests, &mut application).await;
-    super::tools::support::send_scenario_response(&second_request, "user_reads_file", 2).await;
+    super::support::send_scenario_response(&second_request, "user_reads_file", 2).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Hello, Shodan!"))
         .await;

@@ -1,15 +1,15 @@
 use shodan::settings::build_settings;
 
 use super::{
+    super::support::{read_tool_history, send_scenario_response},
     super::{
-        openai::create_openai_home,
+        support::create_openai_home,
         support::{
             RecordedProvider, create_home, read_bottom_line, read_history, read_screen,
             receive_request, receive_request_or_error, run_test_application,
             run_test_application_with_size, send_response_bytes,
         },
     },
-    support::{read_tool_history, send_scenario_response},
 };
 
 fn assert_file_result_is_visible(screen: &ratatui::buffer::Buffer, tool_path: &str) {

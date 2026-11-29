@@ -125,9 +125,9 @@ async fn user_resumes_project_session_with_its_context_model_and_tool_results() 
         .await;
     application.send_message("Read tests/features/fixtures/tools/user_reads_file/greeting.txt using the read tool and show its exact contents.");
     let request = receive_request(&mut requests).await;
-    super::tools::support::send_scenario_response(&request, "user_reads_file", 1).await;
+    super::support::send_scenario_response(&request, "user_reads_file", 1).await;
     let request = receive_request(&mut requests).await;
-    super::tools::support::send_scenario_response(&request, "user_reads_file", 2).await;
+    super::support::send_scenario_response(&request, "user_reads_file", 2).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
         .await;
