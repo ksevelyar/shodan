@@ -36,8 +36,8 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::{
     application::ApplicationError,
-    sessions::{Message, Session, Statistics},
-    tools::{ToolCall, ToolOutput},
+    sessions::{Message, Session, Statistics, ToolPresentation},
+    tools::ToolCall,
 };
 
 pub(crate) async fn copy_to_clipboard(text: &str, command: Option<&[String]>) -> bool {
@@ -853,9 +853,9 @@ fn get_tool_call_background(call: &ToolCall, messages: &[Message]) -> Color {
     messages
         .iter()
         .find_map(|message| match message {
-            Message::ToolResult { call_id, result } if call_id == &call.id => {
-                Some(get_tool_background(result.is_ok()))
-            }
+            Message::ToolResult { call_id, result } if call_id == &call.id => Some(
+                get_tool_background(result.as_ref().is_ok_and(|output| output.successful)),
+            ),
             _ => None,
         })
         .unwrap_or_else(|| Color::from(Palette::Background))
@@ -930,34 +930,31 @@ fn format_conversation_section(
 }
 
 fn format_file_result(message: &Message, width: usize) -> Option<Vec<Line<'static>>> {
-    match message {
-        Message::ToolResult {
-            result:
-                Ok(ToolOutput::ReadText {
-                    path,
-                    content,
-                    offset,
-                    preceding_content,
-                }),
-            ..
+    let Message::ToolResult {
+        result: Ok(result), ..
+    } = message
+    else {
+        return None;
+    };
+    match &result.presentation {
+        ToolPresentation::ReadText {
+            path,
+            offset,
+            preceding_content,
         } => Some(format_read_result(
-            content,
+            result.first_text(),
             path,
             *offset,
             preceding_content,
             width,
         )),
-        Message::ToolResult {
-            result: Ok(ToolOutput::ReadImage { path, content, .. }),
-            ..
-        } => Some(format_read_result(content, path, 1, "", width)),
-        Message::ToolResult {
-            result: Ok(ToolOutput::Write {
-                path, file_content, ..
-            }),
-            ..
-        } => Some(format_read_result(file_content, path, 1, "", width)),
-        _ => None,
+        ToolPresentation::ReadImage { path } => {
+            Some(format_read_result(result.first_text(), path, 1, "", width))
+        }
+        ToolPresentation::Write { path, file_content } => {
+            Some(format_read_result(file_content, path, 1, "", width))
+        }
+        ToolPresentation::Standard | ToolPresentation::Edit { .. } => None,
     }
 }
 
@@ -992,15 +989,13 @@ fn format_messages(
             continue;
         }
         if let Message::ToolResult {
-            result:
-                Ok(ToolOutput::Edit {
-                    path,
-                    original,
-                    updated,
-                    ..
-                }),
-            ..
+            result: Ok(result), ..
         } = message
+            && let ToolPresentation::Edit {
+                path,
+                original,
+                updated,
+            } = &result.presentation
         {
             lines.extend(edit::format_edit_result(path, original, updated, width));
             lines.push(Line::default());
@@ -1028,13 +1023,15 @@ fn format_messages(
             ),
             Message::ToolResult { result, .. } => {
                 let content = match result {
-                    Ok(output) => output.content(),
-                    Err(error) => error,
+                    Ok(output) => output.display_text(),
+                    Err(error) => error.clone(),
                 };
                 (
                     vec![(
                         content.trim_end_matches('\n').to_owned(),
-                        get_tool_result_style(result.is_ok()),
+                        get_tool_result_style(
+                            result.as_ref().is_ok_and(|output| output.successful),
+                        ),
                     )],
                     false,
                     false,

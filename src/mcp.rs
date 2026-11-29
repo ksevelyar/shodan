@@ -1,37 +1,111 @@
-use std::{process::Stdio, sync::Arc, time::Duration};
+use std::{
+    process::Stdio,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
+use crate::{
+    application::ApplicationError,
+    tools::{self, ResultPart, ToolOutput},
+};
 use rmcp::{
     ServiceExt,
     model::{CallToolRequestParams, ContentBlock, Tool},
-    service::{RoleClient, RunningService},
-    transport::TokioChildProcess,
+    service::{RoleClient, RunningService, RxJsonRpcMessage, TxJsonRpcMessage},
+    transport::{TokioChildProcess, Transport},
 };
 use serde_json::{Value, json};
 use tokio::process::Command;
 
+mod recording;
+use recording::{Recording, RecordingTransport, SharedRecording, failure as recording_failure};
+
+enum ConnectionTransport {
+    Recorded(RecordingTransport),
+    Standard(TokioChildProcess),
+}
+
+impl Transport<RoleClient> for ConnectionTransport {
+    type Error = std::io::Error;
+    fn send(
+        &mut self,
+        message: TxJsonRpcMessage<RoleClient>,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send + 'static {
+        let future: std::pin::Pin<Box<dyn Future<Output = Result<(), Self::Error>> + Send>> =
+            match self {
+                Self::Recorded(transport) => Box::pin(transport.send(message)),
+                Self::Standard(transport) => Box::pin(transport.send(message)),
+            };
+        future
+    }
+    async fn receive(&mut self) -> Option<RxJsonRpcMessage<RoleClient>> {
+        match self {
+            Self::Recorded(transport) => transport.receive().await,
+            Self::Standard(transport) => transport.receive().await,
+        }
+    }
+    async fn close(&mut self) -> Result<(), Self::Error> {
+        match self {
+            Self::Recorded(transport) => transport.close().await,
+            Self::Standard(transport) => transport.close().await,
+        }
+    }
+}
+
 pub(crate) struct Connection {
     service: RunningService<RoleClient, ()>,
     tools: Vec<Tool>,
+    recording: SharedRecording,
 }
 
 impl Connection {
-    pub(crate) async fn connect(command: &[String]) -> Result<Arc<Self>, String> {
-        let (executable, arguments) = command.split_first().ok_or("MCP server command is empty")?;
+    pub(crate) async fn connect(
+        command: &[String],
+        record: bool,
+        event_sender: crate::events::EventSender,
+    ) -> Result<Arc<Self>, ApplicationError> {
+        let recording = Arc::new(Mutex::new(if record {
+            Some(Recording::create(event_sender)?)
+        } else {
+            None
+        }));
+        let (executable, arguments) = command
+            .split_first()
+            .ok_or_else(|| ApplicationError::Tool("MCP server command is empty".to_owned()))?;
         let mut process = Command::new(executable);
         process.args(arguments);
         let (transport, _) = TokioChildProcess::builder(process)
             .stderr(Stdio::null())
             .spawn()
-            .map_err(|error| error.to_string())?;
-        let service = tokio::time::timeout(Duration::from_secs(10), ().serve(transport))
-            .await
-            .map_err(|_| "MCP initialization timed out".to_owned())?
-            .map_err(|error| error.to_string())?;
-        let tools = tokio::time::timeout(Duration::from_secs(10), service.list_all_tools())
-            .await
-            .map_err(|_| "MCP tool discovery timed out".to_owned())?
-            .map_err(|error| error.to_string())?;
-        Ok(Arc::new(Self { service, tools }))
+            .map_err(|error| ApplicationError::Tool(error.to_string()))?;
+        let transport = if record {
+            ConnectionTransport::Recorded(RecordingTransport::new(transport, recording.clone()))
+        } else {
+            ConnectionTransport::Standard(transport)
+        };
+        let result = tokio::time::timeout(Duration::from_secs(10), ().serve(transport)).await;
+        if let Some(error) = recording_failure(&recording) {
+            return Err(error);
+        }
+        let service = result
+            .map_err(|_| ApplicationError::Tool("MCP initialization timed out".to_owned()))?
+            .map_err(|error| ApplicationError::Tool(error.to_string()))?;
+        let result = tokio::time::timeout(Duration::from_secs(10), service.list_all_tools()).await;
+        if let Some(error) = recording_failure(&recording) {
+            return Err(error);
+        }
+        let tools = result
+            .map_err(|_| ApplicationError::Tool("MCP tool discovery timed out".to_owned()))?
+            .map_err(|error| ApplicationError::Tool(error.to_string()))?;
+        Ok(Arc::new(Self {
+            service,
+            tools,
+            recording,
+        }))
+    }
+
+    pub(crate) fn recording_failure(&self) -> Option<ApplicationError> {
+        recording_failure(&self.recording)
     }
 
     pub(crate) fn definitions(&self, prefix: &str) -> Vec<Value> {
@@ -54,8 +128,8 @@ impl Connection {
         self.tools.iter().any(|tool| tool.name == name)
     }
 
-    pub(crate) async fn call(&self, name: &str, arguments: &str) -> (String, bool) {
-        let result = async {
+    pub(crate) async fn call(&self, name: &str, arguments: &str) -> Result<ToolOutput, String> {
+        let result: Result<ToolOutput, String> = async {
             let tool = self
                 .tools
                 .iter()
@@ -70,24 +144,49 @@ impl Connection {
                 )
                 .await
                 .map_err(|error| format!("MCP tool call failed: {error}"))?;
-            let mut content = Vec::new();
-            for item in result.content {
-                match item {
-                    ContentBlock::Text(text) => content.push(text.text),
-                    _ => return Err("MCP tool returned unsupported content".to_owned()),
+            let mut successful = !result.is_error.unwrap_or(false);
+            let mut parts = Vec::new();
+            for block in result.content {
+                let part = match block {
+                    ContentBlock::Text(text) => Ok(ResultPart::Text(text.text)),
+                    ContentBlock::Image(image) => {
+                        tools::process_encoded_image(image.data, image.mime_type)
+                            .await
+                            .map(ResultPart::Image)
+                            .map_err(|error| format!("Invalid MCP image: {error}"))
+                    }
+                    _ => Err("MCP tool returned unsupported content".to_owned()),
+                };
+                match part {
+                    Ok(part) => parts.push(part),
+                    Err(error) => {
+                        successful = false;
+                        parts.push(ResultPart::Text(error));
+                    }
                 }
             }
-            let text = content.join("\n");
-            if result.is_error.unwrap_or(false) {
-                Err(format!("MCP tool failed: {text}"))
+            if parts.iter().all(|part| matches!(part, ResultPart::Text(_))) {
+                let content = parts
+                    .into_iter()
+                    .filter_map(|part| match part {
+                        ResultPart::Text(text) => Some(text),
+                        ResultPart::Image(_) => None,
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                if successful {
+                    Ok(ToolOutput::Text { content })
+                } else {
+                    Ok(ToolOutput::Parts {
+                        parts: vec![ResultPart::Text(content)],
+                        successful,
+                    })
+                }
             } else {
-                Ok(text)
+                Ok(ToolOutput::Parts { parts, successful })
             }
         }
         .await;
-        match result {
-            Ok(content) => (content, true),
-            Err(error) => (format!("Error: {error}"), false),
-        }
+        result.map_err(|error| format!("Error: {error}"))
     }
 }

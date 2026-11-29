@@ -57,6 +57,7 @@
         buildInputs = [ pkgs.oniguruma pkgs.aws-lc ];
         PKG_CONFIG_PATH = "${pkgs.oniguruma}/lib/pkgconfig:${pkgs.aws-lc}/lib/pkgconfig";
         doCheck = false;
+        cargoBuildFlags = [ "--bin" "shodan" ];
         cargoLock.lockFile = ./Cargo.lock;
       };
     in {
@@ -70,7 +71,6 @@
         packages = [
           blenderMcpServer
           blenderWithMcpPlugin
-          pkgs.python3
           (pkgs.rust-bin.nightly.latest.default.override {
             extensions = ["rust-src" "rust-analyzer"];
           })

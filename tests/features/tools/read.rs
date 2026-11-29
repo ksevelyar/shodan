@@ -651,3 +651,78 @@ async fn user_asks_model_to_read_large_image_file() {
     )
     .await;
 }
+
+#[tokio::test]
+async fn user_asks_model_to_read_oversized_image_file() {
+    let path = std::path::Path::new("target/image-limit-tests/oversized.png");
+    std::fs::create_dir_all(path.parent().expect("image has a directory"))
+        .expect("image directory exists");
+    image::RgbaImage::new(1, 1)
+        .save(path)
+        .expect("image is saved");
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .expect("image can be opened")
+        .set_len(32 * 1024 * 1024 + 1)
+        .expect("image exceeds the size limit");
+    verify_image_limit_error(
+        path,
+        include_str!(
+            "../fixtures/openai/tools/user_asks_model_to_read_oversized_image_file/response-1.txt"
+        ),
+        "32 MiB",
+    )
+    .await;
+    std::fs::remove_file(path).expect("image is removed");
+}
+
+#[tokio::test]
+async fn user_asks_model_to_read_image_exceeding_dimension_limit() {
+    let path = std::path::Path::new("target/image-limit-tests/overdimension.png");
+    std::fs::create_dir_all(path.parent().expect("image has a directory"))
+        .expect("image directory exists");
+    image::RgbaImage::new(8_001, 1)
+        .save(path)
+        .expect("image is saved");
+    verify_image_limit_error(
+        path,
+        include_str!("../fixtures/openai/tools/user_asks_model_to_read_image_exceeding_dimension_limit/response-1.txt"),
+        "8000 pixels",
+    ).await;
+    std::fs::remove_file(path).expect("image is removed");
+}
+
+async fn verify_image_limit_error(path: &std::path::Path, response: &str, expected_error: &str) {
+    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let home = create_openai_home(&address);
+    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
+    let mut application = run_test_application(settings);
+    application.send_message(&format!(
+        "Read {} using the read tool and describe the image.",
+        path.display()
+    ));
+    let request = receive_request(&mut requests).await;
+    send_response_bytes(&request, response).await;
+    let request = receive_request(&mut requests).await;
+    let input = request.body["input"]
+        .as_array()
+        .expect("provider input is available");
+    let call = input
+        .iter()
+        .find(|item| item["type"] == "function_call" && item["name"] == "read")
+        .expect("the model calls read");
+    let result = input
+        .iter()
+        .find(|item| item["type"] == "function_call_output" && item["call_id"] == call["call_id"])
+        .expect("the model receives the result");
+    assert!(
+        result["output"]
+            .as_str()
+            .expect("the result is an error")
+            .contains(expected_error)
+    );
+    application
+        .wait_for_screen(|screen| read_history(screen).contains(expected_error))
+        .await;
+}

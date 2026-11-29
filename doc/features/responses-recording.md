@@ -38,4 +38,6 @@ shodan --provider llama --model MODEL --record
 ```
 
 Omit `--provider` and `--model` to use the configured defaults. Configure the llama server address in `~/.shodan/settings.json`.
-Copy recordings into `tests/features/fixtures/` when updating fixtures.
+MCP transcripts are saved under `recordings/mcp/blender/` as one JSONL file per connection. They can be used to replay MCP interactions in tests.
+
+MCP transcripts can contain prompts, code, scene data, images, and credentials. Review and sanitize recordings before sharing them or copying them into `tests/features/fixtures/`.

@@ -24,7 +24,7 @@ use crate::{
     events::{Event, EventSender},
     models::ThinkingLevel,
     sessions::Message,
-    tools::{ToolCall, ToolOutput},
+    tools::{ResultPart, ToolCall},
 };
 
 #[derive(Deserialize, Serialize)]
@@ -246,13 +246,25 @@ fn build_input(messages: &[Message]) -> (String, Vec<Value>) {
             }
             Message::ToolResult { call_id, result } => {
                 let output = match result {
-                    Ok(ToolOutput::ReadImage {
-                        content, image_url, ..
-                    }) => json!([
-                        {"type": "input_text", "text": content},
-                        {"type": "input_image", "detail": "auto", "image_url": image_url}
-                    ]),
-                    Ok(output) => json!(output.content()),
+                    Ok(result)
+                        if result
+                            .parts
+                            .iter()
+                            .all(|part| matches!(part, ResultPart::Text(_))) =>
+                    {
+                        json!(result.display_text())
+                    }
+                    Ok(result) => {
+                        let mut parts = Vec::new();
+                        if !result.successful {
+                            parts.push(json!({"type": "input_text", "text": "Error: tool failed"}));
+                        }
+                        parts.extend(result.parts.iter().map(|part| match part {
+                            ResultPart::Text(text) => json!({"type": "input_text", "text": text}),
+                            ResultPart::Image(image) => json!({"type": "input_image", "detail": "auto", "image_url": image.url}),
+                        }));
+                        json!(parts)
+                    }
                     Err(error) => json!(error),
                 };
                 input.push(

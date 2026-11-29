@@ -1,6 +1,6 @@
 [package]
 name = "shodan"
-version = "0.17.0"
+version = "0.18.0"
 edition = "2024"
 
 [lib]
@@ -9,6 +9,11 @@ doctest = false
 
 [[bin]]
 name = "shodan"
+test = false
+
+[[bin]]
+name = "mock-mcp-server"
+path = "tests/features/support/mock_mcp_server.rs"
 test = false
 
 [dependencies]

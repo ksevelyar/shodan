@@ -273,7 +273,9 @@ fn prepare_saved_session() -> TestHome {
         .as_array()
         .expect("the snapshot has messages")
         .iter()
-        .filter(|message| message["ToolResult"]["display"]["Read"].is_object())
+        .filter(|message| {
+            message["ToolResult"]["result"]["Ok"]["presentation"]["ReadText"].is_object()
+        })
         .count();
     assert!(
         read_results >= 5,

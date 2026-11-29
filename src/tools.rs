@@ -2,6 +2,7 @@ mod bash;
 mod edit;
 mod find;
 mod grep;
+mod image;
 mod ls;
 mod read;
 mod search;
@@ -129,9 +130,26 @@ pub struct ToolCall {
 }
 
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Image {
+    pub(crate) url: String,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+}
+
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub enum ResultPart {
+    Text(String),
+    Image(Image),
+}
+
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum ToolOutput {
     Text {
         content: String,
+    },
+    Parts {
+        parts: Vec<ResultPart>,
+        successful: bool,
     },
     ReadText {
         path: String,
@@ -142,7 +160,7 @@ pub enum ToolOutput {
     ReadImage {
         path: String,
         content: String,
-        image_url: String,
+        image: Image,
     },
     Write {
         path: String,
@@ -157,16 +175,38 @@ pub enum ToolOutput {
     },
 }
 
-impl ToolOutput {
-    pub(crate) fn content(&self) -> &str {
-        match self {
-            Self::Text { content }
-            | Self::ReadText { content, .. }
-            | Self::ReadImage { content, .. }
-            | Self::Write { content, .. }
-            | Self::Edit { content, .. } => content,
-        }
+const MAXIMUM_LOCAL_IMAGE_BYTES: usize = 32 * 1024 * 1024;
+const MAXIMUM_MCP_IMAGE_BYTES: usize = 8 * 1024 * 1024;
+
+pub(crate) async fn process_encoded_image(
+    data: String,
+    media_type: String,
+) -> Result<Image, String> {
+    use base64::Engine;
+
+    const MAXIMUM_ENCODED_IMAGE_BYTES: usize = MAXIMUM_MCP_IMAGE_BYTES.div_ceil(3) * 4;
+    if data.len() > MAXIMUM_ENCODED_IMAGE_BYTES {
+        return Err("image exceeds the 8 MiB MCP input limit".to_owned());
     }
+    tokio::task::spawn_blocking(move || {
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(data)
+            .map_err(|error| format!("invalid base64 image data: {error}"))?;
+        if bytes.len() > MAXIMUM_MCP_IMAGE_BYTES {
+            return Err("image exceeds the 8 MiB MCP input limit".to_owned());
+        }
+        let format = ::image::ImageFormat::from_mime_type(&media_type)
+            .ok_or_else(|| format!("unsupported image media type: {media_type}"))?;
+        let actual_format = ::image::guess_format(&bytes).map_err(|error| error.to_string())?;
+        if format != actual_format {
+            return Err("image data does not match its media type".to_owned());
+        }
+        image::process_image(bytes, format)
+            .map(|processed| processed.image)
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[derive(Deserialize)]
@@ -252,11 +292,11 @@ async fn execute_call(name: &str, arguments: &str) -> Result<ToolOutput, String>
             let image = read::read_image(path).await.map_err(|error| {
                 format!("tool: Failed to read file {}: {error}", arguments.path)
             })?;
-            if let Some((content, image_url)) = image {
+            if let Some((content, image)) = image {
                 Ok(ToolOutput::ReadImage {
                     path: arguments.path,
                     content,
-                    image_url,
+                    image,
                 })
             } else {
                 let (content, preceding_content) =

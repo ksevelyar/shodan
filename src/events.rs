@@ -14,6 +14,7 @@ use crate::{
 };
 
 pub enum Event {
+    McpRecordingFailed(String),
     LoginMessage(String),
     LoginSucceeded,
     LoginFailed(String),

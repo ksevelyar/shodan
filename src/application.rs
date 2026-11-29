@@ -60,6 +60,7 @@ pub struct Application {
     pub(crate) clipboard_command: Option<Vec<String>>,
     pub(crate) blender_connection: Option<std::sync::Arc<crate::mcp::Connection>>,
     blender_server_command: Option<Vec<String>>,
+    record: bool,
 }
 
 impl Drop for Application {
@@ -72,6 +73,7 @@ impl Drop for Application {
 
 #[doc = "# Errors\nReturns an error if the provider client cannot be initialized."]
 pub fn build(settings: ApplicationSettings) -> Result<(Application, Events), ApplicationError> {
+    let record = settings.provider.record;
     let mut session = Session::build(settings.provider, settings.session_number)?;
     if matches!(settings.mode, Mode::OpenaiLogin) {
         session.messages.clear();
@@ -88,6 +90,7 @@ pub fn build(settings: ApplicationSettings) -> Result<(Application, Events), App
         clipboard_command: settings.clipboard_command,
         blender_connection: None,
         blender_server_command: settings.blender_server_command,
+        record,
         mode: settings.mode,
         pending_authorization: None,
     };
@@ -108,8 +111,15 @@ where
     if !matches!(application.mode, Mode::OpenaiLogin)
         && let Some(command) = application.blender_server_command.take()
     {
-        match crate::mcp::Connection::connect(&command).await {
+        match crate::mcp::Connection::connect(
+            &command,
+            application.record,
+            application.event_sender.clone(),
+        )
+        .await
+        {
             Ok(connection) => application.blender_connection = Some(connection),
+            Err(error @ ApplicationError::Recording(_)) => return Err(error),
             Err(error) => {
                 if matches!(application.mode, Mode::SinglePrompt(_)) {
                     eprintln!("MCP connection failed: {error}");
