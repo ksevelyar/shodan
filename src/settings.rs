@@ -197,6 +197,7 @@ pub fn build_settings(
         blender_server_command: Some(vec!["blender-mcp-server".to_owned()]),
     };
     Session::select_model_position(&application_settings.provider)?;
+    create_context_prompt_files(&application_settings.home_directory);
     Ok(application_settings)
 }
 
@@ -326,6 +327,29 @@ impl Settings {
             default_model: configuration.default_model.clone(),
         })
     }
+}
+
+fn create_context_prompt_files(home_directory: &Path) {
+    for context in ["read", "edit", "review"] {
+        let path = home_directory.join(".shodan").join(format!("{context}.md"));
+        let _ = OpenOptions::new().write(true).create_new(true).open(path);
+    }
+}
+
+pub(crate) fn load_system_prompt(home_directory: &Path, context: &str) -> String {
+    if context == "blank" {
+        return String::new();
+    }
+    let context_path = home_directory.join(".shodan").join(format!("{context}.md"));
+    let context_prompt = fs::read_to_string(context_path).unwrap_or_default();
+    let project_prompt = fs::read_to_string("AGENTS.md").unwrap_or_default();
+    let context_prompt = context_prompt.trim_matches('\n');
+    let project_prompt = project_prompt.trim_start_matches('\n');
+    [context_prompt, project_prompt]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n")
 }
 
 fn create_configuration(home_directory: &Path) -> io::Result<()> {

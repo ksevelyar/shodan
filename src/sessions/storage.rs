@@ -6,7 +6,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{chats::Message, sessions::Statistics};
+use super::{Message, Statistics};
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct SessionSnapshot {

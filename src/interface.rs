@@ -36,8 +36,7 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::{
     application::ApplicationError,
-    chats::Message,
-    sessions::{Session, Statistics},
+    sessions::{Message, Session, Statistics},
     tools::{ToolCall, ToolOutput},
 };
 

@@ -1,9 +1,9 @@
 use super::ProviderConnection;
 use crate::{
     application::ApplicationError,
-    chats::Message,
     events::{Event, EventSender},
     models::ThinkingLevel,
+    sessions::Message,
     tools::{ToolCall, ToolOutput},
 };
 use eventsource_stream::{Event as ServerSentEvent, Eventsource};
