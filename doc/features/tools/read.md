@@ -5,6 +5,7 @@
 * User can ask Shodan to read a text file.
 * User can ask Shodan to read part of a text file.
 * User can ask Shodan to read an image file and respond using its contents.
+* User is informed when an image exceeds 32 MiB or 8,000 pixels in width or height.
 * Images exceeding 2000 pixels in either dimension are sent as JPEG images fitting within 2000 by 2000 pixels.
 * Image files exceeding 2 MB are sent as JPEG images.
 * When an image is converted, the read result shows its original and output dimensions.
@@ -100,3 +101,17 @@ fn fibonacci(number: u32) -> u64 {
 * User sees the read request and a result showing both the original and output dimensions as 1999 by 1249.
 * Model receives the image as a 1999 by 1249 JPEG.
 * Model responds using the image contents.
+
+### 9. User asks model to read an oversized image file
+
+* An image file is larger than 32 MiB.
+* User asks Shodan to read the image.
+* User sees an error explaining the image size limit.
+* Model receives the error.
+
+### 10. User asks model to read an image exceeding dimension limit
+
+* An image is wider than 8,000 pixels.
+* User asks Shodan to read the image.
+* User sees an error explaining the image dimension limit.
+* Model receives the error.

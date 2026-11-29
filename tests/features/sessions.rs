@@ -5,6 +5,113 @@ use super::support::{
 use shodan::settings::build_settings;
 
 #[tokio::test]
+async fn user_resumes_session_with_mcp_image_result() {
+    use super::support::{
+        MockedMcp, create_openai_home, read_history, recorded_mcp_image,
+        run_test_application_with_server, send_response_bytes,
+    };
+
+    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let home = create_openai_home(&address);
+    let transcript_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/features/fixtures/mcp/blender/character-transcript.jsonl");
+    let recorded_image = recorded_mcp_image(&transcript_path);
+    let mocked_mcp = MockedMcp::new(home.path(), &transcript_path);
+    let settings = build_settings(home.path().to_owned(), Vec::new())
+        .expect("settings are valid")
+        .with_blender_server_command(Some(mocked_mcp.command()));
+    let application = run_test_application_with_server(settings, 160, 80);
+    application.paste_text("Create a low-poly 3D character model in Blender of the person wearing the pink jacket in tests/features/fixtures/mcp/blender/akira.png, using the image as a reference. Optimize the model for use in a 3D game, with a compact mesh and a recognizable silhouette, outfit, and jacket emblem. Interpret details that aren’t visible in the reference.\n\nSave the model as a .blend file and a preview as a .png file in /tmp/shodan/, and report both file paths.");
+    application.press_key(crossterm::event::KeyCode::Enter);
+
+    for response in [
+        include_str!(
+            "fixtures/openai/mcp/user_creates_character_model_from_reference_image/response-live-1.txt"
+        ),
+        include_str!(
+            "fixtures/openai/mcp/user_creates_character_model_from_reference_image/response-live-2.txt"
+        ),
+        include_str!(
+            "fixtures/openai/mcp/user_creates_character_model_from_reference_image/response-live-3.txt"
+        ),
+        include_str!(
+            "fixtures/openai/mcp/user_creates_character_model_from_reference_image/response-live-4.txt"
+        ),
+        include_str!(
+            "fixtures/openai/mcp/user_creates_character_model_from_reference_image/response-live-5.txt"
+        ),
+    ] {
+        let request = receive_request(&mut requests).await;
+        send_response_bytes(&request, response).await;
+    }
+    let request = receive_request(&mut requests).await;
+    let input = request.body["input"]
+        .as_array()
+        .expect("provider input is available");
+    let call_id = input
+        .iter()
+        .find(|item| item["type"] == "function_call" && item["name"] == "blender_look")
+        .expect("the model calls blender_look")["call_id"]
+        .as_str()
+        .expect("call id is available")
+        .to_owned();
+    let result = input
+        .iter()
+        .find(|item| item["type"] == "function_call_output" && item["call_id"] == call_id)
+        .expect("the provider receives the MCP result");
+    assert!(
+        result["output"]
+            .as_array()
+            .is_some_and(|parts| { parts.iter().any(|part| part["type"] == "input_image") })
+    );
+    drop(request);
+    drop(application);
+
+    let settings = build_settings(
+        home.path().to_owned(),
+        vec!["--session".to_owned(), "0".to_owned()],
+    )
+    .expect("settings are valid")
+    .with_blender_server_command(Some(mocked_mcp.command()));
+    let mut application = run_test_application_with_server(settings, 160, 80);
+    application.press_control_end();
+    application
+        .wait_for_screen(|screen| {
+            let history = read_history(screen);
+            history.contains("768x768") && history.contains("capsule_rider_preview.png")
+        })
+        .await;
+    application.send_message("Describe the preview again.");
+    let request = receive_request(&mut requests).await;
+    let input = request.body["input"]
+        .as_array()
+        .expect("provider input is available");
+    let result = input
+        .iter()
+        .find(|item| item["type"] == "function_call_output" && item["call_id"] == call_id)
+        .expect("the resumed result is available");
+    let parts = result["output"]
+        .as_array()
+        .expect("the result contains image and text");
+    assert_eq!(parts.len(), 2);
+    assert_eq!(parts[0]["type"], "input_image");
+    assert_eq!(
+        parts[0]["image_url"],
+        format!("data:image/png;base64,{recorded_image}")
+    );
+    assert_eq!(parts[1]["type"], "input_text");
+    assert_eq!(
+        parts[1]["text"],
+        "Image '/tmp/shodan/capsule_rider_preview.png', 900x900, shown at 768x768."
+    );
+    assert!(
+        input
+            .iter()
+            .any(|item| item["role"] == "user" && item["content"] == "Describe the preview again.")
+    );
+}
+
+#[tokio::test]
 async fn user_resumes_session() {
     let (address, mut requests) = RecordedProvider::new().start().await;
     let home = create_home(serde_json::json!({

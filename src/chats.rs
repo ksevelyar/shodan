@@ -123,12 +123,12 @@ fn start_next_tool(application: &mut Application) {
                     .is_some_and(|connection| connection.contains(name))
             }),
         ) {
-            let (content, successful) = connection.call(name, &call.arguments).await;
-            if successful {
-                Ok(tools::ToolOutput::Text { content })
-            } else {
-                Err(content)
+            let result = connection.call(name, &call.arguments).await;
+            if let Some(error) = connection.recording_failure() {
+                let _ = event_sender.send(Event::RequestFailed { turn, error });
+                return;
             }
+            result
         } else if allowed {
             tools::execute(&call.name, &call.arguments).await
         } else {
@@ -178,8 +178,24 @@ fn handle_failed_request(
     save_session(application);
 }
 
+fn handle_mcp_recording_failure(application: &mut Application, message: String) {
+    if let Some(request) = application.active_request.take() {
+        request.abort();
+    }
+    application.pending_tool_calls.clear();
+    if application.response_started.is_some() {
+        handle_failed_request(
+            application,
+            crate::application::ApplicationError::Recording(message),
+        );
+    } else {
+        application.error = Some(crate::application::ApplicationError::Recording(message));
+    }
+}
+
 pub(crate) fn apply_event(application: &mut Application, event: Event) {
     match event {
+        Event::McpRecordingFailed(message) => handle_mcp_recording_failure(application, message),
         Event::LoginMessage(message) => application
             .session
             .messages
@@ -260,10 +276,10 @@ pub(crate) fn apply_event(application: &mut Application, event: Event) {
             result,
         } if turn == application.session.turn && application.response_started.is_some() => {
             application.active_request = None;
-            application
-                .session
-                .messages
-                .push(Message::ToolResult { call_id, result });
+            application.session.messages.push(Message::ToolResult {
+                call_id,
+                result: result.map(Into::into),
+            });
             save_session(application);
             start_next_tool(application);
         }

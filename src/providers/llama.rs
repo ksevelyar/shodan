@@ -4,7 +4,7 @@ use crate::{
     events::{Event, EventSender},
     models::ThinkingLevel,
     sessions::Message,
-    tools::{ToolCall, ToolOutput},
+    tools::{ResultPart, ToolCall},
 };
 use eventsource_stream::{Event as ServerSentEvent, Eventsource};
 use futures_util::{Stream, StreamExt};
@@ -139,11 +139,18 @@ async fn post_messages(
             Message::Model { aborted: true, .. } | Message::FailedResponse(_) => None,
             Message::ToolResult { call_id, result } => {
                 let content = match result {
-                    Ok(ToolOutput::ReadImage { content, image_url, .. }) => serde_json::json!([
-                        {"type": "text", "text": content},
-                        {"type": "image_url", "image_url": {"url": image_url}}
-                    ]),
-                    Ok(output) => serde_json::json!(output.content()),
+                    Ok(result) if result.parts.iter().all(|part| matches!(part, ResultPart::Text(_))) => serde_json::json!(result.display_text()),
+                    Ok(result) => {
+                        let mut parts = Vec::new();
+                        if !result.successful {
+                            parts.push(serde_json::json!({"type": "text", "text": "Error: tool failed"}));
+                        }
+                        parts.extend(result.parts.iter().map(|part| match part {
+                            ResultPart::Text(text) => serde_json::json!({"type": "text", "text": text}),
+                            ResultPart::Image(image) => serde_json::json!({"type": "image_url", "image_url": {"url": image.url}}),
+                        }));
+                        serde_json::json!(parts)
+                    },
                     Err(error) => serde_json::json!(error),
                 };
                 Some(serde_json::json!({"role": "tool", "tool_call_id": call_id, "content": content}))

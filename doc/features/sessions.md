@@ -51,7 +51,16 @@
 * Model receives the previous conversation, including the tool call and result, with the selected context's system prompt.
 * User starts Shodan in `~/projects/other` with `--session 0` and sees that project's conversation.
 
-### 4. User selects an unavailable session
+### 4. User resumes a session with an MCP image result
+
+* User asks Shodan to create a Blender character and preview.
+* Model receives the preview image and accompanying text from an MCP tool.
+* User exits and resumes the session.
+* User sees the preview image dimensions and accompanying text in the conversation.
+* User sends a follow-up message.
+* Model receives the previous image and accompanying text along with the follow-up.
+
+### 5. User selects an unavailable session
 
 * User starts Shodan with a session number unavailable in the current directory.
 * User sees an error identifying the session number.
