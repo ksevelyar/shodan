@@ -7,8 +7,9 @@ use tokio::sync::mpsc;
 
 use crate::{
     application::{Application, ApplicationError},
-    chats::{self, Message},
+    chats,
     interface::{self, Interface},
+    sessions::Message,
     tools::{ToolCall, ToolOutput},
 };
 

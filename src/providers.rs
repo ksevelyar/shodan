@@ -11,7 +11,7 @@ pub(crate) async fn stream_response(
     provider: &Provider,
     model: &str,
     thinking_level: Option<crate::models::ThinkingLevel>,
-    messages: &[crate::chats::Message],
+    messages: &[crate::sessions::Message],
     turn: u64,
     event_sender: &crate::events::EventSender,
 ) {

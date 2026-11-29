@@ -15,10 +15,10 @@ A facade here is the interface available to other first-level modules, including
 
 ### `chats`
 
-- **Responsibility:** conversation messages and the lifecycle of a response.
-- **Jobs:** construct initial messages, submit and abort responses, apply background events, sequence tool calls, and persist conversation changes through the session.
-- **Facade:** `Message`, `build_chat`, `send_message`, `abort_response`, and `apply_event`.
-- **Coupling:** directly changes `Application` and `Session` fields; calls `providers`, `tools`, `mcp`, and `sessions` operations. `Message` is shared with `events`, `interface`, `providers`, and `sessions`. Provider-specific response items are retained as JSON in model messages.
+- **Responsibility:** lifecycle of a response.
+- **Jobs:** submit and abort responses, apply background events, sequence tool calls, and persist conversation changes through the session.
+- **Facade:** `send_message`, `abort_response`, and `apply_event`.
+- **Coupling:** directly changes `Application` and `Session` fields; calls `providers`, `tools`, `mcp`, and `sessions` operations. Uses `sessions::Message` to update the conversation.
 
 ### `events`
 
@@ -57,16 +57,16 @@ A facade here is the interface available to other first-level modules, including
 
 ### `sessions`
 
-- **Responsibility:** active and saved conversation session state.
+- **Responsibility:** own the current session's conversation history, selected context, provider and model, statistics, and persistence.
 - **Jobs:** construct and save sessions, restore selections, manage prompt contexts and model selection, and track messages, turns, and statistics.
-- **Facade:** `Session`, `Statistics`, and `Session::{build, save, get_saved_selection, select_model_position, clear_messages, get_context_name, cycle_context, get_selected_model, cycle_model}`.
-- **Coupling:** owns a `Provider` and `Message` collection; builds providers and initial chats; returns `ApplicationError`. `application`, `chats`, `events`, and `interface` access session state; `settings` reads saved selections and validates a model through session methods. Nested `storage` reads and writes session snapshots.
+- **Facade:** `Message`, `Session`, `Statistics`, and `Session::{build, save, get_saved_selection, select_model_position, clear_messages, get_context_name, cycle_context, get_selected_model, cycle_model}`.
+- **Coupling:** owns a `Provider` and `Message` collection; builds providers and initial history using prompts from `settings`; returns `ApplicationError`. `application`, `chats`, `events`, and `interface` access session state; `providers` and `interface` consume `Message`; `settings` reads saved selections and validates a model through session methods. Messages contain tool types and provider-specific JSON items. Nested `storage` reads and writes session snapshots.
 
 ### `settings`
 
 - **Responsibility:** application configuration and startup selection.
-- **Jobs:** parse arguments, create and read configuration, validate proxy settings, select a provider and model, and maintain provider configuration and device identity.
-- **Facade:** `ApplicationSettings`, `Mode`, `build_settings`, `load_settings`, `get_device_identifier`, `add_provider`, and the `ApplicationSettings` builder methods `with_blender_server_command` and `with_clipboard_command`. `ProxySettings` and its methods support configuration inside the module.
+- **Jobs:** parse arguments, create and read configuration and context prompts, validate proxy settings, select a provider and model, and maintain provider configuration and device identity.
+- **Facade:** `ApplicationSettings`, `Mode`, `build_settings`, `load_settings`, `load_system_prompt`, `get_device_identifier`, `add_provider`, and the `ApplicationSettings` builder methods `with_blender_server_command` and `with_clipboard_command`. `ProxySettings` and its methods support configuration inside the module.
 - **Coupling:** constructs provider settings using model and provider types, obtains defaults from nested provider modules, and calls `Session` to resolve saved selections and validate a model. OpenAI login calls settings functions. Configuration is stored in the user's home directory.
 
 ### `tools`
@@ -103,24 +103,25 @@ flowchart LR
     events --> application
     events --> chats
     events --> interface
+    events --> sessions
     events --> tools
     interface --> application
-    interface --> chats
     interface --> models
     interface --> providers
     interface --> sessions
     interface --> tools
     providers --> application
-    providers --> chats
     providers --> events
     providers --> interface
     providers --> models
+    providers --> sessions
     providers --> settings
     providers --> tools
     sessions --> application
-    sessions --> chats
     sessions --> models
     sessions --> providers
+    sessions --> settings
+    sessions --> tools
     settings --> application
     settings --> models
     settings --> providers
@@ -153,8 +154,8 @@ flowchart LR
     chats -->|describe_tools, is_available, execute| tools
     chats -->|Connection::definitions, contains, call| mcp
     chats -->|Session::save, get_context_name, get_selected_model, clear_messages| sessions
-    sessions -->|build_chat| chats
     sessions -->|build, Provider::get_name, ProviderSelection::get_name| providers
+    sessions -->|load_system_prompt| settings
     settings -->|Session::get_saved_selection, select_model_position| sessions
     settings -->|llama::get_default_definition, openai::get_default_definition, ProviderSelection::get_name| providers
     providers -->|get_device_identifier, add_provider| settings
@@ -177,13 +178,14 @@ Dashed arrows show a module using another module's types or state, rather than a
 flowchart LR
     chats -. "Application fields" .-> application
     events -. "Application and ApplicationError" .-> application
-    interface -. "Session, Statistics" .-> sessions
-    interface -. "Message" .-> chats
+    interface -. "Session, Statistics, Message" .-> sessions
     interface -. "ToolCall and ToolOutput" .-> tools
-    sessions -. "Message" .-> chats
+    chats -. "Message" .-> sessions
+    events -. "Message" .-> sessions
     sessions -. "Provider and ProviderSettings" .-> providers
+    sessions -. "ToolCall and ToolOutput" .-> tools
     settings -. "ProviderSettings and ProviderSelection" .-> providers
-    providers -. "Message" .-> chats
+    providers -. "Message" .-> sessions
     providers -. "Model and ThinkingLevel" .-> models
     providers -. "ToolCall and ToolOutput" .-> tools
     events -. "ToolCall and ToolOutput" .-> tools

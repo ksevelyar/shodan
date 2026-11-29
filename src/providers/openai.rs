@@ -21,9 +21,9 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::{
     application::ApplicationError,
-    chats::Message,
     events::{Event, EventSender},
     models::ThinkingLevel,
+    sessions::Message,
     tools::{ToolCall, ToolOutput},
 };
 

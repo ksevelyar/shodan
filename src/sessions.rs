@@ -2,12 +2,31 @@ mod storage;
 
 use crate::{
     application::ApplicationError,
-    chats::{Message, build_chat},
     models::Model,
     providers::{self, Provider, ProviderSettings},
+    settings::load_system_prompt,
+    tools::{ToolCall, ToolOutput},
 };
 
 const CONTEXT_NAMES: [&str; 4] = ["read", "edit", "review", "blank"];
+
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) enum Message {
+    System(String),
+    User(String),
+    Model {
+        content: String,
+        thinking: String,
+        tool_calls: Vec<ToolCall>,
+        provider_items: Vec<serde_json::Value>,
+        aborted: bool,
+    },
+    ToolResult {
+        call_id: String,
+        result: Result<ToolOutput, String>,
+    },
+    FailedResponse(String),
+}
 
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Statistics {
@@ -48,13 +67,6 @@ impl Session {
         } else {
             directory.join(format!("{}.jsonl", uuid::Uuid::new_v4()))
         };
-        for context in CONTEXT_NAMES.iter().filter(|context| **context != "blank") {
-            let path = home_directory.join(".shodan").join(format!("{context}.md"));
-            let _ = std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(path);
-        }
         let mut session = Self {
             provider,
             messages: Vec::new(),
@@ -168,7 +180,10 @@ impl Session {
     }
 
     pub(crate) fn clear_messages(&mut self) {
-        self.messages = build_chat(self.get_prompt());
+        self.messages = vec![Message::System(load_system_prompt(
+            &self.home_directory,
+            self.get_context_name(),
+        ))];
         self.turn_start = 0;
     }
 
@@ -176,30 +191,10 @@ impl Session {
         CONTEXT_NAMES[self.context_position]
     }
 
-    fn get_prompt(&self) -> String {
-        let context = self.get_context_name();
-        if context == "blank" {
-            return String::new();
-        }
-        let context_path = self
-            .home_directory
-            .join(".shodan")
-            .join(format!("{context}.md"));
-        let context_prompt = std::fs::read_to_string(context_path).unwrap_or_default();
-        let project_prompt = std::fs::read_to_string("AGENTS.md").unwrap_or_default();
-        let context_prompt = context_prompt.trim_matches('\n');
-        let project_prompt = project_prompt.trim_start_matches('\n');
-        [context_prompt, project_prompt]
-            .into_iter()
-            .filter(|part| !part.is_empty())
-            .collect::<Vec<_>>()
-            .join("\n\n")
-    }
-
     pub(crate) fn cycle_context(&mut self, new_session: bool) {
         self.context_position = (self.context_position + 1) % CONTEXT_NAMES.len();
         if !new_session {
-            let prompt = self.get_prompt();
+            let prompt = load_system_prompt(&self.home_directory, self.get_context_name());
             if let Some(message) = self.messages.first_mut() {
                 *message = Message::System(prompt);
             }

@@ -2,31 +2,7 @@ use std::collections::VecDeque;
 
 use tokio::time::Instant;
 
-use crate::{application::Application, events::Event, providers, tools};
-
-use crate::tools::ToolCall;
-
-#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub(crate) enum Message {
-    System(String),
-    User(String),
-    Model {
-        content: String,
-        thinking: String,
-        tool_calls: Vec<ToolCall>,
-        provider_items: Vec<serde_json::Value>,
-        aborted: bool,
-    },
-    ToolResult {
-        call_id: String,
-        result: Result<tools::ToolOutput, String>,
-    },
-    FailedResponse(String),
-}
-
-pub(crate) fn build_chat(prompt: String) -> Vec<Message> {
-    vec![Message::System(prompt)]
-}
+use crate::{application::Application, events::Event, providers, sessions::Message, tools};
 
 fn append_model_message(application: &mut Application) {
     application.session.messages.push(Message::Model {
