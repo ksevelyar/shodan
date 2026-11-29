@@ -1,5 +1,6 @@
 [package]
 name = "shodan"
+default-run = "shodan"
 version = "0.18.0"
 edition = "2024"
 
