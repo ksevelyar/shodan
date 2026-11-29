@@ -1,0 +1,224 @@
+# Architecture and technical debt
+
+This document describes the current implementation and identifies candidates for refactoring against [module boundaries](architecture.md#module-boundaries). A first-level module is a module declared in `src/lib.rs`. `src/main.rs` is the binary entry point; `src/lib.rs` declares the library's modules. Nested modules are described within their first-level module.
+
+A facade here is the interface available to other first-level modules, including crate-visible functions and types. Rust visibility outside the library is a separate concern. Facade functions without a current cross-module caller are listed in the inventory rather than represented by an invented connection. Calls between functions within the same first-level module are outside the diagrams.
+
+## Module inventory
+
+### `application`
+
+- **Responsibility:** assemble application state and run the selected application mode.
+- **Jobs:** create a session and event channel, connect Blender, start interactive or single-prompt execution, start login, interpret interface actions, and restore the terminal.
+- **Facade:** `build`, `run`, `handle_action`, `Application`, and `ApplicationError`; it also re-exports `Events`, `Interface`, and `TerminalMode`.
+- **Coupling:** owns a `Session`, request task, event sender, mode, tool queue, and Blender connection. Calls `chats`, `events`, `interface`, `mcp`, `session`, and the nested `providers::openai` module. Other modules share its error type, while `chats` and `events` access application state.
+
+### `chats`
+
+- **Responsibility:** conversation messages and the lifecycle of a response.
+- **Jobs:** construct initial messages, submit and abort responses, apply background events, sequence tool calls, and persist conversation changes through the session.
+- **Facade:** `Message`, `build_chat`, `send_message`, `abort_response`, and `apply_event`.
+- **Coupling:** directly changes `Application` and `Session` fields; calls `providers`, `tools`, `mcp`, and `session` operations. `Message` is shared with `events`, `interface`, `providers`, and `session`. Provider-specific response items are retained as JSON in model messages.
+
+### `events`
+
+- **Responsibility:** background event vocabulary and application event loops.
+- **Jobs:** receive provider, tool, and login events; coordinate terminal input, drawing, and application actions; drive single-prompt completion.
+- **Facade:** `Event`, `Events`, `EventSender`, `run_single_prompt_loop`, and `run_interactive_loop`.
+- **Coupling:** loops depend on `Application`, `chats`, and `interface`; events carry `ApplicationError`, `ToolCall`, and `ToolOutput`. Providers and chats send events over a Tokio channel; the loops consume them.
+
+### `interface`
+
+- **Responsibility:** terminal presentation and input.
+- **Jobs:** manage terminal setup and restoration, render conversation and status, interpret input and selection, and copy text to the clipboard.
+- **Facade:** `TerminalMode`, `Interface`, `Action`, `InterfaceInput`, `build_interface`, `restore_terminal`, `draw`, `take_input`, `reset_view`, `finish_login`, `wait_for_input`, `handle_input`, `is_selection_dragging`, `advance_selection_scroll`, and `copy_to_clipboard`.
+- **Coupling:** renders `Session`, `Message`, `ToolCall`, and `ToolOutput`, reads provider and model details, and returns `ApplicationError`. `application` and `events` drive its facade; OpenAI login uses its clipboard function. Nested `input`, `markdown`, `edit`, and `theme` modules implement input editing, text formatting, edit-result formatting, and styling.
+
+### `mcp`
+
+- **Responsibility:** connection to the Blender Model Context Protocol server.
+- **Jobs:** start the server process, discover tools, expose their definitions, and call them.
+- **Facade:** `Connection::connect`, `definitions`, `contains`, and `call`.
+- **Coupling:** `application` establishes and stores the connection; `chats` uses it for tool discovery and execution. The connection depends on the external child process and the Model Context Protocol client library.
+
+### `models`
+
+- **Responsibility:** model configuration and thinking levels.
+- **Jobs:** represent model names and optional thinking levels; convert a thinking level to its provider value.
+- **Facade:** `Model`, `ThinkingLevel`, and `ThinkingLevel::as_provider_value`.
+- **Coupling:** `settings`, `providers`, and `session` share model types; `providers` and `interface` call the conversion method.
+
+### `providers`
+
+- **Responsibility:** provider selection, connection, response streaming, and provider-specific integration.
+- **Jobs:** build clients, dispatch model requests, translate messages and streamed responses, record responses, and perform OpenAI authentication.
+- **Facade:** `build`, `stream_response`, `Provider`, `ProviderSettings`, `ProviderSelection`, `ProviderConnection`, `Provider::get_name`, `Provider::get_openai_authentication_address`, and `ProviderSelection::get_name`. Its `llama` and `openai` nested modules are also crate-visible; other first-level modules call their default-definition and login functions directly.
+- **Coupling:** consumes `Message`, model and tool types, emits `Event` through a channel, and uses `ApplicationError`. OpenAI login calls `settings` and `interface`. `settings` uses nested provider definitions, while `application` starts nested OpenAI login. Nested `llama` and `openai` implement their respective protocols.
+
+### `session`
+
+- **Responsibility:** active and saved conversation session state.
+- **Jobs:** construct and save sessions, restore selections, manage prompt contexts and model selection, and track messages, turns, and statistics.
+- **Facade:** `Session`, `Statistics`, and `Session::{build, save, get_saved_selection, select_model_position, clear_messages, get_context_name, cycle_context, get_selected_model, cycle_model}`.
+- **Coupling:** owns a `Provider` and `Message` collection; builds providers and initial chats; returns `ApplicationError`. `application`, `chats`, `events`, and `interface` access session state; `settings` reads saved selections and validates a model through session methods. Nested `storage` reads and writes session snapshots.
+
+### `settings`
+
+- **Responsibility:** application configuration and startup selection.
+- **Jobs:** parse arguments, create and read configuration, validate proxy settings, select a provider and model, and maintain provider configuration and device identity.
+- **Facade:** `ApplicationSettings`, `Mode`, `build_settings`, `load_settings`, `get_device_identifier`, `add_provider`, and the `ApplicationSettings` builder methods `with_blender_server_command` and `with_clipboard_command`. `ProxySettings` and its methods support configuration inside the module.
+- **Coupling:** constructs provider settings using model and provider types, obtains defaults from nested provider modules, and calls `Session` to resolve saved selections and validate a model. OpenAI login calls settings functions. Configuration is stored in the user's home directory.
+
+### `tools`
+
+- **Responsibility:** built-in tool definitions and execution.
+- **Jobs:** advertise tools, check availability, execute commands and file operations, and represent tool calls and results.
+- **Facade:** `ToolCall`, `ToolOutput`, `ToolOutput::content`, `describe_tools`, `is_available`, `execute`, `run_bash_command`, `list_directory`, and `read_file`.
+- **Coupling:** `chats` controls dispatch; `events`, `interface`, and `providers` share tool types. Public convenience functions return `ApplicationError`. Nested `bash`, `edit`, `find`, `grep`, `ls`, `read`, `search`, and `write` implement the individual operations and shared file searching.
+
+## Connections
+
+Edges point from the dependent or caller to the module it uses. The overview includes both function calls and shared types or state; it does not imply that all dependencies are direct calls. Nested-module dependencies are attributed to their first-level module. `main` is shown separately as the entry point.
+
+```mermaid
+flowchart LR
+    main --> application
+    main --> settings
+    main --> interface
+    application --> chats
+    application --> events
+    application --> interface
+    application --> mcp
+    application --> providers
+    application --> session
+    application --> settings
+    application --> tools
+    chats --> application
+    chats --> events
+    chats --> mcp
+    chats --> providers
+    chats --> session
+    chats --> settings
+    chats --> tools
+    events --> application
+    events --> chats
+    events --> interface
+    events --> tools
+    interface --> application
+    interface --> chats
+    interface --> models
+    interface --> providers
+    interface --> session
+    interface --> tools
+    providers --> application
+    providers --> chats
+    providers --> events
+    providers --> interface
+    providers --> models
+    providers --> settings
+    providers --> tools
+    session --> application
+    session --> chats
+    session --> models
+    session --> providers
+    settings --> application
+    settings --> models
+    settings --> providers
+    settings --> session
+    tools --> application
+```
+
+### Calls between module interfaces
+
+Each solid arrow is a direct call across a first-level boundary, labelled with the called functions or methods. A grouped label represents separate calls. Calls into nested provider modules are named explicitly because they bypass the first-level provider facade. Shared types and asynchronous event delivery are shown separately below.
+
+```mermaid
+flowchart LR
+    main -->|run| application
+    main -->|build_settings| settings
+    application -->|send_message, abort_response| chats
+    application -->|run_single_prompt_loop, run_interactive_loop| events
+    application -->|build_interface, restore_terminal, take_input, reset_view| interface
+    application -->|Connection::connect| mcp
+    application -->|openai::perform_login, Provider::get_openai_authentication_address| providers
+    application -->|Session::build, cycle_context, cycle_model, save| session
+    events -->|handle_action| application
+    events -->|apply_event| chats
+    events -->|draw, wait_for_input, handle_input, finish_login, is_selection_dragging, advance_selection_scroll| interface
+```
+
+```mermaid
+flowchart LR
+    chats -->|stream_response| providers
+    chats -->|describe_tools, is_available, execute| tools
+    chats -->|Connection::definitions, contains, call| mcp
+    chats -->|Session::save, get_context_name, get_selected_model, clear_messages| session
+    session -->|build_chat| chats
+    session -->|build, Provider::get_name, ProviderSelection::get_name| providers
+    settings -->|Session::get_saved_selection, select_model_position| session
+    settings -->|llama::get_default_definition, openai::get_default_definition, ProviderSelection::get_name| providers
+    providers -->|get_device_identifier, add_provider| settings
+    providers -->|copy_to_clipboard| interface
+    providers -->|ThinkingLevel::as_provider_value| models
+    providers -->|ToolOutput::content| tools
+    interface -->|Session::get_context_name, get_selected_model| session
+    interface -->|Provider::get_name| providers
+    interface -->|ThinkingLevel::as_provider_value| models
+    interface -->|ToolOutput::content| tools
+```
+
+`application::build` is called by `application::run` within the same module. The `settings::ApplicationSettings` builder methods and the public convenience functions `tools::{run_bash_command, list_directory, read_file}` are available to library consumers and have no cross-first-level-module calls in `src`. `settings::load_settings` is called within `settings`; `ProxySettings` methods are likewise used there. Inherent methods shown as `Session::method`, `Provider::method`, or `Connection::method` are called on instances unless they are constructors or associated selection functions.
+
+### Shared state, types, and events
+
+Dashed arrows show a module using another module's types or state, rather than a function call. Dotted arrows show asynchronous event delivery; the arrow points from producer to the event vocabulary and channel owner. Event loops receive those events and call `chats::apply_event`, as shown above.
+
+```mermaid
+flowchart LR
+    chats -. "Application fields" .-> application
+    events -. "Application and ApplicationError" .-> application
+    interface -. "Session, Statistics" .-> session
+    interface -. "Message" .-> chats
+    interface -. "ToolCall and ToolOutput" .-> tools
+    session -. "Message" .-> chats
+    session -. "Provider and ProviderSettings" .-> providers
+    settings -. "ProviderSettings and ProviderSelection" .-> providers
+    providers -. "Message" .-> chats
+    providers -. "Model and ThinkingLevel" .-> models
+    providers -. "ToolCall and ToolOutput" .-> tools
+    events -. "ToolCall and ToolOutput" .-> tools
+    chats -. "Mode" .-> settings
+    chats -. "event channel" .-> events
+    providers -. "event channel" .-> events
+    application -. "login events and channel" .-> events
+```
+
+The shared-type diagram highlights the principal state and data contracts; the overview includes additional type dependencies such as `ApplicationError` and model configuration.
+
+## Refactoring candidates
+
+These are observations and possible directions, not approved changes. Priorities indicate a suggested order for investigation rather than measured impact.
+
+### 1. Shared application and session state — high
+
+`Application` exposes crate-visible fields, and `Session` exposes mutable fields used directly by `application`, `chats`, and `events`. For example, `chats::send_message` updates turn state, messages, errors, and request state across both structures. Changes to response lifecycle invariants can therefore require coordinated edits across modules. Investigate concentrating each state transition behind the owning module's interface while preserving event and cancellation behavior.
+
+### 2. Provider internals crossed by other modules — high
+
+`application::run_interactive` calls `providers::openai::perform_login`, and `settings` calls default-definition functions in both nested provider modules. Adding or reorganizing a provider can require changes in callers that know its internal module structure. Investigate exposing the needed login and definition operations through the first-level `providers` interface.
+
+### 3. Cyclic responsibilities around startup and persistence — medium
+
+`settings::build_settings` calls session selection methods, while `Session::build` constructs a provider and `session` depends on provider settings. OpenAI login also calls `settings` to update provider configuration. These paths couple configuration, saved sessions, and provider setup in both directions, making their change boundaries harder to reason about. Investigate a clearer owner for startup selection and for provider configuration updates.
+
+### 4. Presentation coupled to conversation and session representation — medium
+
+`interface::draw` receives a `Session`, and rendering inspects messages, tool results, provider, and selected model details. Changes in those representations can require corresponding rendering changes. Investigate whether an explicit presentation contract would reduce coupling without duplicating state unnecessarily.
+
+### 5. Conversation orchestration spans several boundaries — medium
+
+`chats` manages response state, provider requests, built-in tool policy, Blender tool dispatch, and session persistence. Its model messages also retain provider-specific JSON items. These responsibilities make the conversation flow sensitive to changes in multiple integrations. Investigate separating orchestration from integration-specific translation and tool routing, guided by actual change needs.
+
+### 6. Error ownership crosses module boundaries — lower
+
+`providers`, `session`, `settings`, `interface`, and public tool helpers depend on `application::ApplicationError`. This makes the application module part of their error contracts even when they perform lower-level work. Investigate whether errors should remain centralized or move closer to their owning responsibilities, taking conversion and complexity costs into account.

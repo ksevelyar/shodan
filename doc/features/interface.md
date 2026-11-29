@@ -11,10 +11,6 @@
 
 ## User scenarios
 
-### 1. User reads long hyphenated text
-
-* User sends a long message containing hyphens.
-* User sees the complete message in the conversation.
 
 ### 2. User scrolls through a file read and aborts a response
 

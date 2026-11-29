@@ -9,7 +9,7 @@ It uses switchable system prompts instead of skills. Users can choose the instru
 
 ## Documentation
 * [Architecture](doc/architecture.md)
-* [Boundaries](doc/boundaries.md)
+* [Contributing](doc/contributing.md)
 
 ### Features
 * [Chat](doc/features/chat.md)
