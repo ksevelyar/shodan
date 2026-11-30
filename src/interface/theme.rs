@@ -10,9 +10,9 @@ pub(super) enum Palette {
     MutedText,
     PanelText,
     Yellow,
+    Cyan,
     Error,
     Addition,
-    InlineCode,
 }
 
 impl From<Palette> for Color {
@@ -24,9 +24,9 @@ impl From<Palette> for Color {
             Palette::MutedText => Self::Rgb(94, 107, 133),
             Palette::PanelText => Self::Rgb(129, 124, 134),
             Palette::Yellow => Self::Rgb(213, 170, 42),
+            Palette::Cyan => Self::Rgb(84, 198, 181),
             Palette::Error => Self::Rgb(200, 78, 78),
             Palette::Addition => Self::Rgb(87, 161, 109),
-            Palette::InlineCode => Self::Rgb(84, 198, 181),
         }
     }
 }
@@ -62,7 +62,7 @@ pub(super) fn get_syntax_theme() -> &'static Theme {
                 "constant.numeric, constant.character, constant.language",
                 Color::Rgb(255, 206, 80),
             ),
-            ("variable", Color::from(Palette::InlineCode)),
+            ("variable", Color::from(Palette::Cyan)),
             ("entity.name, support.function", Color::Rgb(193, 111, 180)),
         ];
         let scopes = colors

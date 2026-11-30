@@ -46,6 +46,7 @@ pub(super) fn format_markdown(
     base_style: Style,
     width: usize,
 ) -> Vec<Line<'static>> {
+    let heading_color = base_style.fg.unwrap_or(Color::from(Palette::Yellow));
     let mut visible = vec![true; content.len()];
     let mut styles = vec![base_style; content.len()];
     let mut replacements = BTreeMap::new();
@@ -54,9 +55,7 @@ pub(super) fn format_markdown(
         match event {
             Event::Start(Tag::Heading { .. }) => {
                 for style in &mut styles[range] {
-                    *style = style
-                        .fg(Color::from(Palette::Yellow))
-                        .add_modifier(Modifier::BOLD);
+                    *style = style.fg(heading_color).add_modifier(Modifier::BOLD);
                 }
             }
             Event::Start(Tag::Strong) => {
@@ -96,7 +95,7 @@ pub(super) fn format_markdown(
                 hide_delimiters(&mut visible, range.clone(), delimiter_length);
                 if base_style.fg.is_none() {
                     for style in &mut styles[range] {
-                        *style = style.fg(Color::from(Palette::InlineCode));
+                        *style = style.fg(Color::from(Palette::Cyan));
                     }
                 }
             }

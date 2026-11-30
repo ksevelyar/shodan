@@ -145,7 +145,7 @@ async fn user_reads_markdown_in_message() {
     assert!(screen[(0, row)].modifier.contains(Modifier::BOLD));
     assert!(screen[(11, row)].modifier.contains(Modifier::BOLD));
     assert!(!screen[(16, row)].modifier.contains(Modifier::ITALIC));
-    assert_eq!(screen[(22, row)].fg, Color::Rgb(213, 170, 42));
+    assert_eq!(screen[(22, row)].fg, Color::Rgb(84, 198, 181));
 }
 
 #[tokio::test]

@@ -934,7 +934,9 @@ fn format_conversation_section(
 ) -> Vec<Line<'static>> {
     let markdown_message = user || matches!(message, Message::System(_) | Message::Model { .. });
     if markdown_message {
-        let message_style = if user || matches!(message, Message::System(_)) {
+        let message_style = if user {
+            style.fg(Color::from(Palette::Cyan))
+        } else if matches!(message, Message::System(_)) {
             style.fg(Color::from(Palette::Yellow))
         } else {
             style

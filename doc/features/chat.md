@@ -14,8 +14,8 @@
 * User can abort a request with Esc, stopping model processing and seeing `Request was aborted` in neon pink.
 * User sees `Request failed` when a model request fails.
 * Conversation messages appear without role labels.
-* User messages have a dark grey background.
 * Sending a message moves the conversation to the latest message.
+* User messages appear in cyan with a dark grey background.
 * Light grey lines separate the message input from the conversation and status panel.
 * User can end a session with an exit command, end of input, or Ctrl-C.
 
@@ -39,7 +39,7 @@
 
 * User starts a session and types a message.
 * User sees a light grey line above and below the message input.
-* User sends the message and sees it with a dark grey background.
+* User sends the message and sees it in cyan with a dark grey background.
 
 ### 4. User aborts a model response
 

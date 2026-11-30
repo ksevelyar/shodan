@@ -4,7 +4,7 @@ use ratatui::style::Color;
 use shodan::settings::build_settings;
 
 #[tokio::test]
-async fn user_views_interface() {
+async fn user_composes_message() {
     let home = create_home(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": "http://127.0.0.1:8080", "default_model": "model", "models": [{"name": "model"}]}}
@@ -40,13 +40,21 @@ async fn user_views_interface() {
         screen[(0, screen.area.height - 4)].fg,
         Color::Rgb(94, 107, 133)
     );
-    application.send_message("Hello");
+    application.send_message("# Hello\nPlain");
     let screen = application
         .wait_for_screen(|screen| read_history(screen).contains("Hello"))
         .await;
-    let row = (0..screen.area.height)
-        .find(|row| screen[(0, *row)].symbol() == "H")
-        .expect("the user message is visible");
-    assert_eq!(screen[(0, row)].bg, Color::Rgb(27, 22, 31));
-    assert_eq!(screen[(0, row)].fg, Color::Rgb(213, 170, 42));
+    let heading_cell = screen
+        .content()
+        .iter()
+        .find(|cell| cell.symbol() == "H")
+        .expect("the user message heading is visible");
+    let body_cell = screen
+        .content()
+        .iter()
+        .find(|cell| cell.symbol() == "P")
+        .expect("the user message body is visible");
+    assert_eq!(heading_cell.bg, Color::Rgb(27, 22, 31));
+    assert_eq!(heading_cell.fg, Color::Rgb(84, 198, 181));
+    assert_eq!(body_cell.fg, Color::Rgb(84, 198, 181));
 }
