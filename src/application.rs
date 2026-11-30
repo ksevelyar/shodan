@@ -254,6 +254,7 @@ pub(crate) fn handle_action<BackendType: Backend, EventSource>(
                 && let Some(input) = interface::take_input(interface)
             {
                 chats::send_message(application, input);
+                interface::scroll_to_bottom(interface);
             }
         }
         Some(interface::Action::SwitchContext { new_session })

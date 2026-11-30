@@ -77,7 +77,7 @@
 
 ### 8. User edits input beyond the height limit
 
-* User opens Shodan in a terminal 20 rows high.
+* User opens Shodan with long instructions in a terminal 20 rows high.
 * User pastes a message with 12 short numbered lines.
 * User sees an input area no more than 10 rows high and sees the cursor at the end of the message.
 * User moves the cursor left through the message to the first line.

@@ -292,8 +292,13 @@ async fn user_edits_input_beyond_height_limit() {
     let home = create_home(
         serde_json::json!({"default_provider": "llama", "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}}),
     );
+    std::fs::write(home.path().join(".shodan/read.md"), "Long instructions\n".repeat(100))
+        .expect("the instructions can be written");
     let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
     let mut application = run_test_application_with_size(settings, 30, 20);
+    application
+        .wait_for_screen(|screen| read_screen(screen).contains("Long instructions"))
+        .await;
     let message = (1..=12)
         .map(|number| format!("line {number:02}"))
         .collect::<Vec<_>>()

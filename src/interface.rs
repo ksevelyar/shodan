@@ -355,6 +355,12 @@ pub(crate) fn take_input<BackendType: Backend, EventSource>(
     (!interface.state.input.is_empty()).then(|| interface.state.input.take())
 }
 
+pub(crate) fn scroll_to_bottom<BackendType: Backend, EventSource>(
+    interface: &mut Interface<BackendType, EventSource>,
+) {
+    interface.state.scroll_from_bottom = 0;
+}
+
 pub(crate) fn reset_view<BackendType: Backend, EventSource>(
     interface: &mut Interface<BackendType, EventSource>,
     new_session: bool,
