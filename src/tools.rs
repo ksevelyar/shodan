@@ -155,6 +155,7 @@ pub enum ToolOutput {
         path: String,
         content: String,
         offset: usize,
+        line_count: usize,
         preceding_content: String,
     },
     ReadImage {
@@ -301,7 +302,7 @@ async fn execute_call(name: &str, arguments: &str) -> Result<ToolOutput, String>
                     image,
                 })
             } else {
-                let (content, preceding_content) = read::read_file_with_context(
+                let (content, preceding_content, line_count) = read::read_file_with_context(
                     path,
                     arguments.offset,
                     arguments.limit,
@@ -315,6 +316,7 @@ async fn execute_call(name: &str, arguments: &str) -> Result<ToolOutput, String>
                     path: arguments.path,
                     content,
                     offset: arguments.offset.unwrap_or(1),
+                    line_count,
                     preceding_content,
                 })
             }

@@ -41,6 +41,7 @@ pub(crate) enum ToolPresentation {
     ReadText {
         path: String,
         offset: usize,
+        line_count: usize,
         preceding_content: String,
     },
     ReadImage {
@@ -72,12 +73,14 @@ impl From<ToolOutput> for ToolResult {
                 path,
                 content,
                 offset,
+                line_count,
                 preceding_content,
             } => (
                 vec![ResultPart::Text(content)],
                 ToolPresentation::ReadText {
                     path,
                     offset,
+                    line_count,
                     preceding_content,
                 },
             ),

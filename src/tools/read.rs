@@ -58,7 +58,7 @@ pub(super) async fn read_file(
 ) -> io::Result<String> {
     read_file_with_context(path, offset, limit, None)
         .await
-        .map(|(content, _)| content)
+        .map(|(content, _, _)| content)
 }
 
 pub(super) async fn read_file_with_context(
@@ -66,7 +66,7 @@ pub(super) async fn read_file_with_context(
     offset: Option<usize>,
     limit: Option<usize>,
     byte_offset: Option<usize>,
-) -> io::Result<(String, String)> {
+) -> io::Result<(String, String, usize)> {
     let first_line = offset.unwrap_or(1);
     if first_line == 0 || limit == Some(0) {
         return Err(io::Error::new(
@@ -91,6 +91,7 @@ pub(super) async fn read_file_with_context(
     let line_limit = limit.unwrap_or(1000).min(1000);
     let byte_limit = 20 * 1024;
     let mut content = String::new();
+    let mut line_count = 0;
     for line_number in 0..line_limit {
         line.clear();
         if reader.read_line(&mut line).await? == 0 {
@@ -100,8 +101,10 @@ pub(super) async fn read_file_with_context(
                     "offset is beyond the end of the file",
                 ));
             }
-            return Ok((content, preceding_content));
+            return Ok((content, preceding_content, line_count));
         }
+        let current_line = first_line + line_number;
+        line_count += 1;
         let start = if line_number == 0 {
             byte_offset.unwrap_or(0)
         } else {
@@ -123,13 +126,12 @@ pub(super) async fn read_file_with_context(
         }
         content.push_str(&line[start..end]);
         if end < line.len() {
-            let current_line = first_line + line_number;
             write!(
                 content,
                 "\n[Line {current_line} continues. Use offset={current_line}, byteOffset={end}.]"
             )
             .expect("writing to a string succeeds");
-            return Ok((content, preceding_content));
+            return Ok((content, preceding_content, line_count));
         }
         if content.len() == byte_limit {
             break;
@@ -140,5 +142,5 @@ pub(super) async fn read_file_with_context(
         write!(content, "\n[More lines remain. Use offset={next_line}.]")
             .expect("writing to a string succeeds");
     }
-    Ok((content, preceding_content))
+    Ok((content, preceding_content, line_count))
 }

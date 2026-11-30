@@ -16,7 +16,7 @@
 * Images exceeding 2000 pixels in either dimension are sent as JPEG images fitting within 2000 by 2000 pixels.
 * Image files exceeding 2 MB are sent as JPEG images.
 * When an image is converted, the read result shows its original and output dimensions.
-* File reading requests show `read` followed by the file path.
+* Text file reading requests show `read` followed by the file path and the inclusive range of original lines actually returned.
 * File reading requests and results share a continuous purple background across the conversation width.
 * File reading results show line numbers from the original file and syntax highlighting for code.
 * Model receives the requested file contents.
@@ -28,7 +28,7 @@
 
 * A file named `greeting.txt` contains the text `Hello, Shodan!`.
 * User asks Shodan to read `greeting.txt`.
-* User sees `read` followed by the file path and its result, `Hello, Shodan!`, on a continuous purple background across the conversation width.
+* User sees `read greeting.txt 1-1` and its result, `Hello, Shodan!`, on a continuous purple background across the conversation width.
 * Model responds using the file contents.
 
 ### 2. User reads multiple files
@@ -42,7 +42,7 @@
 
 * A file named `lines.txt` contains `First line`, `Second line` and `Third line` on separate lines.
 * User asks Shodan to read the second line of `lines.txt`.
-* User sees the file reading request and its result, `Second line` numbered as line 2, in the conversation.
+* User sees `read lines.txt 2-2` and its result, `Second line` numbered as line 2, in the conversation.
 * Model responds using the requested line.
 
 ### 4. User reads a nonexistent file
@@ -128,6 +128,7 @@ fn fibonacci(number: u32) -> u64 {
 * A text file contains more than 1,000 lines.
 * User asks the model to read the entire file.
 * The model receives a bounded result and instructions to continue.
+* User sees each read request show the lines actually returned.
 * The model continues reading until it receives the entire file.
 
 ### 12. User continues reading a long line

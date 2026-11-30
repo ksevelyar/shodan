@@ -877,6 +877,21 @@ fn get_tool_call_background(call: &ToolCall, messages: &[Message]) -> Color {
         .unwrap_or_else(|| Color::from(Palette::Background))
 }
 
+fn find_read_line_range(call: &ToolCall, messages: &[Message]) -> Option<(usize, usize)> {
+    messages.iter().find_map(|message| match message {
+        Message::ToolResult { call_id, result } if call_id == &call.id => {
+            let result = result.as_ref().ok()?;
+            match &result.presentation {
+                ToolPresentation::ReadText {
+                    offset, line_count, ..
+                } if *line_count > 0 => Some((*offset, offset + line_count - 1)),
+                _ => None,
+            }
+        }
+        _ => None,
+    })
+}
+
 fn format_tool_calls(
     tool_calls: &[ToolCall],
     messages: &[Message],
@@ -899,11 +914,21 @@ fn format_tool_calls(
                 .then(|| serde_json::from_str::<serde_json::Value>(&call.arguments).ok())
                 .flatten()
                 .and_then(|arguments| arguments["path"].as_str().map(str::to_owned));
-            let content = format!(
-                "{} {}",
-                call.name,
-                path.as_deref().unwrap_or(&call.arguments)
-            );
+            let content = if call.name == "read" {
+                let path = path.as_deref().unwrap_or(&call.arguments);
+                match find_read_line_range(call, messages) {
+                    Some((first_line, last_line)) => {
+                        format!("read {path} {first_line}-{last_line}")
+                    }
+                    None => format!("read {path}"),
+                }
+            } else {
+                format!(
+                    "{} {}",
+                    call.name,
+                    path.as_deref().unwrap_or(&call.arguments)
+                )
+            };
             let foreground = if background == Color::from(Palette::Error) {
                 Color::from(Palette::Background)
             } else {
@@ -959,6 +984,7 @@ fn format_file_result(message: &Message, width: usize) -> Option<Vec<Line<'stati
             path,
             offset,
             preceding_content,
+            ..
         } => Some(format_read_result(
             result.first_text(),
             path,

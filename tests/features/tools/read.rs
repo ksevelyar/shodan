@@ -35,7 +35,7 @@ async fn user_continues_reading_large_file() {
     let home = create_openai_home(&address);
     let settings =
         build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let application = run_test_application(settings);
+    let mut application = run_test_application(settings);
     application.send_message("Read the entire large file.");
     let request = receive_request(&mut requests).await;
     send_response_bytes(
@@ -54,6 +54,11 @@ async fn user_continues_reading_large_file() {
     .await;
     let request = receive_request(&mut requests).await;
     assert_eq!(get_last_read_result(&request), "hello\nhello\n");
+    application
+        .wait_for_screen(|screen| {
+            read_tool_history(screen).contains("read target/read-recordings/large.txt 1001-1002")
+        })
+        .await;
     std::fs::remove_file(path).expect("the file can be removed");
 }
 
@@ -111,7 +116,7 @@ fn assert_file_result_is_visible(screen: &ratatui::buffer::Buffer, tool_path: &s
     let call_line = (0..screen.area.width)
         .map(|column| screen[(column, row - 2)].symbol())
         .collect::<String>();
-    assert_eq!(call_line.trim(), format!("read {tool_path}"));
+    assert_eq!(call_line.trim(), format!("read {tool_path} 1-1"));
     for column in 0..screen.area.width {
         assert_eq!(
             screen[(column, row)].bg,
@@ -187,7 +192,7 @@ async fn user_reads_file() {
             let history = read_tool_history(screen);
             history
                 .lines()
-                .any(|line| line.trim() == format!("read {tool_path}"))
+                .any(|line| line.trim() == format!("read {tool_path} 1-1"))
                 && expected_tool_results
                     .iter()
                     .all(|expected| history.contains(expected))
@@ -231,16 +236,16 @@ async fn user_reads_multiple_files() {
         "src/chats.rs",
         "src/events.rs",
     ] {
-        let heading = format!("read {path}");
+        let heading_prefix = format!("read {path} 1-");
         let row = (previous_row..screen.area.height - 4)
             .find(|&row| {
                 (0..screen.area.width)
                     .map(|column| screen[(column, row)].symbol())
                     .collect::<String>()
                     .trim()
-                    == heading
+                    .starts_with(&heading_prefix)
             })
-            .expect("the file request is visible");
+            .expect("the file request and actual line range are visible");
         let separator = (0..screen.area.width)
             .map(|column| screen[(column, row + 1)].symbol())
             .collect::<String>();
@@ -250,7 +255,7 @@ async fn user_reads_multiple_files() {
             .collect::<String>();
         assert!(
             result.trim_start().starts_with("1  "),
-            "{heading}: {result}"
+            "{heading_prefix}: {result}"
         );
         previous_row = row + 1;
     }
@@ -326,7 +331,7 @@ async fn user_reads_part_of_file() {
             let history = read_tool_history(screen);
             history
                 .lines()
-                .any(|line| line.trim_start().starts_with("read") && line.contains(tool_path))
+                .any(|line| line.trim() == format!("read {tool_path} 2-2"))
                 && expected_tool_results
                     .iter()
                     .all(|expected| history.contains(expected))
