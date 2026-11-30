@@ -28,4 +28,5 @@ impl ThinkingLevel {
 pub struct Model {
     pub name: String,
     pub thinking_level: Option<ThinkingLevel>,
+    pub slot: Option<i64>,
 }

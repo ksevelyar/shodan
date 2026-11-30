@@ -118,3 +118,121 @@ async fn user_starts_shodan_for_first_time() {
     drop(application);
     std::fs::remove_dir_all(home_directory).expect("the home directory can be removed");
 }
+
+#[tokio::test]
+async fn user_chats_with_inkling_at_its_configured_thinking_level() {
+    let (address, mut requests) = super::support::RecordedProvider::new().start().await;
+    let home = super::support::create_home(serde_json::json!({
+        "default_provider": "llama",
+        "providers": {
+            "llama": {
+                "address": address,
+                "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                "models": [
+                    {
+                        "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                        "thinking_level": "low"
+                    }
+                ]
+            }
+        }
+    }));
+    let settings =
+        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
+    let mut application = run_test_application(settings);
+    application
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
+        .await;
+    application.send_message("Hello");
+    let request = super::support::receive_request(&mut requests).await;
+    assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
+    assert_eq!(request.body["reasoning_effort"], "low");
+    super::support::send_response_bytes(
+        &request,
+        include_str!("fixtures/llama/chat/inkling-hello-low.txt"),
+    )
+    .await;
+    application
+        .wait_for_screen(|screen| {
+            super::support::read_screen(screen).contains("Hello! How can I help you today?")
+        })
+        .await;
+}
+
+#[test]
+fn user_starts_with_model_slot_configured_as_text() {
+    let home = super::support::create_home(serde_json::json!({
+        "default_provider": "openai",
+        "providers": {"openai": {"default_model": "gpt-6.1-terra", "models": [{"name": "gpt-6.1-terra", "slot": "1"}]}}
+    }));
+    let Err(error) = build_settings(home.path().to_owned(), Vec::new()) else {
+        panic!("text slot must fail");
+    };
+    assert!(error.to_string().contains(&format!(
+        "Invalid configuration {}: model slot for openai/gpt-6.1-terra must be an integer from 0 through 9; got \"1\"",
+        home.path().join(".shodan/settings.json").display()
+    )));
+}
+
+#[test]
+fn user_starts_with_fractional_model_slot() {
+    let home = super::support::create_home(serde_json::json!({
+        "default_provider": "llama",
+        "providers": {"llama": {"address": "http://localhost:8080", "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [{"name": "Inkling-2-Mini-UD-IQ3_XXS", "slot": 1.5}]}}
+    }));
+    let Err(error) = build_settings(home.path().to_owned(), Vec::new()) else {
+        panic!("fractional slot must fail");
+    };
+    assert!(error.to_string().contains(&format!(
+        "Invalid configuration {}: model slot for llama/Inkling-2-Mini-UD-IQ3_XXS must be an integer from 0 through 9; got 1.5",
+        home.path().join(".shodan/settings.json").display()
+    )));
+}
+
+#[test]
+fn user_starts_with_model_slot_outside_supported_range() {
+    let home = super::support::create_home(serde_json::json!({
+        "default_provider": "llama",
+        "providers": {"llama": {"address": "http://localhost:8080", "default_model": "model", "models": [{"name": "model", "slot": 10}]}}
+    }));
+    let Err(error) = build_settings(home.path().to_owned(), Vec::new()) else {
+        panic!("invalid slot must fail");
+    };
+    assert!(error.to_string().contains("slot"));
+    assert!(error.to_string().contains("10"));
+}
+
+#[test]
+fn user_starts_with_duplicated_model_slot() {
+    let home = super::support::create_home(serde_json::json!({
+        "default_provider": "llama",
+        "providers": {
+            "llama": {"address": "http://localhost:8080", "default_model": "local", "models": [{"name": "local", "slot": 1}]},
+            "openai": {"default_model": "remote", "models": [{"name": "remote", "slot": 1}]}
+        }
+    }));
+    let Err(error) = build_settings(home.path().to_owned(), Vec::new()) else {
+        panic!("duplicate slot must fail");
+    };
+    assert!(error.to_string().contains("slot"));
+    assert!(error.to_string().contains('1'));
+}
+
+#[tokio::test]
+async fn user_starts_with_existing_provider_configuration() {
+    let home = super::support::create_home(serde_json::json!({
+        "default_provider": "openai",
+        "providers": {"openai": {"default_model": "gpt-6.1-terra", "models": [{"name": "gpt-6.1-terra", "thinking_level": "high"}]}}
+    }));
+    let path = home.path().join(".shodan/settings.json");
+    let original = std::fs::read_to_string(&path).expect("settings are readable");
+    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
+    let mut application = run_test_application(settings);
+    application
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("openai gpt-6.1-terra high"))
+        .await;
+    assert_eq!(
+        std::fs::read_to_string(path).expect("settings are readable"),
+        original
+    );
+}

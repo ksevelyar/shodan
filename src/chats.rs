@@ -290,4 +290,5 @@ pub(crate) fn apply_event(application: &mut Application, event: Event) {
         }
         _ => {}
     }
+    crate::application::apply_pending_model_selection(application);
 }

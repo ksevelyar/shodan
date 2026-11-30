@@ -158,6 +158,7 @@ pub(crate) struct Statistics {
 
 pub(crate) struct Session {
     pub provider: Provider,
+    other_providers: Vec<Provider>,
     pub messages: Vec<Message>,
     pub statistics: Statistics,
     pub turn: u64,
@@ -173,10 +174,15 @@ impl Session {
     pub(crate) fn build(
         settings: ProviderSettings,
         session_number: Option<usize>,
+        other_provider_settings: Vec<ProviderSettings>,
     ) -> Result<Self, ApplicationError> {
         let selected_model_position = Self::select_model_position(&settings)?;
         let home_directory = settings.home_directory.clone();
         let provider = providers::build(settings)?;
+        let other_providers = other_provider_settings
+            .into_iter()
+            .map(providers::build)
+            .collect::<Result<Vec<_>, _>>()?;
         let directory = storage::get_directory(&home_directory).map_err(|error| {
             ApplicationError::Configuration(format!("Failed to locate sessions: {error}"))
         })?;
@@ -189,6 +195,7 @@ impl Session {
         };
         let mut session = Self {
             provider,
+            other_providers,
             messages: Vec::new(),
             statistics: Statistics::default(),
             turn: 0,
@@ -354,8 +361,45 @@ impl Session {
         &self.provider.models[self.selected_model_position]
     }
 
-    pub(crate) fn cycle_model(&mut self) {
-        self.selected_model_position =
-            (self.selected_model_position + 1) % self.provider.models.len();
+    pub(crate) fn current_selection(&self) -> (String, usize) {
+        (
+            self.provider.get_name().to_owned(),
+            self.selected_model_position,
+        )
+    }
+
+    pub(crate) fn next_selection(&self, selection: &(String, usize)) -> (String, usize) {
+        let provider = std::iter::once(&self.provider)
+            .chain(&self.other_providers)
+            .find(|provider| provider.get_name() == selection.0)
+            .expect("selected provider exists");
+        (
+            selection.0.clone(),
+            (selection.1 + 1) % provider.models.len(),
+        )
+    }
+
+    pub(crate) fn selection_for_slot(&self, slot: i64) -> Option<(String, usize)> {
+        std::iter::once(&self.provider)
+            .chain(&self.other_providers)
+            .find_map(|provider| {
+                provider
+                    .models
+                    .iter()
+                    .position(|model| model.slot == Some(slot))
+                    .map(|position| (provider.get_name().to_owned(), position))
+            })
+    }
+
+    pub(crate) fn select_model(&mut self, selection: &(String, usize)) {
+        if self.provider.get_name() != selection.0 {
+            let position = self
+                .other_providers
+                .iter()
+                .position(|provider| provider.get_name() == selection.0)
+                .expect("selected provider exists");
+            std::mem::swap(&mut self.provider, &mut self.other_providers[position]);
+        }
+        self.selected_model_position = selection.1;
     }
 }

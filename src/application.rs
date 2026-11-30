@@ -53,6 +53,7 @@ pub struct Application {
     pub(crate) event_sender: EventSender,
     pub(crate) active_request: Option<tokio::task::JoinHandle<()>>,
     pub(crate) response_started: Option<Instant>,
+    pending_model_selection: Option<(String, usize)>,
     pub(crate) pending_tool_calls: std::collections::VecDeque<crate::tools::ToolCall>,
     home_directory: std::path::PathBuf,
     pub(crate) mode: Mode,
@@ -74,7 +75,11 @@ impl Drop for Application {
 #[doc = "# Errors\nReturns an error if the provider client cannot be initialized."]
 pub fn build(settings: ApplicationSettings) -> Result<(Application, Events), ApplicationError> {
     let record = settings.provider.record;
-    let mut session = Session::build(settings.provider, settings.session_number)?;
+    let mut session = Session::build(
+        settings.provider,
+        settings.session_number,
+        settings.other_providers,
+    )?;
     if matches!(settings.mode, Mode::OpenaiLogin) {
         session.messages.clear();
     }
@@ -85,6 +90,7 @@ pub fn build(settings: ApplicationSettings) -> Result<(Application, Events), App
         event_sender,
         active_request: None,
         response_started: None,
+        pending_model_selection: None,
         pending_tool_calls: std::collections::VecDeque::new(),
         home_directory: settings.home_directory,
         clipboard_command: settings.clipboard_command,
@@ -258,15 +264,34 @@ pub(crate) fn handle_action<BackendType: Backend, EventSource>(
             interface::reset_view(interface, new_session);
             application.error = application.session.save(false).err();
         }
-        Some(interface::Action::SwitchModel) => {
-            application.session.cycle_model();
-            if application.response_started.is_none()
-                && let Err(error) = application.session.save(false)
-            {
-                application.error = Some(error);
+        Some(interface::Action::SwitchModel) if !matches!(application.mode, Mode::OpenaiLogin) => {
+            let current = application
+                .pending_model_selection
+                .clone()
+                .unwrap_or_else(|| application.session.current_selection());
+            application.pending_model_selection =
+                Some(application.session.next_selection(&current));
+        }
+        Some(interface::Action::SelectModelSlot(slot))
+            if !matches!(application.mode, Mode::OpenaiLogin) =>
+        {
+            if let Some(selection) = application.session.selection_for_slot(slot) {
+                application.pending_model_selection = Some(selection);
             }
         }
         _ => {}
     }
+    apply_pending_model_selection(application);
     false
+}
+
+pub(crate) fn apply_pending_model_selection(application: &mut Application) {
+    if application.response_started.is_none()
+        && let Some(selection) = application.pending_model_selection.take()
+    {
+        application.session.select_model(&selection);
+        if let Err(error) = application.session.save(false) {
+            application.error = Some(error);
+        }
+    }
 }

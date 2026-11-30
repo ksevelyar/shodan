@@ -1,3 +1,5 @@
+mod model_selection;
+
 use super::support::{
     RecordedProvider, create_home, read_bottom_line, read_screen, receive_request,
     run_test_application, send_recorded_response,

@@ -102,6 +102,7 @@ pub(crate) enum Mode {
 pub struct ApplicationSettings {
     pub(crate) home_directory: PathBuf,
     pub(crate) provider: ProviderSettings,
+    pub(crate) other_providers: Vec<ProviderSettings>,
     pub(crate) mode: Mode,
     pub(crate) clipboard_command: Option<Vec<String>>,
     pub(crate) session_number: Option<usize>,
@@ -174,6 +175,37 @@ pub fn build_settings(
     } else {
         Mode::Interactive
     };
+    let mut other_providers = Vec::new();
+    for provider_name in ["llama", "openai"] {
+        if provider_name == selection.kind.get_name() {
+            continue;
+        }
+        let configured = match provider_name {
+            "llama" => settings.providers.llama.is_some(),
+            "openai" => settings.providers.openai.is_some(),
+            _ => false,
+        };
+        if configured {
+            let other = settings
+                .select_provider(Some(provider_name), false)
+                .map_err(|error| {
+                    ApplicationError::Configuration(format!("Invalid provider selection: {error}"))
+                })?;
+            other_providers.push(ProviderSettings {
+                home_directory: home_directory.clone(),
+                proxy: settings
+                    .proxy
+                    .as_ref()
+                    .and_then(|proxy| proxy.get_for_provider(provider_name))
+                    .cloned(),
+                selection: other.kind,
+                models: other.models,
+                default_model: other.default_model,
+                model_override: None,
+                record: arguments.record,
+            });
+        }
+    }
     let application_settings = ApplicationSettings {
         home_directory: home_directory.clone(),
         provider: ProviderSettings {
@@ -189,6 +221,7 @@ pub fn build_settings(
             selection: selection.kind,
             record: arguments.record,
         },
+        other_providers,
         mode,
         clipboard_command: settings.clipboard_command,
         session_number: arguments.session_number,
@@ -387,12 +420,85 @@ fn invalid_configuration(path: &Path, detail: &str) -> io::Error {
     )
 }
 
+fn validate_model_slot_types(path: &Path, configuration: &Value) -> io::Result<()> {
+    for provider in ["llama", "openai"] {
+        let Some(models) = configuration["providers"][provider]["models"].as_array() else {
+            continue;
+        };
+        for model in models {
+            let Some(name) = model.get("name").and_then(Value::as_str) else {
+                continue;
+            };
+            if let Some(slot) = model.get("slot")
+                && !slot.is_null()
+                && !slot.is_i64()
+                && !slot.is_u64()
+            {
+                return Err(invalid_configuration(
+                    path,
+                    &format!(
+                        "model slot for {provider}/{name} must be an integer from 0 through 9; got {slot}"
+                    ),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn load_settings(home_directory: &Path) -> io::Result<Settings> {
     create_configuration(home_directory)?;
     let path = home_directory.join(".shodan/settings.json");
     let configuration = read_configuration(&path)?;
+    validate_model_slot_types(&path, &configuration)?;
     let settings: Settings = serde_json::from_value(configuration)
         .map_err(|error| invalid_configuration(&path, &error.to_string()))?;
+    let mut assigned_slots = std::collections::HashMap::new();
+    for (provider, configuration) in [
+        (
+            "llama",
+            settings
+                .providers
+                .llama
+                .as_ref()
+                .map(|configuration| &configuration.models),
+        ),
+        (
+            "openai",
+            settings
+                .providers
+                .openai
+                .as_ref()
+                .map(|configuration| &configuration.models),
+        ),
+    ] {
+        if let Some(configuration) = configuration {
+            for model in &configuration.models {
+                if let Some(slot) = model.slot {
+                    if !(0..=9).contains(&slot) {
+                        return Err(invalid_configuration(
+                            &path,
+                            &format!(
+                                "model slot {slot} for {provider}/{} must be between 0 and 9",
+                                model.name
+                            ),
+                        ));
+                    }
+                    if let Some(previous) =
+                        assigned_slots.insert(slot, format!("{provider}/{}", model.name))
+                    {
+                        return Err(invalid_configuration(
+                            &path,
+                            &format!(
+                                "duplicate model slot {slot}: {previous} and {provider}/{}",
+                                model.name
+                            ),
+                        ));
+                    }
+                }
+            }
+        }
+    }
     if let Some(proxy) = &settings.proxy {
         proxy
             .validate()

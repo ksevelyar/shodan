@@ -380,6 +380,7 @@ pub(crate) enum Action {
     Abort,
     SwitchContext { new_session: bool },
     SwitchModel,
+    SelectModelSlot(i64),
 }
 
 pub(crate) enum InterfaceInput {
@@ -481,6 +482,15 @@ fn handle_key(state: &mut InterfaceState, key: KeyEvent, messages: &[Message]) -
         KeyCode::Enter => return Some(Action::Submit),
         KeyCode::Char(' ') if key.modifiers == KeyModifiers::CONTROL => {
             return Some(Action::SwitchModel);
+        }
+        KeyCode::Char(character)
+            if key.modifiers == KeyModifiers::CONTROL && character.is_ascii_digit() =>
+        {
+            return Some(Action::SelectModelSlot(i64::from(
+                character
+                    .to_digit(10)
+                    .expect("ASCII digits have a numeric value"),
+            )));
         }
         KeyCode::End if key.modifiers.contains(KeyModifiers::CONTROL) => {
             state.scroll_from_bottom = 0;
