@@ -26,7 +26,7 @@ pub(super) struct SearchArguments {
 }
 
 pub(super) fn describe() -> serde_json::Value {
-    serde_json::json!({"type":"function","function":{"name":"grep","description":"Search file contents for a pattern. Returns up to 100 matching lines with paths and line numbers. Respects .gitignore.","parameters":{"type":"object","properties":{"pattern":{"type":"string","description":"Regular expression or literal text"},"path":{"type":"string","description":"File or directory to search, defaults to current directory"},"glob":{"type":"string","description":"Glob pattern to filter files"},"ignoreCase":{"type":"boolean","description":"Ignore case"},"literal":{"type":"boolean","description":"Search for literal text"}},"required":["pattern"]}}})
+    serde_json::json!({"type":"function","function":{"name":"grep","description":"Search file contents for a pattern. Returns matching lines with paths and line numbers. Respects .gitignore.","parameters":{"type":"object","properties":{"pattern":{"type":"string","description":"Regular expression or literal text"},"path":{"type":"string","description":"File or directory to search, defaults to current directory"},"glob":{"type":"string","description":"Glob pattern to filter files"},"ignoreCase":{"type":"boolean","description":"Ignore case"},"literal":{"type":"boolean","description":"Search for literal text"}},"required":["pattern"]}}})
 }
 
 pub(super) async fn search(arguments: SearchArguments) -> Result<String, String> {
@@ -35,6 +35,36 @@ pub(super) async fn search(arguments: SearchArguments) -> Result<String, String>
     tokio::task::spawn_blocking(move || search_files(arguments, &cancelled))
         .await
         .map_err(|error| error.to_string())?
+}
+
+fn format_matching_line(line: &str, matching_range: std::ops::Range<usize>) -> String {
+    let line_limit = 500;
+    if line.chars().count() <= line_limit {
+        return line.to_owned();
+    }
+    let start_marker = "[start truncated]";
+    let end_marker = "[end truncated]";
+    let match_truncated_marker = "[match truncated]";
+    let excerpt_limit = line_limit - start_marker.len() - match_truncated_marker.len();
+    let match_start = line[..matching_range.start].chars().count();
+    let match_length = line[matching_range].chars().count();
+    let preceding_context = excerpt_limit.saturating_sub(match_length) / 2;
+    let character_count = line.chars().count();
+    let excerpt_start = match_start
+        .saturating_sub(preceding_context)
+        .min(character_count - excerpt_limit);
+    let excerpt_end = excerpt_start + excerpt_limit;
+    let mut excerpt = String::new();
+    if excerpt_start > 0 {
+        excerpt.push_str(start_marker);
+    }
+    excerpt.extend(line.chars().skip(excerpt_start).take(excerpt_limit));
+    if match_start + match_length > excerpt_end {
+        excerpt.push_str(match_truncated_marker);
+    } else if excerpt_end < character_count {
+        excerpt.push_str(end_marker);
+    }
+    excerpt
 }
 
 fn search_files(arguments: SearchArguments, cancelled: &AtomicBool) -> Result<String, String> {
@@ -54,7 +84,7 @@ fn search_files(arguments: SearchArguments, cancelled: &AtomicBool) -> Result<St
     let mut output = String::new();
     let mut matches = 0;
     let match_limit = 100;
-    let output_limit = 50 * 1024;
+    let output_limit = 20 * 1024;
     for entry in create_walker(&path) {
         if cancelled.load(Ordering::Relaxed) {
             return Err("Search aborted".to_owned());
@@ -91,8 +121,9 @@ fn search_files(arguments: SearchArguments, cancelled: &AtomicBool) -> Result<St
             if line.contains('\0') {
                 break;
             }
-            if expression.is_match(&line) {
-                let formatted = format!("{}:{}:{}\n", relative.display(), number + 1, line);
+            if let Some(matching_text) = expression.find(&line) {
+                let excerpt = format_matching_line(&line, matching_text.range());
+                let formatted = format!("{}:{}:{}\n", relative.display(), number + 1, excerpt);
                 if matches == match_limit || output.len() + formatted.len() > output_limit {
                     output.push_str("[results truncated]");
                     return Ok(output);

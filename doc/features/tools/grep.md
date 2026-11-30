@@ -2,20 +2,26 @@
 
 ## Requirements
 
+* The model receives this tool description:
+
+  > Search file contents for a pattern. Returns matching lines with paths and line numbers. Respects .gitignore.
+
 * User can search a file or directory for text matching a regular expression or literal string.
 * User can request a case-insensitive search and filter files by glob pattern.
 * Search results show file paths, line numbers and matching lines.
+* Long matching lines show an excerpt around the first match and indicate omitted text, including when the match itself is truncated.
 * Directory searches include hidden files and respect `.gitignore`.
-* Search results include up to 100 matches.
+* Search results include up to 100 matches and at most 20 KiB of matching lines.
 * User is informed when results are truncated or a search fails.
 
 ## User scenarios
 
 ### 1. User searches file contents
 
-* `src/main.rs` contains `fn main()` on line 1.
+* `src/main.rs` contains `fn main()` on line 1 and long lines with matches near the beginning, middle and end.
 * User asks Shodan to search `src` for `fn main`.
 * User sees the search request and a result identifying `main.rs`, line 1 and `fn main()`.
+* User sees bounded excerpts of the long lines containing the first match and indicators for omitted text.
 * Model responds using the search result.
 
 ### 2. User searches with a file filter
@@ -43,12 +49,18 @@
 * User asks Shodan to search the directory.
 * User sees up to 100 matches and is informed that results were truncated.
 
-### 6. User searches with no matches
+### 6. User sees search results truncated by size
+
+* A file contains matching lines whose search results exceed 20 KiB.
+* User asks Shodan to search the file.
+* User sees matching lines within the size limit and is informed that results were truncated.
+
+### 7. User searches with no matches
 
 * User asks Shodan to search a file for text that does not occur.
 * User is informed that the search found no matches.
 
-### 7. User searches an invalid path
+### 8. User searches an invalid path
 
 * User asks Shodan to search a nonexistent path.
 * User sees the search request and its error.

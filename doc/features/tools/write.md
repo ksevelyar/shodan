@@ -2,6 +2,10 @@
 
 ## Requirements
 
+* The model receives this tool description:
+
+  > Create or overwrite a text file, creating missing parent directories. Prefer over bash.
+
 * User can ask Shodan to create or replace a text file.
 * Writing a file creates missing parent directories.
 * Writing requests show `write` followed by the file path.

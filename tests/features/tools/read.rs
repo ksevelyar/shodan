@@ -12,6 +12,88 @@ use super::{
     },
 };
 
+fn get_last_read_result(request: &super::super::support::CapturedRequest) -> &str {
+    request.body["input"]
+        .as_array()
+        .expect("the input is an array")
+        .iter()
+        .rev()
+        .find(|item| item["type"] == "function_call_output")
+        .expect("the model receives a tool result")["output"]
+        .as_str()
+        .expect("the result is text")
+}
+
+#[tokio::test]
+async fn user_continues_reading_large_file() {
+    let path = std::path::Path::new("target/read-recordings/large.txt");
+    std::fs::create_dir_all(path.parent().expect("the path has a parent"))
+        .expect("the directory can be created");
+    let content = "hello\n".repeat(1002);
+    std::fs::write(path, &content).expect("the file can be written");
+    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let home = create_openai_home(&address);
+    let settings =
+        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
+    let application = run_test_application(settings);
+    application.send_message("Read the entire large file.");
+    let request = receive_request(&mut requests).await;
+    send_response_bytes(
+        &request,
+        include_str!("../fixtures/openai/tools/user_continues_reading_large_file/response-1.txt"),
+    )
+    .await;
+    let request = receive_request(&mut requests).await;
+    let first_result = get_last_read_result(&request).to_owned();
+    assert!(first_result.contains("Use offset=1001"));
+    assert_eq!(first_result.matches("hello\n").count(), 1000);
+    send_response_bytes(
+        &request,
+        include_str!("../fixtures/openai/tools/user_continues_reading_large_file/response-2.txt"),
+    )
+    .await;
+    let request = receive_request(&mut requests).await;
+    assert_eq!(get_last_read_result(&request), "hello\nhello\n");
+    std::fs::remove_file(path).expect("the file can be removed");
+}
+
+#[tokio::test]
+async fn user_continues_reading_long_line() {
+    let path = std::path::Path::new("target/read-recordings/long.txt");
+    std::fs::create_dir_all(path.parent().expect("the path has a parent"))
+        .expect("the directory can be created");
+    let content = format!("{}\n", "é".repeat(11000));
+    std::fs::write(path, &content).expect("the file can be written");
+    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let home = create_openai_home(&address);
+    let settings =
+        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
+    let application = run_test_application(settings);
+    application.send_message("Read the entire long line.");
+    let request = receive_request(&mut requests).await;
+    send_response_bytes(
+        &request,
+        include_str!("../fixtures/openai/tools/user_continues_reading_long_line/response-1.txt"),
+    )
+    .await;
+    let request = receive_request(&mut requests).await;
+    let first_result = get_last_read_result(&request).to_owned();
+    let (first_part, instruction) = first_result
+        .split_once("\n[Line 1 continues.")
+        .expect("the result includes continuation instructions");
+    assert!(instruction.contains("byteOffset=20480"));
+    assert_eq!(first_part.len(), 20480);
+    send_response_bytes(
+        &request,
+        include_str!("../fixtures/openai/tools/user_continues_reading_long_line/response-2.txt"),
+    )
+    .await;
+    let request = receive_request(&mut requests).await;
+    let second_part = get_last_read_result(&request);
+    assert_eq!(format!("{first_part}{second_part}"), content);
+    std::fs::remove_file(path).expect("the file can be removed");
+}
+
 fn assert_file_result_is_visible(screen: &ratatui::buffer::Buffer, tool_path: &str) {
     assert!(read_history(screen).contains("1  Hello, Shodan!"));
     let row = (0..screen.area.height)
@@ -231,7 +313,10 @@ async fn user_reads_part_of_file() {
         for expected in expected_tool_results {
             assert!(tool_content.contains(expected), "{tool_content}");
         }
-        assert_eq!(tool_content, "Second line\n");
+        assert_eq!(
+            tool_content,
+            "Second line\n\n[More lines remain. Use offset=3.]"
+        );
     }
     let tool_path = expected_arguments["path"]
         .as_str()

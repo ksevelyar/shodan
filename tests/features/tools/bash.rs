@@ -1,3 +1,5 @@
+use std::fmt::Write as _;
+
 use crossterm::event::KeyCode;
 use shodan::settings::build_settings;
 
@@ -75,6 +77,96 @@ fn assert_command_and_result_are_visible(screen: &ratatui::buffer::Buffer) {
         .collect::<String>();
     assert_eq!(output.trim(), "hello");
     assert_ne!(screen[(2, command_row)].fg, screen[(7, command_row)].fg);
+}
+
+#[tokio::test]
+async fn user_reads_full_command_output() {
+    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let home = super::super::support::create_openai_home(&address);
+    let settings =
+        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
+    let application = run_test_application(settings);
+    application.send_message("Run the command and report whether output was truncated.");
+    let request = super::super::support::receive_request(&mut requests).await;
+    send_response_bytes(
+        &request,
+        include_str!("../fixtures/openai/tools/user_reads_full_command_output/response-1.txt"),
+    )
+    .await;
+    let request = super::super::support::receive_request(&mut requests).await;
+    let output = request.body["input"]
+        .as_array()
+        .expect("the input is an array")
+        .iter()
+        .find(|item| item["type"] == "function_call_output")
+        .expect("the model receives the command result")["output"]
+        .as_str()
+        .expect("the result is text");
+    let (displayed, log_path) = output
+        .split_once("\n[output truncated; full log: ")
+        .expect("the result identifies the full log");
+    let log_path = log_path
+        .strip_suffix(']')
+        .expect("the log path is complete");
+    let log = std::fs::read(log_path).expect("the full log can be read");
+    let mut expected_lines = String::new();
+    for number in 1..=1100 {
+        write!(expected_lines, "out-{number:04}\nerr-{number:04}\n")
+            .expect("writing to a string succeeds");
+    }
+    let expected_log = format!("{}{}\nEND\n", expected_lines, "Z".repeat(60000));
+    assert_eq!(log, expected_log.as_bytes());
+    assert!(displayed.len() <= 20 * 1024);
+    assert_eq!(displayed.as_bytes(), &log[log.len() - displayed.len()..]);
+    assert!(displayed.ends_with("\nEND\n"));
+    std::fs::remove_file(log_path).expect("the log can be removed");
+}
+
+#[tokio::test]
+async fn user_reads_end_of_long_command_output() {
+    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let home = super::super::support::create_openai_home(&address);
+    let settings =
+        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
+    let application = run_test_application(settings);
+    application.send_message("Run seq 1 1200 and report whether output was truncated.");
+    let request = super::super::support::receive_request(&mut requests).await;
+    send_response_bytes(
+        &request,
+        include_str!(
+            "../fixtures/openai/tools/user_reads_end_of_long_command_output/response-1.txt"
+        ),
+    )
+    .await;
+    let request = super::super::support::receive_request(&mut requests).await;
+    let output = request.body["input"]
+        .as_array()
+        .expect("the input is an array")
+        .iter()
+        .find(|item| item["type"] == "function_call_output")
+        .expect("the model receives the command result")["output"]
+        .as_str()
+        .expect("the result is text");
+    let (displayed, log_path) = output
+        .split_once("\n[output truncated; full log: ")
+        .expect("the result identifies the full log");
+    let log_path = log_path
+        .strip_suffix(']')
+        .expect("the log path is complete");
+    let mut expected_output = String::new();
+    let mut expected_log = String::new();
+    for number in 1..=1200 {
+        writeln!(expected_log, "{number}").expect("writing to a string succeeds");
+        if number >= 201 {
+            writeln!(expected_output, "{number}").expect("writing to a string succeeds");
+        }
+    }
+    assert_eq!(displayed, expected_output);
+    assert_eq!(
+        std::fs::read_to_string(log_path).expect("the log can be read"),
+        expected_log
+    );
+    std::fs::remove_file(log_path).expect("the log can be removed");
 }
 
 #[tokio::test]

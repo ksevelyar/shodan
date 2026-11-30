@@ -210,10 +210,12 @@ pub(crate) async fn process_encoded_image(
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct FileArguments {
     path: String,
     offset: Option<usize>,
     limit: Option<usize>,
+    byte_offset: Option<usize>,
 }
 
 pub(crate) fn describe_tools(read_context: bool) -> Vec<Value> {
@@ -299,12 +301,16 @@ async fn execute_call(name: &str, arguments: &str) -> Result<ToolOutput, String>
                     image,
                 })
             } else {
-                let (content, preceding_content) =
-                    read::read_file_with_context(path, arguments.offset, arguments.limit)
-                        .await
-                        .map_err(|error| {
-                            format!("tool: Failed to read file {}: {error}", arguments.path)
-                        })?;
+                let (content, preceding_content) = read::read_file_with_context(
+                    path,
+                    arguments.offset,
+                    arguments.limit,
+                    arguments.byte_offset,
+                )
+                .await
+                .map_err(|error| {
+                    format!("tool: Failed to read file {}: {error}", arguments.path)
+                })?;
                 Ok(ToolOutput::ReadText {
                     path: arguments.path,
                     content,

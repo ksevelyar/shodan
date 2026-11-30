@@ -6,10 +6,29 @@ use super::super::support::{prepare_scenario, run_tool_scenario};
 async fn user_searches_file_contents() {
     let path = prepare_scenario("search-scenarios", "user_searches_file_contents");
     fs::create_dir_all(path.join("src")).expect("directory can be created");
-    fs::write(path.join("src/main.rs"), "fn main() {}   \n").expect("file can be written");
+    let content = format!(
+        "fn main() {{}}   \nfn main{}\n{}fn main{}\n{}fn main\n",
+        "a".repeat(600),
+        "é".repeat(400),
+        "b".repeat(400),
+        "c".repeat(600),
+    );
+    fs::write(path.join("src/main.rs"), content).expect("file can be written");
     let (output, _) =
         run_tool_scenario("user_searches_file_contents", "grep", "Use grep once to search target/search-scenarios/user_searches_file_contents/src for fn main. Report the result.", "main.rs:1:fn main()").await;
-    assert_eq!(output, "main.rs:1:fn main() {}   ");
+    let lines: Vec<_> = output.lines().collect();
+    assert_eq!(lines.len(), 4);
+    assert_eq!(lines[0], "main.rs:1:fn main() {}   ");
+    for (index, line) in lines.iter().enumerate().skip(1) {
+        let prefix = format!("main.rs:{}:", index + 1);
+        let excerpt = line.strip_prefix(&prefix).expect("line has its location");
+        assert!(excerpt.contains("fn main"));
+        assert!(excerpt.chars().count() <= 500);
+    }
+    assert!(lines[1].ends_with("[end truncated]"));
+    assert!(lines[2].contains("[start truncated]"));
+    assert!(lines[2].ends_with("[end truncated]"));
+    assert!(lines[3].contains("[start truncated]"));
 }
 
 #[tokio::test]
@@ -78,6 +97,28 @@ async fn user_sees_truncated_search_results() {
         100
     );
     assert!(output.contains("results truncated"));
+}
+
+#[tokio::test]
+async fn user_sees_search_results_truncated_by_size() {
+    let path = prepare_scenario(
+        "search-scenarios",
+        "user_sees_search_results_truncated_by_size",
+    );
+    let line = format!("match {}\n", "a".repeat(300));
+    fs::write(path.join("notes.txt"), line.repeat(80)).expect("file can be written");
+    let output = super::super::support::run_recorded_tool_call(
+        "grep",
+        include_str!(
+            "../fixtures/openai/tools/user_sees_search_results_truncated_by_size/response-1.txt"
+        ),
+    )
+    .await;
+    let (results, _) = output
+        .split_once("[results truncated]")
+        .expect("results are truncated");
+    assert!(results.len() <= 20 * 1024);
+    assert!(results.lines().count() < 80);
 }
 
 #[tokio::test]

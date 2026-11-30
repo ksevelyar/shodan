@@ -3,6 +3,27 @@ use std::fs;
 use super::super::support::{prepare_scenario, run_tool_scenario};
 
 #[tokio::test]
+async fn user_finds_many_paths() {
+    let path = prepare_scenario("find-scenarios", "user_finds_many_paths");
+    for number in 0..201 {
+        fs::write(path.join(format!("file-{number:03}.txt")), "").expect("file can be written");
+    }
+    let output = super::super::support::run_recorded_tool_call(
+        "find",
+        include_str!("../fixtures/openai/tools/user_finds_many_paths/response-1.txt"),
+    )
+    .await;
+    assert_eq!(
+        output
+            .lines()
+            .filter(|line| line.starts_with("file-"))
+            .count(),
+        200
+    );
+    assert!(output.contains("[results truncated]"));
+}
+
+#[tokio::test]
 async fn user_finds_files() {
     let path = prepare_scenario("find-scenarios", "user_finds_files");
     fs::create_dir_all(path.join("src/nested")).expect("directory can be created");

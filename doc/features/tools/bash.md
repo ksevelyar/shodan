@@ -2,6 +2,13 @@
 
 ## Requirements
 
+* The model receives this tool description:
+
+  > Run a bash command.
+
+* Command output combines standard output and standard error in arrival order.
+* The result shows the last 1,000 lines or 20 KiB of combined output, whichever limit is reached first.
+* When command output is truncated, the result reports the path to a temporary log containing the full combined output.
 * User can ask Shodan to run a bash command.
 * User sees the command with Bash syntax highlighting and its output in the conversation.
 * Successful commands have a purple background and failed commands have a red background across the conversation width.
@@ -27,3 +34,15 @@
 * User asks Shodan to run a long-running command.
 * While the command runs, user presses Esc.
 * User sees the request was aborted and the command stops running.
+
+### 4. User reads full command output
+
+* User asks Shodan to run a command that produces standard output and standard error exceeding the result limits.
+* User sees the end of the combined output in arrival order, a truncation notice and the path to the full log.
+* The model can read the full combined output from the log.
+
+### 5. User reads the end of long command output
+
+* User asks Shodan to run a command that produces more than 1,000 short lines.
+* User sees the last 1,000 lines and a truncation notice.
+* The full log contains every line.

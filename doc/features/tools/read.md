@@ -2,6 +2,13 @@
 
 ## Requirements
 
+* The model receives this tool description:
+
+  > Read a text file or image. Use instead of cat or sed to inspect files. Text output is limited to 1000 lines or 20 KiB. Follow the continuation instructions to read more.
+
+* Text results contain at most 1,000 lines and 20 KiB, including when a line limit is requested.
+* When text remains, the result tells the model how to continue.
+* The model can continue reading within a line without splitting a UTF-8 character.
 * User can ask Shodan to read a text file.
 * User can ask Shodan to read part of a text file.
 * User can ask Shodan to read an image file and respond using its contents.
@@ -115,3 +122,17 @@ fn fibonacci(number: u32) -> u64 {
 * User asks Shodan to read the image.
 * User sees an error explaining the image dimension limit.
 * Model receives the error.
+
+### 11. User continues reading a large file
+
+* A text file contains more than 1,000 lines.
+* User asks the model to read the entire file.
+* The model receives a bounded result and instructions to continue.
+* The model continues reading until it receives the entire file.
+
+### 12. User continues reading a long line
+
+* A text file contains a UTF-8 line longer than 20 KiB.
+* User asks the model to read the entire file.
+* The model receives a bounded result and instructions to continue within the line.
+* The model continues reading until it receives the entire line without splitting a character.

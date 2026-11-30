@@ -15,6 +15,30 @@ pub async fn send_scenario_response(
         fs::read_to_string(&path).expect("the scenario has a recorded provider response");
     send_response_bytes(request, &response).await;
 }
+pub async fn run_recorded_tool_call(tool: &str, recording: &str) -> String {
+    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let home = create_openai_home(&address);
+    let settings = shodan::settings::build_settings(home.path().to_owned(), Vec::new())
+        .expect("settings can be built");
+    let application = run_test_application(settings);
+    application.send_message("Run the requested tool.");
+    let request = receive_request(&mut requests).await;
+    send_response_bytes(&request, recording).await;
+    let request = receive_request(&mut requests).await;
+    let input = request.body["input"].as_array().expect("input is an array");
+    let call = input
+        .iter()
+        .find(|item| item["type"] == "function_call" && item["name"] == tool)
+        .expect("the model called the tool");
+    input
+        .iter()
+        .find(|item| item["type"] == "function_call_output" && item["call_id"] == call["call_id"])
+        .expect("the model receives the result")["output"]
+        .as_str()
+        .expect("the result is text")
+        .to_owned()
+}
+
 pub async fn run_tool_scenario(
     scenario: &str,
     tool: &str,

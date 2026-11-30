@@ -1,9 +1,9 @@
-use std::{io, path::Path};
+use std::{fmt::Write as _, io, path::Path};
 
 use tokio::io::{AsyncBufReadExt, BufReader};
 
 pub(super) fn describe() -> serde_json::Value {
-    serde_json::json!({"type":"function","function":{"name":"read","description":"Read a text file or image. Use this tool instead of cat or sed to inspect files.","parameters":{"type":"object","properties":{"path":{"type":"string","description":"File path"},"offset":{"type":"integer","description":"First line, starting at 1 for text files"},"limit":{"type":"integer","description":"Maximum number of lines for text files"}},"required":["path"]}}})
+    serde_json::json!({"type":"function","function":{"name":"read","description":"Read a text file or image. Use instead of cat or sed to inspect files. Text output is limited to 1000 lines or 20 KiB. Follow the continuation instructions to read more.","parameters":{"type":"object","properties":{"path":{"type":"string","description":"File path"},"offset":{"type":"integer","description":"First line, starting at 1 for text files"},"limit":{"type":"integer","description":"Maximum number of lines for text files"},"byteOffset":{"type":"integer","description":"Byte offset within the first line, starting at 0"}},"required":["path"]}}})
 }
 
 pub(super) async fn read_image(path: &Path) -> io::Result<Option<(String, super::Image)>> {
@@ -56,7 +56,7 @@ pub(super) async fn read_file(
     offset: Option<usize>,
     limit: Option<usize>,
 ) -> io::Result<String> {
-    read_file_with_context(path, offset, limit)
+    read_file_with_context(path, offset, limit, None)
         .await
         .map(|(content, _)| content)
 }
@@ -65,6 +65,7 @@ pub(super) async fn read_file_with_context(
     path: &Path,
     offset: Option<usize>,
     limit: Option<usize>,
+    byte_offset: Option<usize>,
 ) -> io::Result<(String, String)> {
     let first_line = offset.unwrap_or(1);
     if first_line == 0 || limit == Some(0) {
@@ -87,19 +88,57 @@ pub(super) async fn read_file_with_context(
         }
         preceding_content.push_str(&line);
     }
+    let line_limit = limit.unwrap_or(1000).min(1000);
+    let byte_limit = 20 * 1024;
     let mut content = String::new();
-    for line_number in 0..limit.unwrap_or(usize::MAX) {
+    for line_number in 0..line_limit {
         line.clear();
         if reader.read_line(&mut line).await? == 0 {
-            if line_number == 0 && first_line > 1 {
+            if line_number == 0 && (first_line > 1 || byte_offset.unwrap_or(0) > 0) {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
                     "offset is beyond the end of the file",
                 ));
             }
+            return Ok((content, preceding_content));
+        }
+        let start = if line_number == 0 {
+            byte_offset.unwrap_or(0)
+        } else {
+            0
+        };
+        if start >= line.len() && start > 0 || !line.is_char_boundary(start) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "byteOffset must be a character boundary within the first line",
+            ));
+        }
+        if line_number == 0 {
+            preceding_content.push_str(&line[..start]);
+        }
+        let available = byte_limit - content.len();
+        let mut end = (start + available).min(line.len());
+        while !line.is_char_boundary(end) {
+            end -= 1;
+        }
+        content.push_str(&line[start..end]);
+        if end < line.len() {
+            let current_line = first_line + line_number;
+            write!(
+                content,
+                "\n[Line {current_line} continues. Use offset={current_line}, byteOffset={end}.]"
+            )
+            .expect("writing to a string succeeds");
+            return Ok((content, preceding_content));
+        }
+        if content.len() == byte_limit {
             break;
         }
-        content.push_str(&line);
+    }
+    if !reader.fill_buf().await?.is_empty() {
+        let next_line = first_line + content.bytes().filter(|byte| *byte == b'\n').count();
+        write!(content, "\n[More lines remain. Use offset={next_line}.]")
+            .expect("writing to a string succeeds");
     }
     Ok((content, preceding_content))
 }

@@ -2,9 +2,15 @@
 
 ## Requirements
 
+* The model receives this tool description:
+
+  > List directory contents.
+
 * User can ask Shodan to list a directory.
 * Directory listing requests show `ls` followed by the directory path.
 * Directory listings include hidden entries and distinguish directories from files.
+* Directory listings show the first 200 sorted entries or 20 KiB, whichever limit is reached first.
+* User is informed when a directory listing is truncated.
 * User is informed when a directory cannot be listed.
 
 ## User scenarios
@@ -23,3 +29,15 @@
 * User asks Shodan to list `missing-directory`.
 * User sees the directory listing request and its error in the conversation.
 * User is informed that the directory could not be listed.
+
+### 3. User lists a directory with many entries
+
+* A directory contains more than 200 entries.
+* User asks Shodan to list the directory.
+* User sees the first 200 entries in sorted order and a truncation notice.
+
+### 4. User lists a directory with long entry names
+
+* A directory contains fewer than 200 entries whose combined names exceed 20 KiB.
+* User asks Shodan to list the directory.
+* User sees a bounded listing in sorted order and a truncation notice.

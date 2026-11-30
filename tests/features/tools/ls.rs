@@ -7,6 +7,76 @@ use super::{
 };
 use shodan::settings::build_settings;
 
+async fn list_recorded_directory(scenario: &str, recording: &str) -> String {
+    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let home = super::super::support::create_openai_home(&address);
+    let settings =
+        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
+    let application = run_test_application(settings);
+    application.send_message(scenario);
+    let request = super::super::support::receive_request(&mut requests).await;
+    super::super::support::send_response_bytes(&request, recording).await;
+    let request = super::super::support::receive_request(&mut requests).await;
+    request.body["input"]
+        .as_array()
+        .expect("input is an array")
+        .iter()
+        .find(|item| item["type"] == "function_call_output")
+        .expect("the model receives the listing")["output"]
+        .as_str()
+        .expect("the listing is text")
+        .to_owned()
+}
+
+#[tokio::test]
+async fn user_lists_directory_with_many_entries() {
+    let path = std::path::Path::new("target/ls-scenarios/many");
+    std::fs::create_dir_all(path).expect("the directory can be created");
+    for number in 0..201 {
+        std::fs::write(path.join(format!("entry-{number:03}")), "")
+            .expect("the file can be created");
+    }
+    let output = list_recorded_directory(
+        "List the directory",
+        include_str!(
+            "../fixtures/openai/tools/user_lists_directory_with_many_entries/response-1.txt"
+        ),
+    )
+    .await;
+    assert!(output.contains("truncated"));
+    let entries: Vec<_> = output
+        .lines()
+        .filter(|line| line.starts_with("entry-"))
+        .collect();
+    assert_eq!(entries.len(), 200);
+    assert_eq!(entries.first(), Some(&"entry-000"));
+    assert_eq!(entries.last(), Some(&"entry-199"));
+    std::fs::remove_dir_all(path).expect("the directory can be removed");
+}
+
+#[tokio::test]
+async fn user_lists_directory_with_long_entry_names() {
+    let path = std::path::Path::new("target/ls-scenarios/long");
+    std::fs::create_dir_all(path).expect("the directory can be created");
+    for number in 0..100 {
+        let name = format!("entry-{number:03}-{}", "a".repeat(210));
+        std::fs::write(path.join(name), "").expect("the file can be created");
+    }
+    let output = list_recorded_directory(
+        "List the directory",
+        include_str!(
+            "../fixtures/openai/tools/user_lists_directory_with_long_entry_names/response-1.txt"
+        ),
+    )
+    .await;
+    let (listing, _) = output
+        .split_once("\n[results truncated]")
+        .expect("the listing is truncated");
+    assert!(listing.len() <= 20 * 1024);
+    assert!(listing.lines().count() < 100);
+    std::fs::remove_dir_all(path).expect("the directory can be removed");
+}
+
 #[tokio::test]
 async fn user_lists_directory() {
     let (address, mut requests) = RecordedProvider::new().start().await;

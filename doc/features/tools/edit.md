@@ -2,6 +2,10 @@
 
 ## Requirements
 
+* The model receives this tool description:
+
+  > Edit one file using exact, unique, non-overlapping replacements against the original. Include all changes to the file in one call. Prefer over bash for edits.
+
 * User can ask Shodan to edit an existing text file.
 * User can ask Shodan to make multiple changes to a file together.
 * Changes preserve the text outside the edited regions.

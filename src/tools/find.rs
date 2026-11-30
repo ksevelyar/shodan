@@ -21,7 +21,7 @@ pub(super) struct FindArguments {
 }
 
 pub(super) fn describe() -> serde_json::Value {
-    serde_json::json!({"type":"function","function":{"name":"find","description":"Find files and directories matching a glob pattern. Respects .gitignore.","parameters":{"type":"object","properties":{"pattern":{"type":"string","description":"Glob pattern"},"path":{"type":"string","description":"Directory to search, defaults to current directory"},"limit":{"type":"integer","description":"Maximum number of results"}},"required":["pattern"]}}})
+    serde_json::json!({"type":"function","function":{"name":"find","description":"Find files and directories by glob. Respects .gitignore.","parameters":{"type":"object","properties":{"pattern":{"type":"string","description":"Glob pattern"},"path":{"type":"string","description":"Directory to search, defaults to current directory"},"limit":{"type":"integer","description":"Maximum number of results"}},"required":["pattern"]}}})
 }
 
 pub(super) async fn find(arguments: FindArguments) -> Result<String, String> {
@@ -40,11 +40,11 @@ fn find_paths(arguments: FindArguments, cancelled: &AtomicBool) -> Result<String
         return Err(format!("{} is not a directory", path.display()));
     }
     let matcher = compile_glob(&arguments.pattern)?;
-    let limit = arguments.limit.unwrap_or(1000);
+    let limit = arguments.limit.unwrap_or(200);
     if limit == 0 {
         return Err("limit must be greater than zero".to_owned());
     }
-    let output_limit = 50 * 1024;
+    let output_limit = 20 * 1024;
     let mut output = String::new();
     let mut result_count = 0;
     for entry in create_walker(&path) {
