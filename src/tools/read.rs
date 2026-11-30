@@ -3,7 +3,7 @@ use std::{io, path::Path};
 use tokio::io::{AsyncBufReadExt, BufReader};
 
 pub(super) fn describe() -> serde_json::Value {
-    serde_json::json!({"type":"function","function":{"name":"read","description":"Read a text file or image","parameters":{"type":"object","properties":{"path":{"type":"string","description":"File path"},"offset":{"type":"integer","description":"First line, starting at 1 for text files"},"limit":{"type":"integer","description":"Maximum number of lines for text files"}},"required":["path"]}}})
+    serde_json::json!({"type":"function","function":{"name":"read","description":"Read a text file or image. Use this tool instead of cat or sed to inspect files.","parameters":{"type":"object","properties":{"path":{"type":"string","description":"File path"},"offset":{"type":"integer","description":"First line, starting at 1 for text files"},"limit":{"type":"integer","description":"Maximum number of lines for text files"}},"required":["path"]}}})
 }
 
 pub(super) async fn read_image(path: &Path) -> io::Result<Option<(String, super::Image)>> {

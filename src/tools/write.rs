@@ -9,7 +9,7 @@ use serde::Deserialize;
 use super::{replace_file_atomically, run_file_mutation};
 
 pub(super) fn describe() -> serde_json::Value {
-    serde_json::json!({"type":"function","function":{"name":"write","description":"Create or overwrite a text file and create missing parent directories.","parameters":{"type":"object","properties":{"path":{"type":"string","description":"File path"},"content":{"type":"string","description":"File contents"}},"required":["path","content"]}}})
+    serde_json::json!({"type":"function","function":{"name":"write","description":"Create or overwrite a text file and create missing parent directories. Prefer this tool over bash commands for creating or overwriting files.","parameters":{"type":"object","properties":{"path":{"type":"string","description":"File path"},"content":{"type":"string","description":"File contents"}},"required":["path","content"]}}})
 }
 
 #[derive(Deserialize)]
