@@ -12,6 +12,9 @@
 * Editing requests show `edit` followed by the file path.
 * Successful edits show a syntax-highlighted diff with line numbers and colored backgrounds across the conversation width.
 * User is informed when a file cannot be edited.
+* User is informed when replacements produce identical content.
+* User is informed which changes cannot be matched uniquely or overlap.
+* User is informed that replacements must match exactly when text cannot be found.
 * If any change in a request fails, the file remains unchanged.
 
 ## User scenarios
@@ -111,6 +114,13 @@ fn fibonacci(number: u32) -> u64 {
 * User sees the editing request and its error in the conversation.
 * The file still contains `Hello, world!`.
 * User is informed that `Goodbye` could not be found.
+
+### 8. User requests changes that leave file unchanged
+
+* A file named `greeting.txt` contains `Hello, world!`.
+* User asks Shodan to replace `Hello` with `Hello`.
+* User sees that no changes were made.
+* The file still contains `Hello, world!`.
 
 ## Tool contract
 

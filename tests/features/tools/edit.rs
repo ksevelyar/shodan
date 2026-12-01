@@ -187,7 +187,13 @@ async fn user_edits_text_that_cannot_be_found() {
         "was not found",
     )
     .await;
-    assert!(output.contains("Could not find"));
+    assert_eq!(
+        output,
+        format!(
+            "Error: Could not find edits[0] in {}. Each replacement must match exactly.",
+            path.display()
+        )
+    );
     assert_eq!(
         fs::read_to_string(path).expect("the file can be read"),
         "Hello, world!"
@@ -208,11 +214,17 @@ async fn user_edits_text_that_occurs_more_than_once() {
     let (output, _) = run_edit_scenario(
         "user_edits_text_that_occurs_more_than_once",
         &prompt,
-        "ambiguous",
+        "Found 2 occurrences of edits[0]",
         "occurs more than once",
     )
     .await;
-    assert!(output.contains("ambiguous"));
+    assert_eq!(
+        output,
+        format!(
+            "Error: Found 2 occurrences of edits[0] in {}. Each replacement must match a unique region.",
+            path.display()
+        )
+    );
     assert_eq!(
         fs::read_to_string(path).expect("the file can be read"),
         "Hello, world! Goodbye, world!"
@@ -233,11 +245,48 @@ async fn user_requests_overlapping_changes() {
     let (output, _) = run_edit_scenario(
         "user_requests_overlapping_changes",
         &prompt,
-        "Replacement regions overlap",
+        "edits[0] and edits[1] overlap",
         "Replacement regions overlap",
     )
     .await;
-    assert!(output.contains("Replacement regions overlap"));
+    assert_eq!(
+        output,
+        format!(
+            "Error: edits[0] and edits[1] overlap in {}. Merge them into one edit or target disjoint regions.",
+            path.display()
+        )
+    );
+    assert_eq!(
+        fs::read_to_string(path).expect("the file can be read"),
+        "Hello, world!"
+    );
+}
+
+#[tokio::test]
+async fn user_requests_changes_that_leave_file_unchanged() {
+    let path = prepare_file(
+        "user_requests_changes_that_leave_file_unchanged",
+        "greeting.txt",
+        Some("Hello, world!"),
+    );
+    let prompt = format!(
+        "Use edit exactly once on {} with oldText Hello and newText Hello. Report the result and do not retry.",
+        path.display()
+    );
+    let (output, _) = run_edit_scenario(
+        "user_requests_changes_that_leave_file_unchanged",
+        &prompt,
+        "No changes made",
+        "The edit made no changes",
+    )
+    .await;
+    assert_eq!(
+        output,
+        format!(
+            "Error: No changes made to {}. The replacements produced identical content.",
+            path.display()
+        )
+    );
     assert_eq!(
         fs::read_to_string(path).expect("the file can be read"),
         "Hello, world!"
@@ -262,7 +311,13 @@ async fn user_requests_change_alongside_invalid_change() {
         "was not found",
     )
     .await;
-    assert!(output.contains("edits[1]"));
+    assert_eq!(
+        output,
+        format!(
+            "Error: Could not find edits[1] in {}. Each replacement must match exactly.",
+            path.display()
+        )
+    );
     assert_eq!(
         fs::read_to_string(path).expect("the file can be read"),
         "Hello, world!"
