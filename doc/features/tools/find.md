@@ -4,13 +4,14 @@
 
 * The model receives this tool description:
 
-  > Find files and directories by glob. Respects .gitignore.
+  > Find files and directories by glob. Respects .gitignore. Defaults to 100 paths and limits output to 20 KiB.
 
 * User can find paths matching a glob pattern within a directory.
 * Results show paths relative to the searched directory and distinguish directories from files.
 * Searches include hidden entries and respect `.gitignore`.
 * User can limit the number of results.
-* Searches return up to 200 paths by default and at most 20 KiB of paths.
+* User sees the arguments supplied by the model as named values.
+* Searches return up to 100 paths by default and at most 20 KiB of paths.
 * User is informed when results are truncated or a search fails.
 
 ## User scenarios
@@ -42,9 +43,9 @@
 
 ### 5. User finds many paths
 
-* A directory contains more than 200 matching paths.
+* A directory contains more than 100 matching paths.
 * User asks Shodan to find the paths.
-* User sees up to 200 paths and is informed that results were truncated.
+* User sees up to 100 paths and is informed that results were truncated.
 
 ### 6. User finds no matching paths
 

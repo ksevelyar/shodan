@@ -893,6 +893,28 @@ fn find_read_line_range(call: &ToolCall, messages: &[Message]) -> Option<(usize,
     })
 }
 
+fn format_search_call(call: &ToolCall) -> String {
+    let Ok(serde_json::Value::Object(mut arguments)) = serde_json::from_str(&call.arguments) else {
+        return format!("{} {}", call.name, call.arguments);
+    };
+    let mut formatted_arguments = Vec::new();
+    for name in ["pattern", "path"] {
+        if let Some(value) = arguments.remove(name) {
+            formatted_arguments.push(format!("{name}={value}"));
+        }
+    }
+    formatted_arguments.extend(
+        arguments
+            .into_iter()
+            .map(|(name, value)| format!("{name}={value}")),
+    );
+    if formatted_arguments.is_empty() {
+        call.name.clone()
+    } else {
+        format!("{} {}", call.name, formatted_arguments.join(" "))
+    }
+}
+
 fn format_tool_calls(
     tool_calls: &[ToolCall],
     messages: &[Message],
@@ -923,6 +945,8 @@ fn format_tool_calls(
                     }
                     None => format!("read {path}"),
                 }
+            } else if matches!(call.name.as_str(), "find" | "grep") {
+                format_search_call(call)
             } else {
                 format!(
                     "{} {}",

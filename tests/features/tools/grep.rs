@@ -49,7 +49,7 @@ async fn user_searches_for_literal_text_without_regard_to_case() {
         "user_searches_for_literal_text_without_regard_to_case",
     );
     fs::write(path.join("notes.txt"), "Version 1.0\n").expect("file can be written");
-    let (output, _) = run_tool_scenario(
+    let (output, screen) = run_tool_scenario(
         "user_searches_for_literal_text_without_regard_to_case",
         "grep",
         "Use grep once to search target/search-scenarios/user_searches_for_literal_text_without_regard_to_case/notes.txt for literal text version 1.0 ignoring case. Report the result.",
@@ -57,6 +57,9 @@ async fn user_searches_for_literal_text_without_regard_to_case() {
     )
     .await;
     assert!(output.contains("notes.txt:1:Version 1.0"));
+    let history = super::super::support::read_history(&screen);
+    assert!(history.contains("grep pattern=\"version 1.0\" path=\""));
+    assert!(history.contains("ignoreCase=true literal=true"));
 }
 
 #[tokio::test]
@@ -94,9 +97,55 @@ async fn user_sees_truncated_search_results() {
             .lines()
             .filter(|line| line.contains(":match"))
             .count(),
-        100
+        50
     );
-    assert!(output.contains("results truncated"));
+    assert!(output.contains("results truncated: limit 50 matches"));
+}
+
+#[tokio::test]
+async fn user_limits_search_results() {
+    let path = prepare_scenario("search-scenarios", "user_limits_search_results");
+    fs::write(
+        path.join("notes.txt"),
+        "match one\nmatch two\nmatch three\nmatch four\n",
+    )
+    .expect("file can be written");
+    let (output, screen) = run_tool_scenario(
+        "user_limits_search_results",
+        "grep",
+        "Use grep exactly once to search target/search-scenarios/user_limits_search_results/notes.txt for match with limit 2. Report the result.",
+        "results truncated: limit 2 matches",
+    )
+    .await;
+    assert_eq!(
+        output,
+        "notes.txt:1:match one\nnotes.txt:2:match two\n[results truncated: limit 2 matches]"
+    );
+    assert!(super::super::support::read_history(&screen).contains("limit 2 matches"));
+}
+
+#[tokio::test]
+async fn user_requests_more_than_default_search_results() {
+    let path = prepare_scenario(
+        "search-scenarios",
+        "user_requests_more_than_default_search_results",
+    );
+    fs::write(path.join("notes.txt"), "match\n".repeat(80)).expect("file can be written");
+    let output = super::super::support::run_recorded_tool_call(
+        "grep",
+        include_str!(
+            "../fixtures/openai/tools/user_requests_more_than_default_search_results/response-1.txt"
+        ),
+    )
+    .await;
+    assert_eq!(
+        output
+            .lines()
+            .filter(|line| line.ends_with(":match"))
+            .count(),
+        75
+    );
+    assert!(output.contains("results truncated: limit 75 matches"));
 }
 
 #[tokio::test]
@@ -105,7 +154,7 @@ async fn user_sees_search_results_truncated_by_size() {
         "search-scenarios",
         "user_sees_search_results_truncated_by_size",
     );
-    let line = format!("match {}\n", "a".repeat(300));
+    let line = format!("match {}\n", "a".repeat(490));
     fs::write(path.join("notes.txt"), line.repeat(80)).expect("file can be written");
     let output = super::super::support::run_recorded_tool_call(
         "grep",
@@ -115,7 +164,7 @@ async fn user_sees_search_results_truncated_by_size() {
     )
     .await;
     let (results, _) = output
-        .split_once("[results truncated]")
+        .split_once("[results truncated: output limit 20 KiB]")
         .expect("results are truncated");
     assert!(results.len() <= 20 * 1024);
     assert!(results.lines().count() < 80);

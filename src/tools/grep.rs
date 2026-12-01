@@ -1,4 +1,5 @@
 use std::{
+    fmt::Write as _,
     io::{BufRead, BufReader},
     path::{Path, PathBuf},
     sync::{
@@ -23,10 +24,11 @@ pub(super) struct SearchArguments {
     glob: Option<String>,
     ignore_case: Option<bool>,
     literal: Option<bool>,
+    limit: Option<usize>,
 }
 
 pub(super) fn describe() -> serde_json::Value {
-    serde_json::json!({"type":"function","function":{"name":"grep","description":"Search file contents for a pattern. Returns matching lines with paths and line numbers. Respects .gitignore.","parameters":{"type":"object","properties":{"pattern":{"type":"string","description":"Regular expression or literal text"},"path":{"type":"string","description":"File or directory to search, defaults to current directory"},"glob":{"type":"string","description":"Glob pattern to filter files"},"ignoreCase":{"type":"boolean","description":"Ignore case"},"literal":{"type":"boolean","description":"Search for literal text"}},"required":["pattern"]}}})
+    serde_json::json!({"type":"function","function":{"name":"grep","description":"Search file contents for a pattern. Returns matching lines with paths and line numbers. Respects .gitignore. Defaults to 50 matches and limits output to 20 KiB. Long matching lines are limited to 500 characters.","parameters":{"type":"object","properties":{"pattern":{"type":"string","description":"Regular expression or literal text"},"path":{"type":"string","description":"File or directory to search, defaults to current directory"},"glob":{"type":"string","description":"Glob pattern to filter files"},"ignoreCase":{"type":"boolean","description":"Ignore case"},"literal":{"type":"boolean","description":"Search for literal text"},"limit":{"type":"integer","minimum":1,"description":"Maximum number of matching lines, defaults to 50"}},"required":["pattern"]}}})
 }
 
 pub(super) async fn search(arguments: SearchArguments) -> Result<String, String> {
@@ -83,7 +85,10 @@ fn search_files(arguments: SearchArguments, cancelled: &AtomicBool) -> Result<St
     let filter = arguments.glob.as_deref().map(compile_glob).transpose()?;
     let mut output = String::new();
     let mut matches = 0;
-    let match_limit = 100;
+    let match_limit = arguments.limit.unwrap_or(50);
+    if match_limit == 0 {
+        return Err("limit must be greater than zero".to_owned());
+    }
     let output_limit = 20 * 1024;
     for entry in create_walker(&path) {
         if cancelled.load(Ordering::Relaxed) {
@@ -124,8 +129,13 @@ fn search_files(arguments: SearchArguments, cancelled: &AtomicBool) -> Result<St
             if let Some(matching_text) = expression.find(&line) {
                 let excerpt = format_matching_line(&line, matching_text.range());
                 let formatted = format!("{}:{}:{}\n", relative.display(), number + 1, excerpt);
-                if matches == match_limit || output.len() + formatted.len() > output_limit {
-                    output.push_str("[results truncated]");
+                if matches == match_limit {
+                    write!(output, "[results truncated: limit {match_limit} matches]")
+                        .expect("writing to a string succeeds");
+                    return Ok(output);
+                }
+                if output.len() + formatted.len() > output_limit {
+                    output.push_str("[results truncated: output limit 20 KiB]");
                     return Ok(output);
                 }
                 output.push_str(&formatted);
