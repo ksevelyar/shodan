@@ -51,3 +51,9 @@
 * Shodan cannot save the recording.
 * User sees a recording error identifying the recording path.
 * Shodan exits with an error.
+
+### 7. User submits a prompt with an unavailable MCP server
+
+* User submits a prompt with an unavailable MCP server enabled.
+* User sees a connection error and the model's response.
+* Shodan exits successfully.

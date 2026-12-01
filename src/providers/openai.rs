@@ -264,7 +264,9 @@ fn build_input(messages: &[Message]) -> (String, Vec<Value>) {
                     json!({"type": "function_call_output", "call_id": call_id, "output": output}),
                 );
             }
-            Message::Model { aborted: true, .. } | Message::FailedResponse(_) => {}
+            Message::Model { aborted: true, .. }
+            | Message::FailedResponse(_)
+            | Message::ApplicationError(_) => {}
         }
     }
     (instructions, input)

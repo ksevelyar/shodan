@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     process::Stdio,
     sync::{Arc, Mutex},
     time::Duration,
@@ -52,7 +53,129 @@ impl Transport<RoleClient> for ConnectionTransport {
     }
 }
 
-pub(crate) struct Connection {
+#[derive(Default)]
+pub(crate) struct Servers {
+    connections: BTreeMap<String, Arc<Connection>>,
+    tools: BTreeMap<String, RegisteredTool>,
+}
+
+struct RegisteredTool {
+    server_name: String,
+    original_name: String,
+    definition: Value,
+    connection: Arc<Connection>,
+}
+
+pub(crate) struct SelectedTool {
+    original_name: String,
+    connection: Arc<Connection>,
+}
+
+impl Servers {
+    pub(crate) async fn connect(
+        names: &[String],
+        configured_servers: &BTreeMap<String, crate::settings::McpServer>,
+        builtin_tools: &[String],
+        recording_directory: Option<&std::path::Path>,
+        event_sender: crate::events::EventSender,
+    ) -> Result<(Self, Vec<String>), ApplicationError> {
+        let mut servers = Self::default();
+        let mut errors = Vec::new();
+        for name in names {
+            let server = configured_servers
+                .get(name)
+                .expect("prompt server is configured");
+            match Connection::connect(
+                &server.command,
+                name,
+                recording_directory,
+                event_sender.clone(),
+            )
+            .await
+            {
+                Ok(connection) => {
+                    servers.connections.insert(name.clone(), connection);
+                }
+                Err(error @ ApplicationError::Recording(_)) => return Err(error),
+                Err(error) => errors.push(format!("MCP server {name} connection failed: {error}")),
+            }
+        }
+        if let Err(error) = servers.register_tools(builtin_tools) {
+            errors.push(error);
+            servers = Self::default();
+        }
+        Ok((servers, errors))
+    }
+
+    fn register_tools(&mut self, builtin_tools: &[String]) -> Result<(), String> {
+        let mut registered_tools: BTreeMap<String, RegisteredTool> = BTreeMap::new();
+        for (server_name, connection) in &self.connections {
+            for tool in &connection.tools {
+                let original_name = tool.name.to_string();
+                let qualified_name = format!("{server_name}_{original_name}");
+                if builtin_tools.contains(&qualified_name) {
+                    return Err(format!(
+                        "MCP server {server_name} tool {qualified_name} conflicts with a built-in tool"
+                    ));
+                }
+                if let Some(existing) = registered_tools.get(&qualified_name) {
+                    return Err(format!(
+                        "MCP tool {qualified_name} from {server_name} conflicts with server {}",
+                        existing.server_name
+                    ));
+                }
+                let definition = json!({
+                    "type": "function",
+                    "function": {
+                        "name": qualified_name,
+                        "description": tool.description.as_deref().unwrap_or_default(),
+                        "parameters": tool.input_schema.as_ref()
+                    }
+                });
+                registered_tools.insert(
+                    qualified_name,
+                    RegisteredTool {
+                        server_name: server_name.clone(),
+                        original_name,
+                        definition,
+                        connection: connection.clone(),
+                    },
+                );
+            }
+        }
+        self.tools = registered_tools;
+        Ok(())
+    }
+
+    pub(crate) fn describe_tools(&self) -> Vec<Value> {
+        self.tools
+            .values()
+            .map(|tool| tool.definition.clone())
+            .collect()
+    }
+
+    pub(crate) fn select_tool(&self, name: &str) -> Option<SelectedTool> {
+        self.tools.get(name).map(|tool| SelectedTool {
+            original_name: tool.original_name.clone(),
+            connection: tool.connection.clone(),
+        })
+    }
+}
+
+impl SelectedTool {
+    pub(crate) async fn call(
+        &self,
+        arguments: &str,
+    ) -> Result<Result<ToolOutput, String>, ApplicationError> {
+        let result = self.connection.call(&self.original_name, arguments).await;
+        if let Some(error) = self.connection.recording_failure() {
+            return Err(error);
+        }
+        Ok(result)
+    }
+}
+
+struct Connection {
     service: RunningService<RoleClient, ()>,
     tools: Vec<Tool>,
     recording: SharedRecording,
@@ -61,11 +184,12 @@ pub(crate) struct Connection {
 impl Connection {
     pub(crate) async fn connect(
         command: &[String],
+        server_name: &str,
         recording_directory: Option<&std::path::Path>,
         event_sender: crate::events::EventSender,
     ) -> Result<Arc<Self>, ApplicationError> {
         let recording = Arc::new(Mutex::new(if let Some(directory) = recording_directory {
-            Some(Recording::create(directory, event_sender)?)
+            Some(Recording::create(directory, server_name, event_sender)?)
         } else {
             None
         }));
@@ -104,43 +228,8 @@ impl Connection {
         }))
     }
 
-    pub(crate) fn change_recording_session(
-        &self,
-        directory: &std::path::Path,
-    ) -> Result<(), ApplicationError> {
-        if let Some(recording) = self
-            .recording
-            .lock()
-            .expect("recording lock is available")
-            .as_mut()
-        {
-            recording.change_session(directory)?;
-        }
-        Ok(())
-    }
-
     pub(crate) fn recording_failure(&self) -> Option<ApplicationError> {
         recording_failure(&self.recording)
-    }
-
-    pub(crate) fn definitions(&self, prefix: &str) -> Vec<Value> {
-        self.tools
-            .iter()
-            .map(|tool| {
-                json!({
-                    "type": "function",
-                    "function": {
-                        "name": format!("{prefix}{}", tool.name),
-                        "description": tool.description.as_deref().unwrap_or_default(),
-                        "parameters": tool.input_schema.as_ref()
-                    }
-                })
-            })
-            .collect()
-    }
-
-    pub(crate) fn contains(&self, name: &str) -> bool {
-        self.tools.iter().any(|tool| tool.name == name)
     }
 
     pub(crate) async fn call(&self, name: &str, arguments: &str) -> Result<ToolOutput, String> {

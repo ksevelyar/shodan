@@ -92,6 +92,34 @@ async fn user_submits_prompt() {
 }
 
 #[tokio::test]
+async fn user_submits_prompt_with_unavailable_mcp_server() {
+    let (address, mut requests) = RecordedProvider::new().start().await;
+    let home = create_home(json!({
+        "default_provider": "llama",
+        "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}},
+        "mcp": {"missing": {"command": ["/nonexistent/mcp-server"]}}
+    }));
+    let directory = home.path().join(".shodan/system-prompts");
+    std::fs::create_dir_all(&directory).expect("prompt directory can be created");
+    std::fs::write(
+        directory.join("inspect.md"),
+        "---\norder: 0\ntools: [read]\nmcp_servers: [missing]\n---\nInspect\n",
+    )
+    .expect("prompt can be written");
+    let process = start_shodan(home.path(), &["--prompt", "Hello"]);
+    let request = receive_request(&mut requests).await;
+    send_response_bytes(
+        &request,
+        include_str!("fixtures/llama/chat/qwen-hello-cached.txt"),
+    )
+    .await;
+    let output = collect_output(process).await;
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("missing"));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Hello"));
+}
+
+#[tokio::test]
 async fn user_selects_provider_and_model() {
     let (address, mut requests) = RecordedProvider::new().start().await;
     let home = create_home(json!({

@@ -2,11 +2,12 @@
 
 ## Requirements
 
-* User can use MCP for Blender tools in every context when the connection is established.
+* User can use MCP for Blender tools when the selected system prompt enables the configured server.
 * User sees MCP tool calls and their results in the conversation.
 * User sees images returned by MCP tools in the conversation.
 * MCP images are limited to 8 MiB and 8,000 pixels in width and height.
 * User is informed when the MCP connection or a tool call fails.
+* When an enabled MCP server cannot connect, Shodan continues without that server.
 * The terminal remains clean when the MCP server writes diagnostic messages.
 * User can create a low-poly, game-oriented Blender character model using a project image as a reference and save the model and a preview.
 * User can record MCP interactions with `--record` and is informed when recording fails.
@@ -16,7 +17,7 @@
 ### 1. User inspects a Blender scene
 
 * User starts Blender with the MCP for Blender add-on enabled.
-* User starts Shodan and asks it to describe the open Blender scene.
+* User starts Shodan with a system prompt that enables the Blender server and asks it to describe the open Blender scene.
 * Model calls the discovered scene-inspection tool.
 * User sees the tool call and scene information.
 * Model responds using the scene information.

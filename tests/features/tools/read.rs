@@ -384,6 +384,7 @@ async fn user_scrolls_through_file_read_and_aborts_response() {
     let history = read_history(&screen);
     application.press_key(crossterm::event::KeyCode::PageUp);
     application.press_key(crossterm::event::KeyCode::PageUp);
+    application.press_key(crossterm::event::KeyCode::PageUp);
     let screen = application
         .wait_for_screen(|screen| {
             let current_history = read_history(screen);

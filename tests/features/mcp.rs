@@ -1,8 +1,8 @@
 use super::{
     support::create_openai_home,
     support::{
-        MockedBlenderMcp, MockedMcp, RecordedProvider, read_history, receive_request,
-        run_test_application_with_server, send_response_bytes,
+        MockedBlenderMcp, MockedMcp, RecordedProvider, configure_blender_server, read_history,
+        receive_request, run_test_application_with_server, send_response_bytes,
     },
 };
 
@@ -11,9 +11,9 @@ async fn user_inspects_blender_scene() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
     let home = create_openai_home(&address);
     let mocked_blender = MockedBlenderMcp::new(home.path());
+    configure_blender_server(home.path(), mocked_blender.command());
     let settings = shodan::settings::build_settings(home.path().to_owned(), Vec::new())
-        .expect("settings can be built")
-        .with_blender_server_command(Some(mocked_blender.command()));
+        .expect("settings can be built");
     let mut application = run_test_application_with_server(settings, 120, 24);
     application.send_message("Describe the open Blender scene. Call blender_get_scene_info with an empty object as its arguments, then answer using its result.");
 
@@ -83,6 +83,7 @@ async fn user_starts_shodan_with_diagnostic_message_from_mcp_server() {
     let mocked_blender = MockedBlenderMcp::new(home.path());
     let command = mocked_blender.command();
     let server_path = home.path().join("blender-mcp-server");
+    configure_blender_server(home.path(), vec!["blender-mcp-server".to_owned()]);
     std::fs::write(
         &server_path,
         format!(
@@ -138,9 +139,9 @@ async fn user_creates_character_model_from_reference_image() {
     let transcript = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/features/fixtures/mcp/blender/character-transcript.jsonl");
     let mocked_mcp = MockedMcp::new(home.path(), &transcript);
+    configure_blender_server(home.path(), mocked_mcp.command());
     let settings = shodan::settings::build_settings(home.path().to_owned(), Vec::new())
-        .expect("settings can be built")
-        .with_blender_server_command(Some(mocked_mcp.command()));
+        .expect("settings can be built");
     let mut application = run_test_application_with_server(settings, 160, 80);
     application.paste_text("Create a low-poly 3D character model in Blender of the person wearing the pink jacket in tests/features/fixtures/mcp/blender/akira.png, using the image as a reference. Optimize the model for use in a 3D game, with a compact mesh and a recognizable silhouette, outfit, and jacket emblem. Interpret details that aren’t visible in the reference.\n\nSave the model as a .blend file and a preview as a .png file in /tmp/shodan/, and report both file paths.");
     application.press_key(crossterm::event::KeyCode::Enter);
@@ -328,6 +329,7 @@ async fn user_records_mcp_interactions() {
 
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
     let home = create_openai_home(&address);
+    configure_blender_server(home.path(), vec!["blender-mcp-server".to_owned()]);
     let mocked_blender = MockedBlenderMcp::new(home.path());
     let command = mocked_blender.command();
     let server_path = home.path().join("blender-mcp-server");
@@ -403,6 +405,7 @@ async fn user_sees_mcp_recording_error() {
 
     let (address, _requests) = RecordedProvider::new().start_openai().await;
     let home = create_openai_home(&address);
+    configure_blender_server(home.path(), vec!["blender-mcp-server".to_owned()]);
     std::fs::write(home.path().join("recordings"), "not a directory")
         .expect("recording path can be blocked");
     let mocked_blender = MockedBlenderMcp::new(home.path());
@@ -448,9 +451,9 @@ async fn user_inspects_image_returned_with_mcp_tool_failure() {
     let transcript = failed_image_transcript(home.path());
     let image = super::support::recorded_mcp_image(&transcript);
     let mocked_mcp = MockedMcp::new(home.path(), &transcript);
+    configure_blender_server(home.path(), mocked_mcp.command());
     let settings = shodan::settings::build_settings(home.path().to_owned(), Vec::new())
-        .expect("settings can be built")
-        .with_blender_server_command(Some(mocked_mcp.command()));
+        .expect("settings can be built");
     let mut application = run_test_application_with_server(settings, 160, 80);
     application.paste_text("Create a low-poly 3D character model in Blender of the person wearing the pink jacket in tests/features/fixtures/mcp/blender/akira.png, using the image as a reference. Optimize the model for use in a 3D game, with a compact mesh and a recognizable silhouette, outfit, and jacket emblem. Interpret details that aren’t visible in the reference.\n\nSave the model as a .blend file and a preview as a .png file in /tmp/shodan/, and report both file paths.");
     application.press_key(crossterm::event::KeyCode::Enter);
@@ -599,9 +602,9 @@ async fn verify_mcp_image_limit(image_data: String, expected_error: &str) {
     }
     std::fs::write(&transcript, updated).expect("MCP transcript is written");
     let mocked_mcp = MockedMcp::new(home.path(), &transcript);
+    configure_blender_server(home.path(), mocked_mcp.command());
     let settings = shodan::settings::build_settings(home.path().to_owned(), Vec::new())
-        .expect("settings can be built")
-        .with_blender_server_command(Some(mocked_mcp.command()));
+        .expect("settings can be built");
     let mut application = run_test_application_with_server(settings, 160, 80);
     application.paste_text("Create a low-poly 3D character model in Blender of the person wearing the pink jacket in tests/features/fixtures/mcp/blender/akira.png, using the image as a reference. Optimize the model for use in a 3D game, with a compact mesh and a recognizable silhouette, outfit, and jacket emblem. Interpret details that aren’t visible in the reference.\n\nSave the model as a .blend file and a preview as a .png file in /tmp/shodan/, and report both file paths.");
     application.press_key(crossterm::event::KeyCode::Enter);

@@ -109,13 +109,7 @@ async fn user_views_session_statistics() {
         .await;
     application.send_message(ASTEROIDS_PLAN_PROMPT);
     let request = receive_request(&mut requests).await;
-    assert_received_messages(
-        &request,
-        &[
-            ("system", include_str!("../../AGENTS.md")),
-            ("user", ASTEROIDS_PLAN_PROMPT),
-        ],
-    );
+    assert_received_messages(&request, &[("system", ""), ("user", ASTEROIDS_PLAN_PROMPT)]);
     send_recorded_response(&request).await;
     let screen = application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("↑82 ↓383 CH0%"))
@@ -168,7 +162,7 @@ async fn user_restores_session_statistics() {
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("↑164 ↓766 CH0%"))
         .await;
-    application.press_control_tab();
+    application.press_key(KeyCode::Tab);
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("↑0 ↓0 CH0%"))
         .await;

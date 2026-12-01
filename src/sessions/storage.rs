@@ -10,7 +10,7 @@ use super::{Message, Statistics};
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct SessionSnapshot {
-    pub context: String,
+    pub system_prompt: String,
     pub model: String,
     pub provider: String,
     pub messages: Vec<Message>,

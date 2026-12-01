@@ -26,9 +26,10 @@ pub(super) type SharedRecording = Arc<Mutex<Option<Recording>>>;
 impl Recording {
     pub(super) fn create(
         session_directory: &std::path::Path,
+        server_name: &str,
         event_sender: EventSender,
     ) -> Result<Self, ApplicationError> {
-        let directory = session_directory.join("mcp/blender");
+        let directory = session_directory.join("mcp").join(server_name);
         std::fs::create_dir_all(&directory).map_err(|error| {
             ApplicationError::Recording(format!(
                 "Failed to create recording directory {}: {error}",
@@ -48,14 +49,6 @@ impl Recording {
             failure: None,
             event_sender,
         })
-    }
-
-    pub(super) fn change_session(
-        &mut self,
-        directory: &std::path::Path,
-    ) -> Result<(), ApplicationError> {
-        *self = Self::create(directory, self.event_sender.clone())?;
-        Ok(())
     }
 
     fn write(&mut self, direction: &str, message: &impl serde::Serialize) -> io::Result<()> {

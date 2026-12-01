@@ -49,7 +49,6 @@ impl Error for ApplicationError {}
 
 pub struct Application {
     pub(crate) session: Session,
-    pub(crate) error: Option<ApplicationError>,
     pub(crate) event_sender: EventSender,
     pub(crate) active_request: Option<tokio::task::JoinHandle<()>>,
     pub(crate) response_started: Option<Instant>,
@@ -59,8 +58,8 @@ pub struct Application {
     pub(crate) mode: Mode,
     pub(crate) pending_authorization: Option<mpsc::UnboundedSender<String>>,
     pub(crate) clipboard_command: Option<Vec<String>>,
-    pub(crate) blender_connection: Option<std::sync::Arc<crate::mcp::Connection>>,
-    blender_server_command: Option<Vec<String>>,
+    pub(crate) mcp_servers: crate::mcp::Servers,
+    configured_mcp_servers: std::collections::BTreeMap<String, crate::settings::McpServer>,
     record: bool,
 }
 
@@ -81,6 +80,8 @@ pub async fn build(
         settings.provider,
         settings.selected_session,
         settings.other_providers,
+        settings.system_prompts,
+        settings.selected_prompt,
     )
     .await?;
     if matches!(settings.mode, Mode::OpenaiLogin) {
@@ -89,7 +90,6 @@ pub async fn build(
     let (event_sender, background_events) = mpsc::unbounded_channel();
     let application = Application {
         session,
-        error: None,
         event_sender,
         active_request: None,
         response_started: None,
@@ -97,13 +97,46 @@ pub async fn build(
         pending_tool_calls: std::collections::VecDeque::new(),
         home_directory: settings.home_directory,
         clipboard_command: settings.clipboard_command,
-        blender_connection: None,
-        blender_server_command: settings.blender_server_command,
+        mcp_servers: crate::mcp::Servers::default(),
+        configured_mcp_servers: settings.mcp_servers,
         record,
         mode: settings.mode,
         pending_authorization: None,
     };
     Ok((application, background_events))
+}
+
+pub(crate) async fn connect_mcp_servers(
+    application: &mut Application,
+) -> Result<(), ApplicationError> {
+    let prompt = application.session.get_prompt();
+    let (servers, errors) = crate::mcp::Servers::connect(
+        &prompt.mcp_servers,
+        &application.configured_mcp_servers,
+        &prompt.tools,
+        application
+            .record
+            .then(|| application.session.get_recording_directory())
+            .as_deref(),
+        application.event_sender.clone(),
+    )
+    .await?;
+    application.mcp_servers = servers;
+    let has_errors = !errors.is_empty();
+    for error in errors {
+        if matches!(application.mode, Mode::SinglePrompt(_)) {
+            eprintln!("{error}");
+        } else {
+            application
+                .session
+                .messages
+                .push(crate::sessions::Message::ApplicationError(error));
+        }
+    }
+    if has_errors && !matches!(application.mode, Mode::SinglePrompt(_)) {
+        application.session.save(false)?;
+    }
+    Ok(())
 }
 
 #[doc = "# Errors\nReturns an error if the application cannot run."]
@@ -117,31 +150,8 @@ where
     EventSource: Stream<Item = io::Result<Event>> + Unpin,
 {
     let (mut application, mut background_events) = build(settings).await?;
-    if !matches!(application.mode, Mode::OpenaiLogin)
-        && let Some(command) = application.blender_server_command.take()
-    {
-        match crate::mcp::Connection::connect(
-            &command,
-            application
-                .record
-                .then(|| application.session.get_recording_directory())
-                .as_deref(),
-            application.event_sender.clone(),
-        )
-        .await
-        {
-            Ok(connection) => application.blender_connection = Some(connection),
-            Err(error @ ApplicationError::Recording(_)) => return Err(error),
-            Err(error) => {
-                if matches!(application.mode, Mode::SinglePrompt(_)) {
-                    eprintln!("MCP connection failed: {error}");
-                } else {
-                    application.error = Some(ApplicationError::Tool(format!(
-                        "MCP connection failed: {error}"
-                    )));
-                }
-            }
-        }
+    if !matches!(application.mode, Mode::OpenaiLogin) {
+        connect_mcp_servers(&mut application).await?;
     }
     match &application.mode {
         Mode::SinglePrompt(prompt) => {
@@ -164,7 +174,7 @@ async fn run_single_prompt(
     background_events: &mut Events,
     prompt: String,
 ) -> Result<(), ApplicationError> {
-    chats::send_message(application, prompt);
+    chats::send_message(application, prompt)?;
     let result = events::run_single_prompt_loop(application, background_events).await;
     if let Some(request) = application.active_request.take() {
         request.abort();
@@ -244,10 +254,10 @@ pub(crate) async fn handle_action<BackendType: Backend, EventSource>(
     application: &mut Application,
     interface: &mut Interface<BackendType, EventSource>,
     action: Option<interface::Action>,
-) -> bool {
+) -> Result<bool, ApplicationError> {
     match action {
-        Some(interface::Action::Exit) => return true,
-        Some(interface::Action::Abort) => chats::abort_response(application),
+        Some(interface::Action::Exit) => return Ok(true),
+        Some(interface::Action::Abort) => chats::abort_response(application)?,
         Some(interface::Action::Submit) => {
             if application.pending_authorization.is_some() {
                 if let Some(input) = interface::take_input(interface)
@@ -259,36 +269,21 @@ pub(crate) async fn handle_action<BackendType: Backend, EventSource>(
                 && application.response_started.is_none()
                 && let Some(input) = interface::take_input(interface)
             {
-                chats::send_message(application, input);
+                chats::send_message(application, input)?;
                 interface::scroll_to_bottom(interface);
             }
         }
-        Some(interface::Action::SwitchContext { new_session })
-            if !matches!(application.mode, Mode::OpenaiLogin) =>
+        Some(interface::Action::SwitchPrompt)
+            if !matches!(application.mode, Mode::OpenaiLogin)
+                && application.response_started.is_none() =>
         {
-            chats::abort_response(application);
-            if let Err(error) = application.session.cycle_context(new_session).await {
-                application.error = Some(error);
-                return false;
+            let response = application.session.cycle_prompt().await?;
+            interface::reset_view(interface, true);
+            if let Some(response) = response {
+                interface::prepend_response(interface, &response);
             }
-            interface::reset_view(interface, new_session);
-            application.error = if new_session {
-                application
-                    .blender_connection
-                    .as_ref()
-                    .and_then(|connection| {
-                        connection
-                            .change_recording_session(
-                                &application.session.get_recording_directory(),
-                            )
-                            .err()
-                    })
-            } else {
-                None
-            };
-            if application.error.is_none() {
-                application.error = application.session.save(false).err();
-            }
+            application.mcp_servers = crate::mcp::Servers::default();
+            connect_mcp_servers(application).await?;
         }
         Some(interface::Action::SwitchModel) if !matches!(application.mode, Mode::OpenaiLogin) => {
             let current = application
@@ -307,17 +302,18 @@ pub(crate) async fn handle_action<BackendType: Backend, EventSource>(
         }
         _ => {}
     }
-    apply_pending_model_selection(application);
-    false
+    apply_pending_model_selection(application)?;
+    Ok(false)
 }
 
-pub(crate) fn apply_pending_model_selection(application: &mut Application) {
+pub(crate) fn apply_pending_model_selection(
+    application: &mut Application,
+) -> Result<(), ApplicationError> {
     if application.response_started.is_none()
         && let Some(selection) = application.pending_model_selection.take()
     {
         application.session.select_model(&selection);
-        if let Err(error) = application.session.save(false) {
-            application.error = Some(error);
-        }
+        application.session.save(false)?;
     }
+    Ok(())
 }

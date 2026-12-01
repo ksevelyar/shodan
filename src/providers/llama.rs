@@ -136,7 +136,7 @@ async fn post_messages(
                     serde_json::json!({"role": "assistant", "content": content, "tool_calls": calls}),
                 )
             }
-            Message::Model { aborted: true, .. } | Message::FailedResponse(_) => None,
+            Message::Model { aborted: true, .. } | Message::FailedResponse(_) | Message::ApplicationError(_) => None,
             Message::ToolResult { call_id, result } => {
                 let content = match result {
                     Ok(result) if result.parts.iter().all(|part| matches!(part, ResultPart::Text(_))) => serde_json::json!(result.display_text()),

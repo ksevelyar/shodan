@@ -16,6 +16,17 @@ struct InputLine {
 }
 
 impl Input {
+    pub(crate) fn prepend_response(&mut self, response: &str) {
+        let prefix = if self.text.is_empty() {
+            response.to_owned()
+        } else {
+            format!("{response}\n")
+        };
+        self.text.insert_str(0, &prefix);
+        self.cursor += prefix.len();
+        self.history_position = None;
+    }
+
     pub(crate) fn insert(&mut self, text: &str) {
         self.text.insert_str(self.cursor, text);
         self.cursor += text.len();

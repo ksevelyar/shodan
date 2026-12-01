@@ -34,6 +34,7 @@ ring = "0.17"
 rmcp = { version = "3.12.0", default-features = false, features = ["client", "transport-child-process"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1"
+yaml_serde = "0.10"
 similar = "2.7"
 syntect = { version = "5.3", default-features = false, features = ["default-syntaxes", "regex-onig"] }
 textwrap = "0.16.4"

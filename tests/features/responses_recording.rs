@@ -91,6 +91,8 @@ async fn user_records_openai_requests_and_responses() {
             "--prompt",
             "Read a source file",
         ])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
         .spawn()
         .expect("Shodan starts");
     let first_request = receive_request(&mut requests).await;
@@ -125,6 +127,8 @@ async fn user_records_llama_request_and_response() {
         .current_dir(home.path())
         .env("HOME", home.path())
         .args(["--record", "--prompt", "Say hello."])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
         .spawn()
         .expect("Shodan starts");
     let request = receive_request(&mut requests).await;
@@ -152,6 +156,8 @@ async fn user_resumes_recorded_session() {
         .current_dir(home.path())
         .env("HOME", home.path())
         .args(["--provider", "openai", "--record", "--prompt", "Greet me"])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
         .spawn()
         .expect("Shodan starts");
     let first_request = receive_request(&mut requests).await;
@@ -170,6 +176,8 @@ async fn user_resumes_recorded_session() {
         .current_dir(home.path())
         .env("HOME", home.path())
         .args(["--session", "0", "--record", "--prompt", "Greet me again"])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
         .spawn()
         .expect("Shodan resumes");
     let second_request = receive_request(&mut requests).await;
