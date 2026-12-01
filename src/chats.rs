@@ -71,6 +71,10 @@ fn mark_response_aborted(application: &mut Application) {
 
 fn start_response(application: &mut Application, messages: Vec<Message>) {
     let mut provider = application.session.provider.clone();
+    application
+        .session
+        .get_identifier()
+        .clone_into(&mut provider.connection.session_identifier);
     let mut available_tools = tools::describe_tools(&application.session.get_prompt().tools);
     available_tools.extend(application.mcp_servers.describe_tools());
     provider.connection.tools = available_tools;

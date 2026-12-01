@@ -102,6 +102,89 @@ async fn user_chats_with_default_openai_model() {
         .await;
 }
 
+fn get_session_identifier(request: &super::support::CapturedRequest) -> String {
+    let identifier = request
+        .headers
+        .get("session_id")
+        .expect("the request identifies the session")
+        .to_str()
+        .expect("the session identifier is valid text");
+    assert_ne!(identifier, "");
+    identifier.to_owned()
+}
+
+#[tokio::test]
+async fn user_continues_openai_conversation_with_tool() {
+    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let home = create_openai_home(&address);
+    let settings =
+        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
+    let mut application = run_test_application(settings);
+    application.send_message("Read the greeting file");
+    let request = receive_request(&mut requests).await;
+    let identifier = get_session_identifier(&request);
+    send_response_bytes(&request, include_str!("fixtures/openai/tool-call.txt")).await;
+    let request = receive_request(&mut requests).await;
+    assert_eq!(get_session_identifier(&request), identifier);
+    send_response_bytes(&request, include_str!("fixtures/openai/tool-result.txt")).await;
+    application
+        .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
+        .await;
+    application.send_message("What did the file say?");
+    let request = receive_request(&mut requests).await;
+    assert_eq!(get_session_identifier(&request), identifier);
+    send_response_bytes(&request, include_str!("fixtures/openai/continuation.txt")).await;
+}
+
+#[tokio::test]
+async fn user_resumes_openai_conversation() {
+    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let home = create_openai_home(&address);
+    let settings =
+        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
+    let mut application = run_test_application(settings);
+    application.send_message("Greet me");
+    let request = receive_request(&mut requests).await;
+    let identifier = get_session_identifier(&request);
+    send_response_bytes(&request, include_str!("fixtures/openai/chat.txt")).await;
+    application
+        .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
+        .await;
+    application.stop().await;
+    super::support::wait_for_session_unlock(home.path()).await;
+    let settings = build_settings(
+        home.path().to_owned(),
+        ["--session", "0"].map(str::to_owned),
+    )
+    .expect("the saved session can be selected");
+    let application = run_test_application(settings);
+    application.send_message("Continue");
+    let request = receive_request(&mut requests).await;
+    assert_eq!(get_session_identifier(&request), identifier);
+    send_response_bytes(&request, include_str!("fixtures/openai/continuation.txt")).await;
+}
+
+#[tokio::test]
+async fn user_starts_separate_openai_sessions() {
+    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let home = create_openai_home(&address);
+    let mut identifiers = Vec::new();
+    for message in ["First conversation", "Second conversation"] {
+        let settings =
+            build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
+        let mut application = run_test_application(settings);
+        application.send_message(message);
+        let request = receive_request(&mut requests).await;
+        identifiers.push(get_session_identifier(&request));
+        send_response_bytes(&request, include_str!("fixtures/openai/chat.txt")).await;
+        application
+            .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
+            .await;
+        application.stop().await;
+    }
+    assert_ne!(identifiers[0], identifiers[1]);
+}
+
 #[tokio::test]
 async fn user_cycles_to_luna() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;

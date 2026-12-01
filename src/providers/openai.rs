@@ -366,6 +366,7 @@ pub(crate) async fn stream_response(
                     .post(format!("{}{path}", provider.address))
                     .bearer_auth(token)
                     .header(reqwest::header::CONTENT_TYPE, "application/json")
+                    .header("session_id", &connection.session_identifier)
                     .body(body),
             )
             .await?;
