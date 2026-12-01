@@ -148,7 +148,8 @@ async fn user_restores_session_statistics() {
                 && read_bottom_line(screen).contains("↑82 ↓383 CH0%")
         })
         .await;
-    drop(application);
+    application.stop().await;
+    super::support::wait_for_session_unlock(home.path()).await;
     let settings = build_settings(
         home.path().to_owned(),
         vec!["--session".to_owned(), "0".to_owned()],

@@ -67,7 +67,7 @@ async fn user_resumes_session_with_mcp_image_result() {
             .is_some_and(|parts| { parts.iter().any(|part| part["type"] == "input_image") })
     );
     drop(request);
-    drop(application);
+    application.stop().await;
 
     let settings = build_settings(
         home.path().to_owned(),
@@ -128,7 +128,8 @@ async fn user_resumes_session() {
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
         .await;
-    drop(application);
+    application.stop().await;
+    super::support::wait_for_session_unlock(home.path()).await;
     let current_directory = std::env::current_dir().expect("the project directory is available");
     let sessions = home.path().join(".shodan/sessions").join(
         current_directory
@@ -138,6 +139,10 @@ async fn user_resumes_session() {
     assert_eq!(
         std::fs::read_dir(sessions)
             .expect("the session directory exists")
+            .filter(|entry| entry.as_ref().is_ok_and(|entry| entry
+                .path()
+                .extension()
+                .is_some_and(|extension| extension == "jsonl")))
             .count(),
         1
     );
@@ -178,7 +183,7 @@ async fn user_selects_older_session() {
         application
             .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
             .await;
-        drop(application);
+        application.stop().await;
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
     let settings = build_settings(
@@ -196,7 +201,8 @@ async fn user_selects_older_session() {
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
         .await;
-    drop(application);
+    application.stop().await;
+    super::support::wait_for_session_unlock(home.path()).await;
     let settings = build_settings(
         home.path().to_owned(),
         vec!["--session".to_owned(), "0".to_owned()],
@@ -240,7 +246,8 @@ async fn user_resumes_project_session_with_its_context_model_and_tool_results() 
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
         .await;
-    drop(application);
+    application.stop().await;
+    super::support::wait_for_session_unlock(home.path()).await;
     let other_project = home.path().join("other-project");
     std::fs::create_dir(&other_project).expect("the other project exists");
     let mut process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
@@ -265,6 +272,10 @@ async fn user_resumes_project_session_with_its_context_model_and_tool_results() 
         assert_eq!(
             std::fs::read_dir(directory)
                 .expect("the project sessions exist")
+                .filter(|entry| entry.as_ref().is_ok_and(|entry| entry
+                    .path()
+                    .extension()
+                    .is_some_and(|extension| extension == "jsonl")))
                 .count(),
             1
         );
@@ -328,4 +339,49 @@ async fn user_selects_unavailable_session() {
     .err()
     .expect("the unavailable session returns an error");
     assert!(error.to_string().contains("session 8"));
+}
+
+#[tokio::test]
+async fn user_resumes_active_session() {
+    let (address, mut requests) = RecordedProvider::new().start().await;
+    let home = create_home(
+        serde_json::json!({"default_provider":"llama", "providers":{"llama":{"address":address, "default_model":"model", "models":[{"name":"model"}]}}}),
+    );
+    let mut first_process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+        .current_dir(home.path())
+        .env("HOME", home.path())
+        .args(["--prompt", "first message"])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .expect("Shodan starts");
+    let first_request = receive_request(&mut requests).await;
+    let output = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+            .current_dir(home.path())
+            .env("HOME", home.path())
+            .args(["--session", "0", "--prompt", "second message"])
+            .output(),
+    )
+    .await
+    .expect("the locked session is rejected promptly")
+    .expect("Shodan starts");
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("locked by another Shodan process"));
+    send_recorded_response(&first_request).await;
+    assert!(first_process.wait().await.expect("Shodan exits").success());
+    let mut resumed = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+        .current_dir(home.path())
+        .env("HOME", home.path())
+        .args(["--session", "0", "--prompt", "continue"])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .expect("Shodan resumes");
+    let request = receive_request(&mut requests).await;
+    send_recorded_response(&request).await;
+    assert!(resumed.wait().await.expect("Shodan exits").success());
 }

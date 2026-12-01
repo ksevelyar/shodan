@@ -109,6 +109,11 @@ pub fn run_test_application_with_server(
 }
 
 impl TestApplication {
+    pub async fn stop(mut self) {
+        self.task.abort();
+        let _ = (&mut self.task).await;
+    }
+
     pub fn press_key(&self, code: KeyCode) {
         let key = KeyEvent::new(code, KeyModifiers::NONE);
         self.events

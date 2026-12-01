@@ -39,7 +39,7 @@
 ### 4. User records MCP interactions
 
 * User starts Shodan with `--record` and uses connected MCP tools.
-* Shodan saves the connection's MCP messages in order under `recordings/`, including their directions and complete contents.
+* Shodan saves the connection's MCP messages in order under the session directory, including their directions and complete contents.
 
 ### 5. User inspects an image returned with an MCP tool failure
 

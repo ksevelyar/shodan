@@ -105,7 +105,7 @@ pub struct ApplicationSettings {
     pub(crate) other_providers: Vec<ProviderSettings>,
     pub(crate) mode: Mode,
     pub(crate) clipboard_command: Option<Vec<String>>,
-    pub(crate) session_number: Option<usize>,
+    pub(crate) selected_session: Option<crate::sessions::SelectedSession>,
     pub(crate) blender_server_command: Option<Vec<String>>,
 }
 
@@ -152,14 +152,17 @@ pub fn build_settings(
     let settings = load_settings(&home_directory).map_err(|error| {
         ApplicationError::Configuration(format!("Failed to load configuration: {error}"))
     })?;
-    let saved_selection = arguments
+    let selected_session = arguments
         .session_number
-        .map(|number| Session::get_saved_selection(&home_directory, number))
+        .map(|number| Session::select_saved_session(&home_directory, number))
         .transpose()?;
+    let saved_selection = selected_session
+        .as_ref()
+        .map(crate::sessions::SelectedSession::get_selection);
     let provider = if arguments.login {
         Some("openai")
-    } else if let Some((provider, _)) = &saved_selection {
-        Some(provider.as_str())
+    } else if let Some((provider, _)) = saved_selection {
+        Some(provider)
     } else {
         arguments.provider.as_deref()
     };
@@ -212,7 +215,8 @@ pub fn build_settings(
             home_directory,
             models: selection.models,
             default_model: selection.default_model,
-            model_override: saved_selection.map_or(arguments.model, |(_, model)| Some(model)),
+            model_override: saved_selection
+                .map_or(arguments.model, |(_, model)| Some(model.to_owned())),
             proxy: settings
                 .proxy
                 .as_ref()
@@ -224,7 +228,7 @@ pub fn build_settings(
         other_providers,
         mode,
         clipboard_command: settings.clipboard_command,
-        session_number: arguments.session_number,
+        selected_session,
         blender_server_command: Some(vec!["blender-mcp-server".to_owned()]),
     };
     Session::select_model_position(&application_settings.provider)?;

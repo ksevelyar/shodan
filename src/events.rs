@@ -118,7 +118,7 @@ where
         tokio::select! {
             input = interface::wait_for_input(interface) => {
                 let action = interface::handle_input(interface, input?, &application.session.messages);
-                if crate::application::handle_action(application, interface, action) {
+                if crate::application::handle_action(application, interface, action).await {
                     return Ok(());
                 }
             }

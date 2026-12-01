@@ -1,0 +1,9 @@
+{
+  "error": {
+    "message": "Bad Request",
+    "type": null,
+    "code": null,
+    "param": null
+  },
+  "status": 400
+}

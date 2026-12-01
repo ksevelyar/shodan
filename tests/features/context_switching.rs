@@ -181,7 +181,8 @@ async fn user_starts_new_session_with_last_model_response() {
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
         .await;
-    drop(application);
+    application.stop().await;
+    super::support::wait_for_session_unlock(home.path()).await;
     let settings = build_settings(
         home.path().to_owned(),
         vec!["--session".to_owned(), "0".to_owned()],
