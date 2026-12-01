@@ -212,7 +212,8 @@ async fn user_resumes_session_after_selecting_another_provider() {
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("openai gpt-6.1-terra"))
         .await;
-    drop(application);
+    application.stop().await;
+    super::super::support::wait_for_session_unlock(home.path()).await;
     let settings = build_settings(
         home.path().to_owned(),
         vec!["--session".to_owned(), "0".to_owned()],
@@ -259,7 +260,7 @@ async fn user_selects_provider() {
         .wait_for_screen(|screen| read_bottom_line(screen).contains("openai gpt-6.1-terra high"))
         .await;
     assert_preserved(&home, &configuration);
-    drop(application);
+    application.stop().await;
     std::fs::remove_dir_all(home).expect("the home directory can be removed");
 }
 
@@ -277,7 +278,7 @@ async fn user_selects_model() {
         .wait_for_screen(|screen| read_bottom_line(screen).contains("openai gpt-6-luna max"))
         .await;
     assert_preserved(&home, &configuration);
-    drop(application);
+    application.stop().await;
     std::fs::remove_dir_all(home).expect("the home directory can be removed");
 }
 
@@ -299,7 +300,7 @@ async fn user_cycles_through_configured_openai_models() {
         .wait_for_screen(|screen| read_bottom_line(screen).contains("openai gpt-6.1-terra high"))
         .await;
     assert_preserved(&home, &configuration);
-    drop(application);
+    application.stop().await;
     std::fs::remove_dir_all(home).expect("the home directory can be removed");
 }
 

@@ -76,3 +76,40 @@ impl LoginPort {
         guard
     }
 }
+
+pub async fn wait_for_session_unlock(home_directory: &std::path::Path) {
+    let working_directory = std::env::current_dir().expect("the working directory exists");
+    let directory = home_directory.join(".shodan/sessions").join(
+        working_directory
+            .strip_prefix("/")
+            .expect("the working directory is absolute"),
+    );
+    let timeout = Duration::from_secs(5);
+    tokio::time::timeout(timeout, async {
+        loop {
+            let unlocked = std::fs::read_dir(&directory)
+                .expect("the session directory exists")
+                .filter_map(Result::ok)
+                .filter(|entry| {
+                    entry
+                        .path()
+                        .extension()
+                        .is_some_and(|extension| extension == "lock")
+                })
+                .all(|entry| {
+                    let file = std::fs::OpenOptions::new()
+                        .read(true)
+                        .write(true)
+                        .open(entry.path())
+                        .expect("the session lock exists");
+                    file.try_lock().is_ok()
+                });
+            if unlocked {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the session locks are released");
+}

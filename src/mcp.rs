@@ -61,11 +61,11 @@ pub(crate) struct Connection {
 impl Connection {
     pub(crate) async fn connect(
         command: &[String],
-        record: bool,
+        recording_directory: Option<&std::path::Path>,
         event_sender: crate::events::EventSender,
     ) -> Result<Arc<Self>, ApplicationError> {
-        let recording = Arc::new(Mutex::new(if record {
-            Some(Recording::create(event_sender)?)
+        let recording = Arc::new(Mutex::new(if let Some(directory) = recording_directory {
+            Some(Recording::create(directory, event_sender)?)
         } else {
             None
         }));
@@ -78,7 +78,7 @@ impl Connection {
             .stderr(Stdio::null())
             .spawn()
             .map_err(|error| ApplicationError::Tool(error.to_string()))?;
-        let transport = if record {
+        let transport = if recording_directory.is_some() {
             ConnectionTransport::Recorded(RecordingTransport::new(transport, recording.clone()))
         } else {
             ConnectionTransport::Standard(transport)
@@ -102,6 +102,21 @@ impl Connection {
             tools,
             recording,
         }))
+    }
+
+    pub(crate) fn change_recording_session(
+        &self,
+        directory: &std::path::Path,
+    ) -> Result<(), ApplicationError> {
+        if let Some(recording) = self
+            .recording
+            .lock()
+            .expect("recording lock is available")
+            .as_mut()
+        {
+            recording.change_session(directory)?;
+        }
+        Ok(())
     }
 
     pub(crate) fn recording_failure(&self) -> Option<ApplicationError> {

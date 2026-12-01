@@ -380,7 +380,9 @@ async fn user_records_mcp_interactions() {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let recording_directory = home.path().join("recordings/mcp/blender");
+    let recording_directory =
+        super::responses_recording::get_session_recording_directory(home.path())
+            .join("mcp/blender");
     let paths: Vec<_> = std::fs::read_dir(recording_directory)
         .expect("MCP recordings exist")
         .map(|entry| entry.expect("recording entry exists").path())
@@ -436,7 +438,7 @@ async fn user_sees_mcp_recording_error() {
     assert!(!output.status.success());
     let error = String::from_utf8_lossy(&output.stderr);
     assert!(error.contains("recording"), "{error}");
-    assert!(error.contains("recordings/mcp"), "{error}");
+    assert!(error.contains("recordings"), "{error}");
 }
 
 #[tokio::test]

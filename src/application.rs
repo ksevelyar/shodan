@@ -73,13 +73,16 @@ impl Drop for Application {
 }
 
 #[doc = "# Errors\nReturns an error if the provider client cannot be initialized."]
-pub fn build(settings: ApplicationSettings) -> Result<(Application, Events), ApplicationError> {
+pub async fn build(
+    settings: ApplicationSettings,
+) -> Result<(Application, Events), ApplicationError> {
     let record = settings.provider.record;
     let mut session = Session::build(
         settings.provider,
-        settings.session_number,
+        settings.selected_session,
         settings.other_providers,
-    )?;
+    )
+    .await?;
     if matches!(settings.mode, Mode::OpenaiLogin) {
         session.messages.clear();
     }
@@ -113,13 +116,16 @@ where
     BackendType::Error: Send + Sync + 'static,
     EventSource: Stream<Item = io::Result<Event>> + Unpin,
 {
-    let (mut application, mut background_events) = build(settings)?;
+    let (mut application, mut background_events) = build(settings).await?;
     if !matches!(application.mode, Mode::OpenaiLogin)
         && let Some(command) = application.blender_server_command.take()
     {
         match crate::mcp::Connection::connect(
             &command,
-            application.record,
+            application
+                .record
+                .then(|| application.session.get_recording_directory())
+                .as_deref(),
             application.event_sender.clone(),
         )
         .await
@@ -234,7 +240,7 @@ where
     result.and(restoration)
 }
 
-pub(crate) fn handle_action<BackendType: Backend, EventSource>(
+pub(crate) async fn handle_action<BackendType: Backend, EventSource>(
     application: &mut Application,
     interface: &mut Interface<BackendType, EventSource>,
     action: Option<interface::Action>,
@@ -261,9 +267,28 @@ pub(crate) fn handle_action<BackendType: Backend, EventSource>(
             if !matches!(application.mode, Mode::OpenaiLogin) =>
         {
             chats::abort_response(application);
-            application.session.cycle_context(new_session);
+            if let Err(error) = application.session.cycle_context(new_session).await {
+                application.error = Some(error);
+                return false;
+            }
             interface::reset_view(interface, new_session);
-            application.error = application.session.save(false).err();
+            application.error = if new_session {
+                application
+                    .blender_connection
+                    .as_ref()
+                    .and_then(|connection| {
+                        connection
+                            .change_recording_session(
+                                &application.session.get_recording_directory(),
+                            )
+                            .err()
+                    })
+            } else {
+                None
+            };
+            if application.error.is_none() {
+                application.error = application.session.save(false).err();
+            }
         }
         Some(interface::Action::SwitchModel) if !matches!(application.mode, Mode::OpenaiLogin) => {
             let current = application

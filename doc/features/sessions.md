@@ -4,7 +4,7 @@
 
 * Shodan saves sessions under `~/.shodan/sessions/`, grouped by absolute working directory.
 * Shodan mirrors the working directory path beneath `~/.shodan/sessions/`.
-* Each session has a UUID and is saved as `<uuid>.jsonl`.
+* Each session has a UTC timestamp identifier with millisecond precision.
 * Sending the first user message creates the session file.
 * Shodan saves user messages, completed model messages, and tool results as they occur.
 * Shodan saves context and model changes in an existing session.
@@ -12,7 +12,7 @@
 * Session `0` is the most recently updated session for the current working directory.
 * Each higher number selects the next most recently updated session for that directory.
 * Resuming restores the conversation, context, and model.
-* User sees an actionable error when the selected session is unavailable.
+* User sees an actionable error when the selected session is unavailable or active in another Shodan process.
 
 ## User scenarios
 
@@ -20,7 +20,7 @@
 
 * User starts Shodan in `~/projects/shodan` and sends a message.
 * Model responds and user exits Shodan.
-* User sees the session file at `~/.shodan/sessions/<home-path>/projects/shodan/<uuid>.jsonl`, where `<home-path>` is the absolute home path without its leading slash.
+* User sees the session file at `~/.shodan/sessions/<home-path>/projects/shodan/<session-id>.jsonl`, where `<home-path>` is the absolute home path without its leading slash.
 * User starts Shodan in `~/projects/shodan` with `--session 0`.
 * User sees the previous conversation.
 * User sends another message.
@@ -42,9 +42,9 @@
 * User changes context and model.
 * User sends a message that leads to a tool call.
 * Model receives the tool result and responds.
-* User exits and sees the session at `~/.shodan/sessions/<home-path>/projects/shodan/<uuid>.jsonl`.
+* User exits and sees the session at `~/.shodan/sessions/<home-path>/projects/shodan/<session-id>.jsonl`.
 * User starts Shodan in `~/projects/other`, sends a message, and exits.
-* User sees that session at `~/.shodan/sessions/<home-path>/projects/other/<uuid>.jsonl`.
+* User sees that session at `~/.shodan/sessions/<home-path>/projects/other/<session-id>.jsonl`.
 * User starts Shodan in `~/projects/shodan` with `--session 0`.
 * User sees the selected context and model, tool call, tool result, and model response.
 * User sends another message.
@@ -64,3 +64,10 @@
 
 * User starts Shodan with a session number unavailable in the current directory.
 * User sees an error identifying the session number.
+
+### 6. User resumes an active session
+
+* User starts a session and sends a message.
+* Another Shodan process attempts to resume the active session.
+* User sees an error that the session is locked.
+* User exits the first process and resumes the session successfully.

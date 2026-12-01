@@ -1,43 +1,49 @@
-# Response recording
+# Session recording
 
 ## Requirements
 
-* User can record responses from any provider using `--record`.
-* OpenAI recordings protect credentials while preserving the other response fields.
-* Recordings are saved under `recordings/` by provider and request path.
-* Recording filenames use UUIDs.
-* Event streams use the `.txt` extension.
+* User can record provider requests and responses with `--record`.
+* User can inspect each session's recordings separately and in request order.
+* User can identify the response to each recorded request.
+* User can resume recording a session without losing previous recordings.
+* User sees an error when recording fails.
 
 ## User scenarios
 
-### 1. User records provider responses
+### 1. User records OpenAI requests and responses
 
-* User starts Shodan with llama, `example-model` and `--record`.
-* User sends a message.
-* The provider streams a response to `v1/chat/completions`.
-* Shodan saves the response under `recordings/llama/v1-chat-completions/` with a UUID filename and `.txt` extension.
+* User submits a prompt with OpenAI and `--record`.
+* The model calls a tool before responding.
+* Shodan saves both requests and their responses in request order under the session directory.
+* Each request recording matches the request received by the provider.
 
-### 2. User records an OpenAI response
+### 2. User records llama request and response
 
-* User starts Shodan with `--provider openai --record` and sends a message.
-* OpenAI streams a response.
-* Shodan saves the response under `recordings/openai/` by request path with a UUID filename and `.txt` extension.
+* User submits a prompt with llama and `--record`.
+* Shodan saves the request and its response under the session directory.
+* The request recording matches the request received by the provider.
 
-### 3. User records an OpenAI credential refresh
+### 3. User resumes a recorded session
 
-* User starts Shodan with expired OpenAI credentials and `--record`.
-* Shodan refreshes the credentials and receives a response.
-* Shodan saves a sanitized authentication response with the other response fields preserved.
+* User records a session and resumes it with `--record`.
+* Shodan saves new requests and responses after the existing recordings.
+
+### 4. User records a provider error response
+
+* User submits a prompt with `--record`.
+* The provider returns an error response.
+* Shodan saves the request and the provider's error response under the session directory.
 
 ## Recording
 
-Run Shodan with recording enabled:
-
-```sh
-shodan --provider llama --model MODEL --record
+```text
+recordings/<session-id>/
+  openai/v1-responses/
+    0001.request.json
+    0001.response.txt
+  llama.cpp/v1-chat-completions/
+    0002.request.json
+    0002.response.txt
+  mcp/blender/
+    <connection-id>.jsonl
 ```
-
-Omit `--provider` and `--model` to use the configured defaults. Configure the llama server address in `~/.shodan/settings.json`.
-MCP transcripts are saved under `recordings/mcp/blender/` as one JSONL file per connection. They can be used to replay MCP interactions in tests.
-
-MCP transcripts can contain prompts, code, scene data, images, and credentials. Review and sanitize recordings before sharing them or copying them into `tests/features/fixtures/`.

@@ -1,7 +1,11 @@
 pub(crate) mod llama;
 pub(crate) mod openai;
 
-use std::io::Write;
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+};
 
 use futures_util::{Stream, StreamExt};
 
@@ -90,7 +94,7 @@ pub(crate) struct ProviderSettings {
 pub(crate) struct ProviderConnection {
     client: reqwest::Client,
     proxy: Option<reqwest::Url>,
-    record: bool,
+    pub(crate) recording: Option<Arc<Mutex<SessionRecording>>>,
     provider_name: &'static str,
     pub(crate) tools: Vec<serde_json::Value>,
 }
@@ -128,7 +132,7 @@ pub(crate) fn build(settings: ProviderSettings) -> Result<Provider, ApplicationE
     let connection = ProviderConnection {
         client: build_client(settings.proxy.as_ref())?,
         proxy: settings.proxy,
-        record: settings.record,
+        recording: None,
         provider_name: settings.selection.get_name(),
         tools: Vec::new(),
     };
@@ -181,36 +185,27 @@ impl ProviderConnection {
         })
     }
 
-    fn record_stream(
-        &self,
-        response: reqwest::Response,
-        path: &str,
-    ) -> Result<
-        impl Stream<Item = Result<impl AsRef<[u8]> + use<>, ApplicationError>> + use<>,
-        ApplicationError,
-    > {
-        let mut recording = self.create_recording(path, "txt")?;
-        Ok(response.bytes_stream().map(move |chunk| {
-            let chunk = chunk.map_err(|error| {
-                ApplicationError::Provider(format!("Failed to read provider response: {error}"))
-            })?;
-            if let Some(recording) = &mut recording {
-                recording.write_all(&chunk)?;
-            }
-            Ok(chunk)
-        }))
-    }
-
-    fn create_recording(
+    fn record_request(
         &self,
         path: &str,
-        extension: &str,
-    ) -> Result<Option<Recording>, ApplicationError> {
-        if !self.record {
-            return Ok(None);
-        }
-        let directory = std::path::Path::new("recordings")
-            .join(self.provider_name)
+        request: &serde_json::Value,
+    ) -> Result<(Vec<u8>, Option<Recording>), ApplicationError> {
+        let body = serde_json::to_vec(request).map_err(|error| {
+            ApplicationError::Provider(format!("Cannot serialize provider request: {error}"))
+        })?;
+        let Some(recording) = &self.recording else {
+            return Ok((body, None));
+        };
+        let mut recording = recording.lock().expect("session recording is available");
+        let sequence = recording.next_sequence()?;
+        let provider_name = if self.provider_name == "llama" {
+            "llama.cpp"
+        } else {
+            self.provider_name
+        };
+        let directory = recording
+            .directory
+            .join(provider_name)
             .join(path.trim_matches('/').replace('/', "-"));
         std::fs::create_dir_all(&directory).map_err(|error| {
             ApplicationError::Recording(format!(
@@ -218,14 +213,125 @@ impl ProviderConnection {
                 directory.display()
             ))
         })?;
-        let filename = format!("{}.{extension}", uuid::Uuid::new_v4());
-        let path = directory.join(filename);
-        let file = std::fs::File::create(&path).map_err(|error| {
+        let request_path = directory.join(format!("{sequence:04}.request.json"));
+        let response_path = directory.join(format!("{sequence:04}.response.txt"));
+        let mut request_file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&request_path)
+            .map_err(|error| {
+                ApplicationError::Recording(format!(
+                    "Failed to create recording {}: {error}",
+                    request_path.display()
+                ))
+            })?;
+        request_file.write_all(&body).map_err(|error| {
             ApplicationError::Recording(format!(
-                "Failed to create recording {}: {error}",
-                path.display()
+                "Failed to write recording {}: {error}",
+                request_path.display()
             ))
         })?;
-        Ok(Some(Recording { file, path }))
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&response_path)
+            .map_err(|error| {
+                ApplicationError::Recording(format!(
+                    "Failed to create recording {}: {error}",
+                    response_path.display()
+                ))
+            })?;
+        Ok((
+            body,
+            Some(Recording {
+                file,
+                path: response_path,
+            }),
+        ))
     }
+
+    async fn record_error_response(
+        response: reqwest::Response,
+        recording: Option<Recording>,
+    ) -> Result<(), ApplicationError> {
+        if recording.is_some() {
+            let mut chunks = Self::record_stream(response, recording);
+            while let Some(chunk) = chunks.next().await {
+                chunk?;
+            }
+        }
+        Ok(())
+    }
+
+    fn record_stream(
+        response: reqwest::Response,
+        mut recording: Option<Recording>,
+    ) -> impl Stream<Item = Result<impl AsRef<[u8]> + use<>, ApplicationError>> + use<> {
+        response.bytes_stream().map(move |chunk| {
+            let chunk = chunk.map_err(|error| {
+                ApplicationError::Provider(format!("Failed to read provider response: {error}"))
+            })?;
+            if let Some(recording) = &mut recording {
+                recording.write_all(&chunk)?;
+            }
+            Ok(chunk)
+        })
+    }
+}
+
+pub(crate) struct SessionRecording {
+    pub(crate) directory: PathBuf,
+    sequence: Option<u64>,
+}
+
+impl SessionRecording {
+    pub(crate) fn new(directory: PathBuf) -> Self {
+        Self {
+            directory,
+            sequence: None,
+        }
+    }
+
+    fn next_sequence(&mut self) -> Result<u64, ApplicationError> {
+        let previous = match self.sequence {
+            Some(sequence) => sequence,
+            None => find_latest_sequence(&self.directory).map_err(|error| {
+                ApplicationError::Recording(format!(
+                    "Failed to inspect recording directory {}: {error}",
+                    self.directory.display()
+                ))
+            })?,
+        };
+        let sequence = previous.checked_add(1).ok_or_else(|| {
+            ApplicationError::Recording("Recording sequence exhausted".to_owned())
+        })?;
+        self.sequence = Some(sequence);
+        Ok(sequence)
+    }
+}
+
+fn find_latest_sequence(directory: &Path) -> std::io::Result<u64> {
+    let entries = match std::fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(error) => return Err(error),
+    };
+    let mut latest = 0;
+    for entry in entries {
+        let entry = entry?;
+        let file_type = entry.file_type()?;
+        if file_type.is_dir() {
+            latest = latest.max(find_latest_sequence(&entry.path())?);
+        } else if file_type.is_file() {
+            let name = entry.file_name();
+            if let Some(sequence) = name
+                .to_str()
+                .and_then(|name| name.strip_suffix(".request.json"))
+                .and_then(|number| number.parse::<u64>().ok())
+            {
+                latest = latest.max(sequence);
+            }
+        }
+    }
+    Ok(latest)
 }

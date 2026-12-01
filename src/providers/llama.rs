@@ -162,21 +162,23 @@ async fn post_messages(
         request["reasoning_effort"] = serde_json::json!(thinking_level.as_provider_value());
     }
     let path = "/v1/chat/completions";
+    let (body, recording) = connection.record_request(path, &request)?;
     let response = connection
         .send(
             connection
                 .client
                 .post(format!("{address}{path}"))
-                .json(&request),
+                .header(reqwest::header::CONTENT_TYPE, "application/json")
+                .body(body),
         )
-        .await?
-        .error_for_status()
-        .map_err(|error| {
-            ApplicationError::Provider(format!("Provider returned an error: {error}"))
-        })?;
+        .await?;
+    if let Err(error) = response.error_for_status_ref() {
+        let message = format!("Provider returned an error: {error}");
+        ProviderConnection::record_error_response(response, recording).await?;
+        return Err(ApplicationError::Provider(message));
+    }
 
-    Ok(connection
-        .record_stream(response, path)?
+    Ok(ProviderConnection::record_stream(response, recording)
         .eventsource()
         .map(|event| {
             event.map_err(|error| match error {

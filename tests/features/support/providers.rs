@@ -1,7 +1,7 @@
 use super::{TestApplication, read_screen};
 use axum::{
     Json, Router,
-    body::Body,
+    body::{Body, Bytes},
     extract::State,
     http::{HeaderValue, header},
     response::Response,
@@ -19,17 +19,24 @@ use tokio_stream::{StreamExt, wrappers::ReceiverStream};
 
 pub struct CapturedRequest {
     pub body: Value,
+    pub raw_body: Bytes,
     pub(super) response_chunks: mpsc::Sender<String>,
 }
 
 #[derive(Default)]
 pub struct RecordedProvider {
     pub(super) model_streams: Vec<(&'static str, VecDeque<String>)>,
+    pub(super) error_response: bool,
 }
 
 impl RecordedProvider {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn with_error_response(mut self) -> Self {
+        self.error_response = true;
+        self
     }
 
     pub async fn start(self) -> (String, mpsc::Receiver<CapturedRequest>) {
@@ -56,6 +63,7 @@ impl RecordedProvider {
             )
             .with_state(ProviderState {
                 requests,
+                error_response: self.error_response,
                 model_streams: Arc::new(Mutex::new(self.model_streams)),
             });
         tokio::spawn(async move {
@@ -95,10 +103,12 @@ type RecordedStreams = Vec<(&'static str, VecDeque<String>)>;
 #[derive(Clone)]
 struct ProviderState {
     requests: mpsc::Sender<CapturedRequest>,
+    error_response: bool,
     model_streams: Arc<Mutex<RecordedStreams>>,
 }
 
-async fn stream_response(State(server): State<ProviderState>, Json(body): Json<Value>) -> Response {
+async fn stream_response(State(server): State<ProviderState>, raw_body: Bytes) -> Response {
+    let body: Value = serde_json::from_slice(&raw_body).expect("the request body is valid JSON");
     let requested_model = body["model"]
         .as_str()
         .expect("the chat request names a model");
@@ -113,6 +123,7 @@ async fn stream_response(State(server): State<ProviderState>, Json(body): Json<V
     let captured_request = CapturedRequest {
         response_chunks: response_chunks.clone(),
         body,
+        raw_body,
     };
     server
         .requests
@@ -123,6 +134,14 @@ async fn stream_response(State(server): State<ProviderState>, Json(body): Json<V
         tokio::spawn(async move {
             stream_recorded_events(&response_chunks, &stream_path).await;
         });
+    }
+    if server.error_response {
+        return Response::builder()
+            .status(axum::http::StatusCode::BAD_REQUEST)
+            .body(Body::from(include_str!(
+                "../fixtures/openai/model-error.json"
+            )))
+            .expect("the recorded error response is valid");
     }
     let stream = ReceiverStream::new(receiver).map(Ok::<_, Infallible>);
     let mut response = Response::new(Body::from_stream(stream));

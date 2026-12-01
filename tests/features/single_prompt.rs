@@ -259,18 +259,15 @@ async fn user_records_prompt() {
         String::from_utf8_lossy(&output.stdout),
         "Hello! How can I help you today?\n"
     );
-    let path = home.path().join("recordings/llama/v1-chat-completions");
-    assert_eq!(
-        std::fs::read_dir(path)
-            .expect("the recording directory exists")
-            .count(),
-        1
-    );
+    let directory = super::responses_recording::get_session_recording_directory(home.path())
+        .join("llama.cpp/v1-chat-completions");
+    assert!(directory.join("0001.request.json").exists());
+    assert!(directory.join("0001.response.txt").exists());
 }
 
 #[tokio::test]
-async fn user_sees_response_recording_error() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+async fn user_sees_recording_error() {
+    let (address, _requests) = RecordedProvider::new().start().await;
     let home = create_home(json!({
         "default_provider": "llama",
         "providers": {
@@ -286,20 +283,12 @@ async fn user_sees_response_recording_error() {
             }
         }
     }));
-    let directory = home.path().join("recordings/llama");
-    std::fs::create_dir_all(&directory).expect("the recording directory can be created");
-    std::fs::write(directory.join("v1-chat-completions"), "file")
+    std::fs::write(home.path().join("recordings"), "file")
         .expect("the recording path can be occupied");
     let process = start_recorded_prompt(home.path());
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!("fixtures/llama/chat/qwen-hello-low.txt"),
-    )
-    .await;
     let output = collect_output(process).await;
     assert!(!output.status.success());
     let error = String::from_utf8_lossy(&output.stderr);
     assert!(error.contains("recording"), "{error}");
-    assert!(error.contains("v1-chat-completions"), "{error}");
+    assert!(error.contains("recordings"), "{error}");
 }

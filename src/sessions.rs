@@ -170,16 +170,30 @@ pub(crate) struct Session {
     context_position: usize,
     home_directory: std::path::PathBuf,
     storage_path: std::path::PathBuf,
+    lock_file: std::fs::File,
     saved: bool,
 }
 
+pub(crate) struct SelectedSession {
+    path: std::path::PathBuf,
+    lock_file: std::fs::File,
+    snapshot: storage::SessionSnapshot,
+}
+
+impl SelectedSession {
+    pub(crate) fn get_selection(&self) -> (&str, &str) {
+        (&self.snapshot.provider, &self.snapshot.model)
+    }
+}
+
 impl Session {
-    pub(crate) fn build(
+    pub(crate) async fn build(
         settings: ProviderSettings,
-        session_number: Option<usize>,
+        selected_session: Option<SelectedSession>,
         other_provider_settings: Vec<ProviderSettings>,
     ) -> Result<Self, ApplicationError> {
         let selected_model_position = Self::select_model_position(&settings)?;
+        let record = settings.record;
         let home_directory = settings.home_directory.clone();
         let provider = providers::build(settings)?;
         let other_providers = other_provider_settings
@@ -189,12 +203,14 @@ impl Session {
         let directory = storage::get_directory(&home_directory).map_err(|error| {
             ApplicationError::Configuration(format!("Failed to locate sessions: {error}"))
         })?;
-        let session_path = if let Some(number) = session_number {
-            storage::select_session(&directory, number).map_err(|error| {
-                ApplicationError::Configuration(format!("Failed to select session: {error}"))
-            })?
+        let saved = selected_session.is_some();
+        let (session_path, lock_file, snapshot) = if let Some(selected) = selected_session {
+            (selected.path, selected.lock_file, Some(selected.snapshot))
         } else {
-            directory.join(format!("{}.jsonl", uuid::Uuid::new_v4()))
+            let (path, lock_file) = storage::create_session(&directory).await.map_err(|error| {
+                ApplicationError::Configuration(format!("Failed to create session: {error}"))
+            })?;
+            (path, lock_file, None)
         };
         let mut session = Self {
             provider,
@@ -207,15 +223,13 @@ impl Session {
             context_position: 0,
             home_directory,
             storage_path: session_path,
-            saved: session_number.is_some(),
+            lock_file,
+            saved,
         };
-        if session_number.is_some() {
-            let snapshot = storage::read_session(&session.storage_path).map_err(|error| {
-                ApplicationError::Configuration(format!(
-                    "Failed to read session {}: {error}",
-                    session.storage_path.display()
-                ))
-            })?;
+        if record {
+            session.reset_recording();
+        }
+        if let Some(snapshot) = snapshot {
             session.context_position = CONTEXT_NAMES
                 .iter()
                 .position(|context| *context == snapshot.context)
@@ -250,6 +264,24 @@ impl Session {
         Ok(session)
     }
 
+    pub(crate) fn get_recording_directory(&self) -> std::path::PathBuf {
+        std::path::Path::new("recordings").join(
+            self.storage_path
+                .file_stem()
+                .expect("session has an identifier"),
+        )
+    }
+
+    fn reset_recording(&mut self) {
+        let recording = std::sync::Arc::new(std::sync::Mutex::new(
+            providers::SessionRecording::new(self.get_recording_directory()),
+        ));
+        self.provider.connection.recording = Some(recording.clone());
+        for provider in &mut self.other_providers {
+            provider.connection.recording = Some(recording.clone());
+        }
+    }
+
     pub(crate) fn save(&mut self, create: bool) -> Result<(), ApplicationError> {
         if !self.saved && !create {
             return Ok(());
@@ -271,15 +303,18 @@ impl Session {
         Ok(())
     }
 
-    pub(crate) fn get_saved_selection(
+    pub(crate) fn select_saved_session(
         home_directory: &std::path::Path,
         number: usize,
-    ) -> Result<(String, String), ApplicationError> {
+    ) -> Result<SelectedSession, ApplicationError> {
         let directory = storage::get_directory(home_directory).map_err(|error| {
             ApplicationError::Configuration(format!("Failed to locate sessions: {error}"))
         })?;
         let path = storage::select_session(&directory, number).map_err(|error| {
             ApplicationError::Configuration(format!("Failed to select session: {error}"))
+        })?;
+        let lock_file = storage::lock_session(&path).map_err(|error| {
+            ApplicationError::Configuration(format!("Failed to lock session: {error}"))
         })?;
         let snapshot = storage::read_session(&path).map_err(|error| {
             ApplicationError::Configuration(format!(
@@ -287,7 +322,11 @@ impl Session {
                 path.display()
             ))
         })?;
-        Ok((snapshot.provider, snapshot.model))
+        Ok(SelectedSession {
+            path,
+            lock_file,
+            snapshot,
+        })
     }
 
     pub(crate) fn select_model_position(
@@ -321,14 +360,28 @@ impl Session {
         CONTEXT_NAMES[self.context_position]
     }
 
-    pub(crate) fn cycle_context(&mut self, new_session: bool) {
+    pub(crate) async fn cycle_context(
+        &mut self,
+        new_session: bool,
+    ) -> Result<(), ApplicationError> {
+        let new_storage = if new_session {
+            let directory = self
+                .storage_path
+                .parent()
+                .expect("session directory exists");
+            Some(storage::create_session(directory).await.map_err(|error| {
+                ApplicationError::Configuration(format!("Failed to create session: {error}"))
+            })?)
+        } else {
+            None
+        };
         self.context_position = (self.context_position + 1) % CONTEXT_NAMES.len();
         if !new_session {
             let prompt = load_system_prompt(&self.home_directory, self.get_context_name());
             if let Some(message) = self.messages.first_mut() {
                 *message = Message::System(prompt);
             }
-            return;
+            return Ok(());
         }
         let last_response = self
             .messages
@@ -343,10 +396,13 @@ impl Session {
                 } if tool_calls.is_empty() && !content.is_empty() => Some(content.clone()),
                 _ => None,
             });
-        self.storage_path = self
-            .storage_path
-            .with_file_name(format!("{}.jsonl", uuid::Uuid::new_v4()));
+        let (storage_path, lock_file) = new_storage.expect("new session has storage");
+        self.storage_path = storage_path;
+        self.lock_file = lock_file;
         self.saved = false;
+        if self.provider.connection.recording.is_some() {
+            self.reset_recording();
+        }
         self.statistics = Statistics::default();
         self.clear_messages();
         if let Some(content) = last_response {
@@ -358,6 +414,7 @@ impl Session {
                 aborted: false,
             });
         }
+        Ok(())
     }
 
     pub(crate) fn get_selected_model(&self) -> &Model {

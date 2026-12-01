@@ -198,13 +198,6 @@ async fn refresh_access_token(
         write_credential(&path, &credential).map_err(|error| {
             ApplicationError::Provider(format!("Cannot save refreshed OpenAI credentials: {error}"))
         })?;
-        if connection.record {
-            record_authentication_response(&token).map_err(|error| {
-                ApplicationError::Recording(format!(
-                    "Cannot save sanitized authentication response: {error}"
-                ))
-            })?;
-        }
         if !credential
             .scopes
             .iter()
@@ -363,13 +356,15 @@ pub(crate) async fn stream_response(
                 json!({"effort": thinking_level.as_provider_value(), "summary": "auto"});
         }
         let path = "/v1/responses";
+        let (body, recording) = connection.record_request(path, &request)?;
         let response = connection
             .send(
                 connection
                     .client
                     .post(format!("{}{path}", provider.address))
                     .bearer_auth(token)
-                    .json(&request),
+                    .header(reqwest::header::CONTENT_TYPE, "application/json")
+                    .body(body),
             )
             .await?;
         if !response.status().is_success() {
@@ -379,11 +374,13 @@ pub(crate) async fn stream_response(
             } else {
                 ""
             };
+            super::ProviderConnection::record_error_response(response, recording).await?;
             return Err(ApplicationError::Provider(format!(
                 "OpenAI returned {status}{detail}"
             )));
         }
-        let mut events = connection.record_stream(response, path)?.eventsource();
+        let mut events =
+            super::ProviderConnection::record_stream(response, recording).eventsource();
         while let Some(event) = events.next().await {
             let event = event.map_err(|error| match error {
                 eventsource_stream::EventStreamError::Transport(error) => error,
@@ -611,17 +608,13 @@ async fn handle_callback(
     }
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize)]
 struct TokenResponse {
     access_token: String,
     refresh_token: String,
     expires_in: u64,
     id_token: String,
     scope: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    token_type: Option<String>,
-    #[serde(flatten)]
-    additional_fields: std::collections::BTreeMap<String, Value>,
 }
 
 async fn verify_identity(
@@ -786,10 +779,6 @@ async fn exchange_authorization(
     if expected_subject.is_some_and(|expected| expected != subject) {
         return Err("Invalid OpenAI identity: account does not match the saved account".to_owned());
     }
-    if connection.record {
-        record_authentication_response(&token)
-            .map_err(|error| format!("Cannot save sanitized authentication response: {error}"))?;
-    }
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|error| error.to_string())?
@@ -800,27 +789,6 @@ async fn exchange_authorization(
     Ok(
         json!({"type": "oauth", "access": token.access_token, "refresh": token.refresh_token, "expires": expires, "clientId": authorization.client_identifier, "scopes": scopes, "subject": subject, "id_token": token.id_token}),
     )
-}
-
-fn generate_sanitized_token(token: &str) -> String {
-    token
-        .split('.')
-        .map(|_| generate_random_value())
-        .collect::<Vec<_>>()
-        .join(".")
-}
-
-fn record_authentication_response(token: &TokenResponse) -> io::Result<()> {
-    let directory = Path::new("recordings/openai/auth-token");
-    fs::create_dir_all(directory)?;
-    let filename = format!("{}.json", uuid::Uuid::new_v4());
-    let mut file = fs::File::create(directory.join(filename))?;
-    let mut response = serde_json::to_value(token)?;
-    response["access_token"] = json!(generate_sanitized_token(&token.access_token));
-    response["refresh_token"] = json!(generate_sanitized_token(&token.refresh_token));
-    response["id_token"] = json!(generate_sanitized_token(&token.id_token));
-    serde_json::to_writer_pretty(&mut file, &response)?;
-    writeln!(file)
 }
 
 fn save_login(directory: &Path, credential: &Value) -> io::Result<()> {

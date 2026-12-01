@@ -6,7 +6,7 @@
 * The model can use tools before responding.
 * User can select the provider and model for the prompt.
 * User sees an actionable error when the prompt cannot be completed.
-* User can record provider responses while submitting a prompt.
+* User can record provider requests and responses while submitting a prompt.
 * User sees an error when recording cannot be completed.
 
 ## User scenarios
@@ -41,13 +41,13 @@
 ### 5. User records a prompt
 
 * User submits a prompt with `--record`.
-* Shodan saves the provider's response.
+* Shodan saves the provider's request and response.
 * User sees the final response.
 * Shodan exits successfully.
 
-### 6. User sees a response recording error
+### 6. User sees a recording error
 
 * User submits a prompt with `--record`.
-* Shodan cannot save the provider's response.
+* Shodan cannot save the recording.
 * User sees a recording error identifying the recording path.
 * Shodan exits with an error.
