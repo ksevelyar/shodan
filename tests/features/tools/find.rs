@@ -18,7 +18,7 @@ async fn user_finds_many_paths() {
             .lines()
             .filter(|line| line.starts_with("file-"))
             .count(),
-        200
+        100
     );
     assert!(output.contains("[results truncated]"));
 }
@@ -58,8 +58,12 @@ async fn user_limits_results() {
     for file in ["a.txt", "b.txt", "c.txt"] {
         fs::write(path.join(file), "").expect("file can be written");
     }
-    let (output, _) = run_tool_scenario("user_limits_results", "find", "Use find once to find *.txt within target/find-scenarios/user_limits_results with a limit of 2. Report the result.", "results truncated").await;
+    let (output, screen) = run_tool_scenario("user_limits_results", "find", "Use find once to find *.txt within target/find-scenarios/user_limits_results with a limit of 2. Report the result.", "results truncated").await;
     assert_eq!(output, "a.txt\nb.txt\n[results truncated]");
+    let history = super::super::support::read_history(&screen);
+    assert!(history.contains(
+        "find pattern=\"*.txt\" path=\"target/find-scenarios/user_limits_results\" limit=2"
+    ));
 }
 
 #[tokio::test]

@@ -4,15 +4,16 @@
 
 * The model receives this tool description:
 
-  > Search file contents for a pattern. Returns matching lines with paths and line numbers. Respects .gitignore.
+  > Search file contents for a pattern. Returns matching lines with paths and line numbers. Respects .gitignore. Defaults to 50 matches and limits output to 20 KiB. Long matching lines are limited to 500 characters.
 
 * User can search a file or directory for text matching a regular expression or literal string.
-* User can request a case-insensitive search and filter files by glob pattern.
+* User can request a case-insensitive search, filter files by glob pattern and limit the number of matches.
 * Search results show file paths, line numbers and matching lines.
+* User sees the arguments supplied by the model as named values.
 * Long matching lines show an excerpt around the first match and indicate omitted text, including when the match itself is truncated.
 * Directory searches include hidden files and respect `.gitignore`.
-* Search results include up to 100 matches and at most 20 KiB of matching lines.
-* User is informed when results are truncated or a search fails.
+* Search results include up to 50 matches by default and at most 20 KiB of matching lines.
+* User is informed of the limit reached when results are truncated or when a search fails.
 
 ## User scenarios
 
@@ -45,9 +46,9 @@
 
 ### 5. User sees truncated search results
 
-* A directory contains more than 100 matching lines.
+* A directory contains more than 50 matching lines.
 * User asks Shodan to search the directory.
-* User sees up to 100 matches and is informed that results were truncated.
+* User sees up to 50 matches and is informed that results were truncated.
 
 ### 6. User sees search results truncated by size
 
@@ -65,3 +66,15 @@
 * User asks Shodan to search a nonexistent path.
 * User sees the search request and its error.
 * User is informed that the search failed.
+
+### 9. User limits search results
+
+* A file contains more matching lines than the requested limit.
+* User asks Shodan to search the file with a limit.
+* User sees matching lines up to the requested limit and the limit reached.
+
+### 10. User requests more than default search results
+
+* A file contains more than 75 matching lines.
+* User asks Shodan to search the file with a limit of 75.
+* User sees 75 matching lines and the limit reached.
