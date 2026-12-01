@@ -2,7 +2,14 @@ use std::collections::VecDeque;
 
 use tokio::time::Instant;
 
-use crate::{application::Application, events::Event, providers, sessions::Message, tools};
+use crate::{
+    application::{Application, ApplicationError},
+    events::Event,
+    providers,
+    sessions::Message,
+    settings::Mode,
+    tools,
+};
 
 fn append_model_message(application: &mut Application) {
     application.session.messages.push(Message::Model {
@@ -14,19 +21,19 @@ fn append_model_message(application: &mut Application) {
     });
 }
 
-pub(crate) fn send_message(application: &mut Application, content: String) {
+pub(crate) fn send_message(
+    application: &mut Application,
+    content: String,
+) -> Result<(), ApplicationError> {
     application.session.turn = application.session.turn.wrapping_add(1);
     application.session.messages.push(Message::User(content));
-    application.error = None;
-    if let Err(error) = application.session.save(true) {
-        application.error = Some(error);
-        return;
-    }
+    application.session.save(true)?;
     application.session.turn_start = application.session.messages.len();
     let messages = application.session.messages.clone();
     append_model_message(application);
     application.response_started = Some(Instant::now());
     start_response(application, messages);
+    Ok(())
 }
 
 fn take_partial_response(application: &mut Application) -> (String, String) {
@@ -64,11 +71,8 @@ fn mark_response_aborted(application: &mut Application) {
 
 fn start_response(application: &mut Application, messages: Vec<Message>) {
     let mut provider = application.session.provider.clone();
-    let mut available_tools =
-        tools::describe_tools(application.session.get_context_name() == "read");
-    if let Some(connection) = &application.blender_connection {
-        available_tools.extend(connection.definitions("blender_"));
-    }
+    let mut available_tools = tools::describe_tools(&application.session.get_prompt().tools);
+    available_tools.extend(application.mcp_servers.describe_tools());
     provider.connection.tools = available_tools;
     let selected_model = application.session.get_selected_model();
     let model = selected_model.name.clone();
@@ -88,18 +92,16 @@ fn start_response(application: &mut Application, messages: Vec<Message>) {
     }));
 }
 
-pub(crate) fn abort_response(application: &mut Application) {
+pub(crate) fn abort_response(application: &mut Application) -> Result<(), ApplicationError> {
     let Some(request) = application.active_request.take() else {
-        return;
+        return Ok(());
     };
     request.abort();
     application.session.turn = application.session.turn.wrapping_add(1);
     application.pending_tool_calls.clear();
     application.response_started = None;
     mark_response_aborted(application);
-    if let Err(error) = application.session.save(false) {
-        application.error = Some(error);
-    }
+    application.session.save(false)
 }
 
 fn start_next_tool(application: &mut Application) {
@@ -111,28 +113,21 @@ fn start_next_tool(application: &mut Application) {
     };
     let turn = application.session.turn;
     let event_sender = application.event_sender.clone();
-    let allowed = tools::is_available(&call.name, application.session.get_context_name() == "read");
-    let connection = application.blender_connection.clone();
+    let allowed = application.session.get_prompt().tools.contains(&call.name);
+    let selected_tool = application.mcp_servers.select_tool(&call.name);
     application.active_request = Some(tokio::spawn(async move {
-        let original_name = call.name.strip_prefix("blender_");
-        let result = if let (Some(connection), Some(name)) = (
-            connection.as_ref(),
-            original_name.filter(|name| {
-                connection
-                    .as_ref()
-                    .is_some_and(|connection| connection.contains(name))
-            }),
-        ) {
-            let result = connection.call(name, &call.arguments).await;
-            if let Some(error) = connection.recording_failure() {
-                let _ = event_sender.send(Event::RequestFailed { turn, error });
-                return;
+        let result = if let Some(tool) = selected_tool {
+            match tool.call(&call.arguments).await {
+                Ok(result) => result,
+                Err(error) => {
+                    let _ = event_sender.send(Event::RequestFailed { turn, error });
+                    return;
+                }
             }
-            result
         } else if allowed {
             tools::execute(&call.name, &call.arguments).await
         } else {
-            Err("Error: tool unavailable in read context".to_owned())
+            Err("Error: tool unavailable for selected system prompt".to_owned())
         };
         let _ = event_sender.send(Event::ToolCompleted {
             turn,
@@ -155,18 +150,11 @@ fn save_provider_items(application: &mut Application, items: Vec<serde_json::Val
     }
 }
 
-fn save_session(application: &mut Application) {
-    if let Err(error) = application.session.save(false) {
-        application.error = Some(error);
-    }
-}
-
 fn handle_failed_request(
     application: &mut Application,
-    error: crate::application::ApplicationError,
-) {
+    error: ApplicationError,
+) -> Result<(), ApplicationError> {
     application.active_request = None;
-    application.error = Some(error);
     application.response_started = None;
     let (partial_thinking, partial_response) = take_partial_response(application);
     application
@@ -175,27 +163,26 @@ fn handle_failed_request(
         .push(Message::FailedResponse(format!(
             "{partial_thinking}{partial_response}"
         )));
-    save_session(application);
+    if matches!(error, ApplicationError::Recording(_))
+        || matches!(application.mode, Mode::SinglePrompt(_))
+    {
+        return Err(error);
+    }
+    application
+        .session
+        .messages
+        .push(Message::ApplicationError(format!(
+            "Request failed: {error}"
+        )));
+    application.session.save(false)
 }
 
-fn handle_mcp_recording_failure(application: &mut Application, message: String) {
-    if let Some(request) = application.active_request.take() {
-        request.abort();
-    }
-    application.pending_tool_calls.clear();
-    if application.response_started.is_some() {
-        handle_failed_request(
-            application,
-            crate::application::ApplicationError::Recording(message),
-        );
-    } else {
-        application.error = Some(crate::application::ApplicationError::Recording(message));
-    }
-}
-
-pub(crate) fn apply_event(application: &mut Application, event: Event) {
+pub(crate) fn apply_event(
+    application: &mut Application,
+    event: Event,
+) -> Result<(), ApplicationError> {
     match event {
-        Event::McpRecordingFailed(message) => handle_mcp_recording_failure(application, message),
+        Event::McpRecordingFailed(message) => return Err(ApplicationError::Recording(message)),
         Event::LoginMessage(message) => application
             .session
             .messages
@@ -207,7 +194,7 @@ pub(crate) fn apply_event(application: &mut Application, event: Event) {
             application
                 .session
                 .messages
-                .push(Message::FailedResponse(error));
+                .push(Message::ApplicationError(error));
         }
         Event::MessageDelta { turn, content }
             if turn == application.session.turn && application.response_started.is_some() =>
@@ -216,7 +203,7 @@ pub(crate) fn apply_event(application: &mut Application, event: Event) {
                 content: message, ..
             }) = application.session.messages.last_mut()
             else {
-                return;
+                return Ok(());
             };
             message.push_str(&content);
         }
@@ -225,7 +212,7 @@ pub(crate) fn apply_event(application: &mut Application, event: Event) {
         {
             let Some(Message::Model { thinking, .. }) = application.session.messages.last_mut()
             else {
-                return;
+                return Ok(());
             };
             thinking.push_str(&content);
         }
@@ -234,7 +221,7 @@ pub(crate) fn apply_event(application: &mut Application, event: Event) {
         {
             let Some(Message::Model { tool_calls, .. }) = application.session.messages.last_mut()
             else {
-                return;
+                return Ok(());
             };
             tool_calls.push(call);
         }
@@ -255,18 +242,18 @@ pub(crate) fn apply_event(application: &mut Application, event: Event) {
             application.session.statistics.completion_tokens += completion_tokens;
             let Some(Message::Model { tool_calls, .. }) = application.session.messages.last()
             else {
-                save_session(application);
-                return;
+                application.session.save(false)?;
+                return Ok(());
             };
             if tool_calls.is_empty() {
                 application.session.statistics.response_time = application
                     .response_started
                     .take()
                     .map(|started| started.elapsed());
-                save_session(application);
+                application.session.save(false)?;
             } else {
                 application.pending_tool_calls = VecDeque::from(tool_calls.clone());
-                save_session(application);
+                application.session.save(false)?;
                 start_next_tool(application);
             }
         }
@@ -280,15 +267,15 @@ pub(crate) fn apply_event(application: &mut Application, event: Event) {
                 call_id,
                 result: result.map(Into::into),
             });
-            save_session(application);
+            application.session.save(false)?;
             start_next_tool(application);
         }
         Event::RequestFailed { turn, error }
             if turn == application.session.turn && application.response_started.is_some() =>
         {
-            handle_failed_request(application, error);
+            handle_failed_request(application, error)?;
         }
         _ => {}
     }
-    crate::application::apply_pending_model_selection(application);
+    crate::application::apply_pending_model_selection(application)
 }

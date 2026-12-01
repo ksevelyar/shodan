@@ -9,9 +9,9 @@ A facade here is the interface available to other first-level modules, including
 ### `application`
 
 - **Responsibility:** assemble application state and run the selected application mode.
-- **Jobs:** create a session and event channel, connect Blender, start interactive or single-prompt execution, start login, interpret interface actions, and restore the terminal.
-- **Facade:** `build`, `run`, `handle_action`, `Application`, and `ApplicationError`; it also re-exports `Events`, `Interface`, and `TerminalMode`.
-- **Coupling:** owns a `Session`, request task, event sender, mode, tool queue, and Blender connection. Calls `chats`, `events`, `interface`, `mcp`, `sessions`, and the nested `providers::openai` module. Other modules share its error type, while `chats` and `events` access application state.
+- **Jobs:** create a session and event channel, connect enabled MCP servers, start interactive or single-prompt execution, start login, interpret interface actions, and restore the terminal.
+- **Facade:** `build`, `run`, `handle_action`, `connect_mcp_servers`, `Application`, and `ApplicationError`; it also re-exports `Events`, `Interface`, and `TerminalMode`.
+- **Coupling:** owns a `Session`, request task, event sender, mode, tool queue, MCP server definitions, and named MCP connections. Calls `chats`, `events`, `interface`, `mcp`, `sessions`, and the nested `providers::openai` module. Other modules share its error type, while `chats` and `events` access application state.
 
 ### `chats`
 
@@ -31,15 +31,15 @@ A facade here is the interface available to other first-level modules, including
 
 - **Responsibility:** terminal presentation and input.
 - **Jobs:** manage terminal setup and restoration, render conversation and status, interpret input and selection, and copy text to the clipboard.
-- **Facade:** `TerminalMode`, `Interface`, `Action`, `InterfaceInput`, `build_interface`, `restore_terminal`, `draw`, `take_input`, `reset_view`, `finish_login`, `wait_for_input`, `handle_input`, `is_selection_dragging`, `advance_selection_scroll`, and `copy_to_clipboard`.
+- **Facade:** `TerminalMode`, `Interface`, `Action`, `InterfaceInput`, `build_interface`, `restore_terminal`, `draw`, `take_input`, `reset_view`, `finish_login`, `prepend_response`, `wait_for_input`, `handle_input`, `is_selection_dragging`, `advance_selection_scroll`, and `copy_to_clipboard`.
 - **Coupling:** renders `Session`, `Message`, `ToolCall`, and `ToolOutput`, reads provider and model details, and returns `ApplicationError`. `application` and `events` drive its facade; OpenAI login uses its clipboard function. Nested `input`, `markdown`, `edit`, and `theme` modules implement input editing, text formatting, edit-result formatting, and styling.
 
 ### `mcp`
 
-- **Responsibility:** connection to the Blender Model Context Protocol server.
-- **Jobs:** start the server process, discover tools, expose their definitions, and call them.
-- **Facade:** `Connection::connect`, `definitions`, `contains`, and `call`.
-- **Coupling:** `application` establishes and stores the connection; `chats` uses it for tool discovery and execution. The connection depends on the external child process and the Model Context Protocol client library.
+- **Responsibility:** connections to Model Context Protocol servers and tool routing.
+- **Jobs:** start server processes, discover and validate tools, expose sorted definitions, route calls, and record protocol traffic.
+- **Facade:** `Servers`, `Servers::{connect, describe_tools, select_tool}`, and `SelectedTool::call`.
+- **Coupling:** `application` owns the server collection and supplies configuration; `chats` requests definitions and selects tools. Connections depend on external child processes and the Model Context Protocol client library.
 
 ### `models`
 
@@ -57,23 +57,30 @@ A facade here is the interface available to other first-level modules, including
 
 ### `sessions`
 
-- **Responsibility:** own the current session's conversation history, selected context, provider and model, statistics, and persistence.
-- **Jobs:** construct and save sessions, restore selections, manage prompt contexts and model selection, and track messages, turns, and statistics.
-- **Facade:** `Message`, `Session`, `Statistics`, and `Session::{build, save, get_saved_selection, select_model_position, clear_messages, get_context_name, cycle_context, get_selected_model, cycle_model}`.
-- **Coupling:** owns a `Provider` and `Message` collection; builds providers and initial history using prompts from `settings`; returns `ApplicationError`. `application`, `chats`, `events`, and `interface` access session state; `providers` and `interface` consume `Message`; `settings` reads saved selections and validates a model through session methods. Messages contain tool types and provider-specific JSON items. Nested `storage` reads and writes session snapshots.
+- **Responsibility:** own the current session's conversation history, selected prompt, provider and model, statistics, and persistence.
+- **Jobs:** construct and save sessions, restore selections, start sessions when prompts change, manage model selection, and track messages, turns, and statistics.
+- **Facade:** `Message`, `Session`, `Statistics`, `SelectedSession`, and session methods for construction, persistence, prompt selection, and model selection.
+- **Coupling:** owns providers, messages, and the prompt catalogue; builds providers and initial history using `system_prompts`; returns `ApplicationError`. `application`, `chats`, `events`, and `interface` access session state; `providers` and `interface` consume `Message`; `settings` reads saved selections and validates a model through session methods. Messages contain tool types and provider-specific JSON items. Nested `storage` reads and writes session snapshots.
 
 ### `settings`
 
 - **Responsibility:** application configuration and startup selection.
-- **Jobs:** parse arguments, create and read configuration and context prompts, validate proxy settings, select a provider and model, and maintain provider configuration and device identity.
-- **Facade:** `ApplicationSettings`, `Mode`, `build_settings`, `load_settings`, `load_system_prompt`, `get_device_identifier`, `add_provider`, and the `ApplicationSettings` builder methods `with_blender_server_command` and `with_clipboard_command`. `ProxySettings` and its methods support configuration inside the module.
-- **Coupling:** constructs provider settings using model and provider types, obtains defaults from nested provider modules, and calls `Session` to resolve saved selections and validate a model. OpenAI login calls settings functions. Configuration is stored in the user's home directory.
+- **Jobs:** parse arguments, create and read configuration, load the prompt catalogue, validate proxy settings, select a provider and model, and maintain provider configuration and device identity.
+- **Facade:** `ApplicationSettings`, `Mode`, `McpServer`, `build_settings`, `load_settings`, `get_device_identifier`, `add_provider`, and `ApplicationSettings::with_clipboard_command`. `ProxySettings` and its methods support configuration inside the module.
+- **Coupling:** constructs provider settings using model and provider types, obtains defaults from nested provider modules, loads `system_prompts`, and calls `Session` to resolve saved selections and validate a model. OpenAI login calls settings functions. Configuration is stored in the user's home directory.
+
+### `system_prompts`
+
+- **Responsibility:** load and validate named system prompts and provide ordered selection.
+- **Jobs:** parse prompt metadata and instructions, validate tool and MCP server names, construct blank, and assemble system messages with project instructions.
+- **Facade:** `SystemPrompt`, `SystemPrompts`, and their loading, selection, and message construction methods.
+- **Coupling:** uses MCP server definitions from `settings`, built-in tool names from `tools`, and `ApplicationError`. `settings` loads the catalogue; `sessions` owns it and exposes the selected prompt.
 
 ### `tools`
 
 - **Responsibility:** built-in tool definitions and execution.
 - **Jobs:** advertise tools, check availability, execute commands and file operations, and represent tool calls and results.
-- **Facade:** `ToolCall`, `ToolOutput`, `ToolOutput::content`, `describe_tools`, `is_available`, `execute`, `run_bash_command`, `list_directory`, and `read_file`.
+- **Facade:** `ToolCall`, `ToolOutput`, `ToolOutput::content`, `get_builtin_names`, `is_builtin`, `describe_tools`, `execute`, `run_bash_command`, `list_directory`, and `read_file`.
 - **Coupling:** `chats` controls dispatch; `events`, `interface`, and `providers` share tool types. Public convenience functions return `ApplicationError`. Nested `bash`, `edit`, `find`, `grep`, `ls`, `read`, `search`, and `write` implement the individual operations and shared file searching.
 
 ## Connections
@@ -120,12 +127,16 @@ flowchart LR
     sessions --> application
     sessions --> models
     sessions --> providers
-    sessions --> settings
+    sessions --> system_prompts
     sessions --> tools
     settings --> application
     settings --> models
     settings --> providers
     settings --> sessions
+    settings --> system_prompts
+    system_prompts --> application
+    system_prompts --> settings
+    system_prompts --> tools
     tools --> application
 ```
 
@@ -139,11 +150,11 @@ flowchart LR
     main -->|build_settings| settings
     application -->|send_message, abort_response| chats
     application -->|run_single_prompt_loop, run_interactive_loop| events
-    application -->|build_interface, restore_terminal, take_input, reset_view| interface
-    application -->|Connection::connect| mcp
+    application -->|build_interface, restore_terminal, take_input, reset_view, prepend_response| interface
+    application -->|Servers::connect| mcp
     application -->|openai::perform_login, Provider::get_openai_authentication_address| providers
-    application -->|Session::build, cycle_context, cycle_model, save| sessions
-    events -->|handle_action| application
+    application -->|Session::build, cycle_prompt, select_model, save| sessions
+    events -->|handle_action, connect_mcp_servers| application
     events -->|apply_event| chats
     events -->|draw, wait_for_input, handle_input, finish_login, is_selection_dragging, advance_selection_scroll| interface
 ```
@@ -151,18 +162,20 @@ flowchart LR
 ```mermaid
 flowchart LR
     chats -->|stream_response| providers
-    chats -->|describe_tools, is_available, execute| tools
-    chats -->|Connection::definitions, contains, call| mcp
-    chats -->|Session::save, get_context_name, get_selected_model, clear_messages| sessions
+    chats -->|describe_tools, execute| tools
+    chats -->|Servers::describe_tools, select_tool, SelectedTool::call| mcp
+    chats -->|Session::save, get_prompt, get_selected_model, clear_messages| sessions
     sessions -->|build, Provider::get_name, ProviderSelection::get_name| providers
-    sessions -->|load_system_prompt| settings
-    settings -->|Session::get_saved_selection, select_model_position| sessions
+    sessions -->|get_position, get_blank_position, get_next_position, get, get_system_message| system_prompts
+    settings -->|SystemPrompts::load, get_position| system_prompts
+    system_prompts -->|is_builtin, get_builtin_names| tools
+    settings -->|Session::select_saved_session, SelectedSession::get_selection, Session::select_model_position| sessions
     settings -->|llama::get_default_definition, openai::get_default_definition, ProviderSelection::get_name| providers
     providers -->|get_device_identifier, add_provider| settings
     providers -->|copy_to_clipboard| interface
     providers -->|ThinkingLevel::as_provider_value| models
     providers -->|ToolOutput::content| tools
-    interface -->|Session::get_context_name, get_selected_model| sessions
+    interface -->|Session::get_prompt, get_selected_model| sessions
     interface -->|Provider::get_name| providers
     interface -->|ThinkingLevel::as_provider_value| models
     interface -->|ToolOutput::content| tools
@@ -190,6 +203,10 @@ flowchart LR
     providers -. "ToolCall and ToolOutput" .-> tools
     events -. "ToolCall and ToolOutput" .-> tools
     chats -. "Mode" .-> settings
+    application -. "McpServer" .-> settings
+    sessions -. "SystemPrompt and SystemPrompts" .-> system_prompts
+    settings -. "SystemPrompts" .-> system_prompts
+    system_prompts -. "McpServer" .-> settings
     chats -. "event channel" .-> events
     providers -. "event channel" .-> events
     application -. "login events and channel" .-> events
@@ -211,7 +228,7 @@ These are observations and possible directions, not approved changes. Priorities
 
 ### 3. Cyclic responsibilities around startup and persistence — medium
 
-`settings::build_settings` calls session selection methods, while `Session::build` constructs a provider and `sessions` depends on provider settings. OpenAI login also calls `settings` to update provider configuration. These paths couple configuration, saved sessions, and provider setup in both directions, making their change boundaries harder to reason about. Investigate a clearer owner for startup selection and for provider configuration updates.
+`settings::build_settings` calls session selection methods, while `Session::build` constructs a provider and `sessions` depends on provider settings. `settings` loads `system_prompts`, which depends on MCP server definitions in `settings`. OpenAI login also calls `settings` to update provider configuration. These paths couple configuration, saved sessions, and provider setup in both directions, making their change boundaries harder to reason about. Investigate a clearer owner for startup selection and for provider configuration updates.
 
 ### 4. Presentation coupled to conversation and session representation — medium
 
@@ -219,7 +236,7 @@ These are observations and possible directions, not approved changes. Priorities
 
 ### 5. Conversation orchestration spans several boundaries — medium
 
-`chats` manages response state, provider requests, built-in tool policy, Blender tool dispatch, and session persistence. Its model messages also retain provider-specific JSON items. These responsibilities make the conversation flow sensitive to changes in multiple integrations. Investigate separating orchestration from integration-specific translation and tool routing, guided by actual change needs.
+`chats` manages response state, provider requests, built-in tool policy, MCP tool dispatch, and session persistence. Its model messages also retain provider-specific JSON items. These responsibilities make the conversation flow sensitive to changes in multiple integrations. Investigate separating orchestration from integration-specific translation and tool routing, guided by actual change needs. MCP connection setup is awaited in the event loop during prompt switching and login, so slow servers delay rendering and input.
 
 ### 6. Error ownership crosses module boundaries — lower
 

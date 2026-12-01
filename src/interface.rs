@@ -293,7 +293,6 @@ struct ScreenSelection {
 pub(crate) fn draw<BackendType: Backend, EventSource>(
     interface: &mut Interface<BackendType, EventSource>,
     session: &Session,
-    error: Option<&ApplicationError>,
     response_started: Option<tokio::time::Instant>,
 ) -> Result<(), ApplicationError>
 where
@@ -312,7 +311,6 @@ where
                 state,
                 &mut interface.formatted_messages,
                 session,
-                error,
                 response_started,
             );
             let input_height = state
@@ -379,12 +377,19 @@ pub(crate) fn finish_login<BackendType: Backend, EventSource>(
     interface.state.scroll_from_bottom = 0;
 }
 
+pub(crate) fn prepend_response<BackendType: Backend, EventSource>(
+    interface: &mut Interface<BackendType, EventSource>,
+    response: &str,
+) {
+    interface.state.input.prepend_response(response);
+}
+
 #[derive(Clone, Copy)]
 pub(crate) enum Action {
     Exit,
     Submit,
     Abort,
-    SwitchContext { new_session: bool },
+    SwitchPrompt,
     SwitchModel,
     SelectModelSlot(i64),
 }
@@ -480,11 +485,7 @@ fn handle_key(state: &mut InterfaceState, key: KeyEvent, messages: &[Message]) -
         }
         KeyCode::Enter if key.modifiers.contains(KeyModifiers::SHIFT) => state.input.insert("\n"),
         KeyCode::Esc => return Some(Action::Abort),
-        KeyCode::Tab => {
-            return Some(Action::SwitchContext {
-                new_session: key.modifiers.contains(KeyModifiers::CONTROL),
-            });
-        }
+        KeyCode::Tab if key.modifiers.is_empty() => return Some(Action::SwitchPrompt),
         KeyCode::Enter => return Some(Action::Submit),
         KeyCode::Char(' ') if key.modifiers == KeyModifiers::CONTROL => {
             return Some(Action::SwitchModel);
@@ -1057,7 +1058,7 @@ fn format_messages(
                 false,
             ),
             Message::User(content) => (vec![(content.clone(), Style::default())], true, false),
-            Message::FailedResponse(content) => (
+            Message::FailedResponse(content) | Message::ApplicationError(content) => (
                 vec![(
                     content.clone(),
                     Style::default().fg(Color::from(Palette::Error)),
@@ -1163,7 +1164,6 @@ fn draw_interface(
     state: &mut InterfaceState,
     formatted_messages: &mut FormattedMessages,
     session: &Session,
-    error: Option<&ApplicationError>,
     response_started: Option<tokio::time::Instant>,
 ) {
     frame.render_widget(
@@ -1187,7 +1187,7 @@ fn draw_interface(
     ])
     .split(frame.area());
     frame.render_widget(
-        Paragraph::new(session.get_context_name())
+        Paragraph::new(session.get_prompt().name.as_str())
             .style(Style::default().fg(Color::from(Palette::PanelText))),
         panels[0],
     );
@@ -1201,21 +1201,11 @@ fn draw_interface(
     .split(panels[2]);
     let width = usize::from(areas[0].width).max(1);
     formatted_messages.update(&session.messages, width);
-    let error_lines = error.map_or_else(Vec::new, |error| {
-        textwrap::wrap(&format!("Request failed: {error}"), width)
-            .into_iter()
-            .map(|line| {
-                Line::from(line.into_owned())
-                    .style(Style::default().fg(Color::from(Palette::Error)))
-            })
-            .collect::<Vec<_>>()
-    });
     let line_count = formatted_messages
         .messages
         .iter()
         .map(|message| message.lines.len())
-        .sum::<usize>()
-        + error_lines.len();
+        .sum::<usize>();
     let height = usize::from(areas[0].height);
     let previous_maximum_scroll = *maximum_scroll;
     *maximum_scroll = line_count.saturating_sub(height);
@@ -1230,7 +1220,6 @@ fn draw_interface(
         .messages
         .iter()
         .flat_map(|message| message.lines.iter())
-        .chain(error_lines.iter())
         .skip(start)
         .take(height)
         .cloned()

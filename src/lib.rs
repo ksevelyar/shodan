@@ -7,4 +7,5 @@ mod models;
 mod providers;
 mod sessions;
 pub mod settings;
+mod system_prompts;
 pub mod tools;

@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     fs::{self, OpenOptions},
     io::{self, Write},
     path::{Path, PathBuf},
@@ -12,6 +13,7 @@ use crate::{
     models::Model,
     providers::{self, ProviderSelection as ProviderChoice, ProviderSettings},
     sessions::Session,
+    system_prompts::SystemPrompts,
 };
 
 #[derive(Clone, Deserialize)]
@@ -85,12 +87,19 @@ struct ProvidersConfiguration {
     openai: Option<OpenaiConfiguration>,
 }
 
+#[derive(Clone, Deserialize)]
+pub(crate) struct McpServer {
+    pub command: Vec<String>,
+}
+
 #[derive(Deserialize)]
 pub(crate) struct Settings {
     default_provider: String,
     providers: ProvidersConfiguration,
     pub proxy: Option<ProxySettings>,
     clipboard_command: Option<Vec<String>>,
+    #[serde(default)]
+    mcp: BTreeMap<String, McpServer>,
 }
 
 pub(crate) enum Mode {
@@ -106,15 +115,12 @@ pub struct ApplicationSettings {
     pub(crate) mode: Mode,
     pub(crate) clipboard_command: Option<Vec<String>>,
     pub(crate) selected_session: Option<crate::sessions::SelectedSession>,
-    pub(crate) blender_server_command: Option<Vec<String>>,
+    pub(crate) system_prompts: SystemPrompts,
+    pub(crate) selected_prompt: Option<String>,
+    pub(crate) mcp_servers: BTreeMap<String, McpServer>,
 }
 
 impl ApplicationSettings {
-    pub fn with_blender_server_command(mut self, command: Option<Vec<String>>) -> Self {
-        self.blender_server_command = command;
-        self
-    }
-
     pub fn with_clipboard_command(mut self, command: Vec<String>) -> Self {
         self.clipboard_command = Some(command);
         self
@@ -135,6 +141,19 @@ struct Arguments {
     login: bool,
     prompt: Option<String>,
     session_number: Option<usize>,
+    system_prompt: Option<String>,
+}
+
+fn validate_arguments(arguments: &Arguments) -> Result<(), ApplicationError> {
+    if arguments.session_number.is_some() && arguments.system_prompt.is_some() {
+        return Err(ApplicationError::Arguments("--system-prompt cannot be combined with --session because overriding a saved session's prompt could invalidate its cache".to_owned()));
+    }
+    if arguments.login && arguments.prompt.is_some() {
+        return Err(ApplicationError::Arguments(
+            "login cannot be combined with --prompt".to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 #[doc = "# Errors\nReturns an error if arguments or configuration are invalid."]
@@ -144,14 +163,18 @@ pub fn build_settings(
 ) -> Result<ApplicationSettings, ApplicationError> {
     let arguments = parse_arguments(arguments)
         .map_err(|error| ApplicationError::Arguments(format!("Invalid arguments: {error}")))?;
-    if arguments.login && arguments.prompt.is_some() {
-        return Err(ApplicationError::Arguments(
-            "login cannot be combined with --prompt".to_owned(),
-        ));
-    }
+    validate_arguments(&arguments)?;
     let settings = load_settings(&home_directory).map_err(|error| {
         ApplicationError::Configuration(format!("Failed to load configuration: {error}"))
     })?;
+    let system_prompts = SystemPrompts::load(&home_directory, &settings.mcp)?;
+    if let Some(name) = &arguments.system_prompt
+        && system_prompts.get_position(name).is_none()
+    {
+        return Err(ApplicationError::Configuration(format!(
+            "Unknown system prompt: {name}"
+        )));
+    }
     let selected_session = arguments
         .session_number
         .map(|number| Session::select_saved_session(&home_directory, number))
@@ -229,10 +252,11 @@ pub fn build_settings(
         mode,
         clipboard_command: settings.clipboard_command,
         selected_session,
-        blender_server_command: Some(vec!["blender-mcp-server".to_owned()]),
+        system_prompts,
+        selected_prompt: arguments.system_prompt,
+        mcp_servers: settings.mcp,
     };
     Session::select_model_position(&application_settings.provider)?;
-    create_context_prompt_files(&application_settings.home_directory);
     Ok(application_settings)
 }
 
@@ -266,6 +290,14 @@ fn parse_arguments(arguments: impl IntoIterator<Item = String>) -> io::Result<Ar
             "--prompt" => {
                 parsed.prompt = Some(arguments.next().ok_or_else(|| {
                     io::Error::new(io::ErrorKind::InvalidInput, "--prompt requires a value")
+                })?);
+            }
+            "--system-prompt" => {
+                parsed.system_prompt = Some(arguments.next().ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "--system-prompt requires a value",
+                    )
                 })?);
             }
             "--session" => {
@@ -362,29 +394,6 @@ impl Settings {
             default_model: configuration.default_model.clone(),
         })
     }
-}
-
-fn create_context_prompt_files(home_directory: &Path) {
-    for context in ["read", "edit", "review"] {
-        let path = home_directory.join(".shodan").join(format!("{context}.md"));
-        let _ = OpenOptions::new().write(true).create_new(true).open(path);
-    }
-}
-
-pub(crate) fn load_system_prompt(home_directory: &Path, context: &str) -> String {
-    if context == "blank" {
-        return String::new();
-    }
-    let context_path = home_directory.join(".shodan").join(format!("{context}.md"));
-    let context_prompt = fs::read_to_string(context_path).unwrap_or_default();
-    let project_prompt = fs::read_to_string("AGENTS.md").unwrap_or_default();
-    let context_prompt = context_prompt.trim_matches('\n');
-    let project_prompt = project_prompt.trim_start_matches('\n');
-    [context_prompt, project_prompt]
-        .into_iter()
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n\n")
 }
 
 fn create_configuration(home_directory: &Path) -> io::Result<()> {

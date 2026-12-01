@@ -2,6 +2,23 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+pub fn configure_blender_server(home: &Path, command: impl AsRef<[String]>) {
+    let settings_path = home.join(".shodan/settings.json");
+    let mut settings: Value =
+        serde_json::from_slice(&std::fs::read(&settings_path).expect("settings exist"))
+            .expect("settings are valid");
+    settings["mcp"] = serde_json::json!({"blender": {"command": command.as_ref()}});
+    std::fs::write(
+        &settings_path,
+        serde_json::to_vec(&settings).expect("settings can be serialized"),
+    )
+    .expect("settings can be written");
+    let directory = home.join(".shodan/system-prompts");
+    std::fs::create_dir_all(&directory).expect("prompt directory can be created");
+    std::fs::write(directory.join("blender.md"), "---\norder: 0\ntools: [edit, bash, ls, read, grep, find, write]\nmcp_servers: [blender]\n---\n")
+        .expect("prompt can be written");
+}
+
 pub struct MockedBlenderMcp {
     request_path: PathBuf,
 }

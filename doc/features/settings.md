@@ -5,6 +5,7 @@
 * Shodan creates `~/.shodan` on startup when needed.
 * Shodan creates `~/.shodan/settings.json` when it does not exist.
 * Shodan preserves existing settings.
+* User configures named MCP servers and their commands in `~/.shodan/settings.json`.
 * Each configured provider defines its available models, their cycling order, and its default model.
 * Models with a configured thinking level use that level for responses.
 * A configured model can have an integer slot from 0 through 9.

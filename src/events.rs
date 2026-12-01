@@ -71,7 +71,7 @@ pub(crate) async fn run_single_prompt_loop(
             panic!("active request was cancelled unexpectedly: {error}");
         }
         while let Ok(event) = background_events.try_recv() {
-            chats::apply_event(application, event);
+            chats::apply_event(application, event)?;
             if application
                 .active_request
                 .as_ref()
@@ -88,9 +88,6 @@ pub(crate) async fn run_single_prompt_loop(
         {
             panic!("request ended without completing its work");
         }
-    }
-    if let Some(error) = application.error.take() {
-        return Err(error);
     }
     match application.session.messages.last() {
         Some(Message::Model { content, .. }) => Ok(content.clone()),
@@ -112,22 +109,22 @@ where
         interface::draw(
             interface,
             &application.session,
-            application.error.as_ref(),
             application.response_started,
         )?;
         tokio::select! {
             input = interface::wait_for_input(interface) => {
                 let action = interface::handle_input(interface, input?, &application.session.messages);
-                if crate::application::handle_action(application, interface, action).await {
+                if crate::application::handle_action(application, interface, action).await? {
                     return Ok(());
                 }
             }
             event = events.recv() => {
                 let event = event.expect("the application holds an event sender");
                 let login_succeeded = matches!(event, Event::LoginSucceeded);
-                chats::apply_event(application, event);
+                chats::apply_event(application, event)?;
                 if login_succeeded {
                     interface::finish_login(interface);
+                    crate::application::connect_mcp_servers(application).await?;
                 }
             }
             () = tokio::time::sleep(Duration::from_millis(80)), if application.response_started.is_some() || interface::is_selection_dragging(interface) => {

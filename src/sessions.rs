@@ -4,11 +4,9 @@ use crate::{
     application::ApplicationError,
     models::Model,
     providers::{self, Provider, ProviderSettings},
-    settings::load_system_prompt,
+    system_prompts::{SystemPrompt, SystemPrompts},
     tools::{ResultPart, ToolCall, ToolOutput},
 };
-
-const CONTEXT_NAMES: [&str; 4] = ["read", "edit", "review", "blank"];
 
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Message {
@@ -26,6 +24,7 @@ pub(crate) enum Message {
         result: Result<ToolResult, String>,
     },
     FailedResponse(String),
+    ApplicationError(String),
 }
 
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -167,8 +166,8 @@ pub(crate) struct Session {
     pub turn: u64,
     pub turn_start: usize,
     selected_model_position: usize,
-    context_position: usize,
-    home_directory: std::path::PathBuf,
+    prompt_position: usize,
+    system_prompts: SystemPrompts,
     storage_path: std::path::PathBuf,
     lock_file: std::fs::File,
     saved: bool,
@@ -191,6 +190,8 @@ impl Session {
         settings: ProviderSettings,
         selected_session: Option<SelectedSession>,
         other_provider_settings: Vec<ProviderSettings>,
+        system_prompts: SystemPrompts,
+        selected_prompt: Option<String>,
     ) -> Result<Self, ApplicationError> {
         let selected_model_position = Self::select_model_position(&settings)?;
         let record = settings.record;
@@ -220,8 +221,11 @@ impl Session {
             turn: 0,
             turn_start: 0,
             selected_model_position,
-            context_position: 0,
-            home_directory,
+            prompt_position: selected_prompt
+                .as_deref()
+                .and_then(|name| system_prompts.get_position(name))
+                .unwrap_or(0),
+            system_prompts,
             storage_path: session_path,
             lock_file,
             saved,
@@ -230,15 +234,10 @@ impl Session {
             session.reset_recording();
         }
         if let Some(snapshot) = snapshot {
-            session.context_position = CONTEXT_NAMES
-                .iter()
-                .position(|context| *context == snapshot.context)
-                .ok_or_else(|| {
-                    ApplicationError::Configuration(format!(
-                        "Unknown session context: {}",
-                        snapshot.context
-                    ))
-                })?;
+            session.prompt_position = session
+                .system_prompts
+                .get_position(&snapshot.system_prompt)
+                .unwrap_or_else(|| session.system_prompts.get_blank_position());
             if session.provider.get_name() != snapshot.provider {
                 return Err(ApplicationError::Configuration(format!(
                     "Session requires provider {}",
@@ -287,7 +286,7 @@ impl Session {
             return Ok(());
         }
         let snapshot = storage::SessionSnapshot {
-            context: self.get_context_name().to_owned(),
+            system_prompt: self.get_prompt().name.clone(),
             model: self.get_selected_model().name.clone(),
             provider: self.provider.get_name().to_owned(),
             messages: self.messages.clone(),
@@ -349,40 +348,23 @@ impl Session {
     }
 
     pub(crate) fn clear_messages(&mut self) {
-        self.messages = vec![Message::System(load_system_prompt(
-            &self.home_directory,
-            self.get_context_name(),
-        ))];
+        self.messages = vec![Message::System(self.get_prompt().get_system_message())];
         self.turn_start = 0;
     }
 
-    pub(crate) fn get_context_name(&self) -> &'static str {
-        CONTEXT_NAMES[self.context_position]
+    pub(crate) fn get_prompt(&self) -> &SystemPrompt {
+        self.system_prompts.get(self.prompt_position)
     }
 
-    pub(crate) async fn cycle_context(
-        &mut self,
-        new_session: bool,
-    ) -> Result<(), ApplicationError> {
-        let new_storage = if new_session {
-            let directory = self
-                .storage_path
-                .parent()
-                .expect("session directory exists");
-            Some(storage::create_session(directory).await.map_err(|error| {
+    pub(crate) async fn cycle_prompt(&mut self) -> Result<Option<String>, ApplicationError> {
+        let directory = self
+            .storage_path
+            .parent()
+            .expect("session directory exists");
+        let (storage_path, lock_file) =
+            storage::create_session(directory).await.map_err(|error| {
                 ApplicationError::Configuration(format!("Failed to create session: {error}"))
-            })?)
-        } else {
-            None
-        };
-        self.context_position = (self.context_position + 1) % CONTEXT_NAMES.len();
-        if !new_session {
-            let prompt = load_system_prompt(&self.home_directory, self.get_context_name());
-            if let Some(message) = self.messages.first_mut() {
-                *message = Message::System(prompt);
-            }
-            return Ok(());
-        }
+            })?;
         let last_response = self
             .messages
             .iter()
@@ -396,7 +378,7 @@ impl Session {
                 } if tool_calls.is_empty() && !content.is_empty() => Some(content.clone()),
                 _ => None,
             });
-        let (storage_path, lock_file) = new_storage.expect("new session has storage");
+        self.prompt_position = self.system_prompts.get_next_position(self.prompt_position);
         self.storage_path = storage_path;
         self.lock_file = lock_file;
         self.saved = false;
@@ -405,16 +387,7 @@ impl Session {
         }
         self.statistics = Statistics::default();
         self.clear_messages();
-        if let Some(content) = last_response {
-            self.messages.push(Message::Model {
-                content,
-                thinking: String::new(),
-                tool_calls: Vec::new(),
-                provider_items: Vec::new(),
-                aborted: false,
-            });
-        }
-        Ok(())
+        Ok(last_response)
     }
 
     pub(crate) fn get_selected_model(&self) -> &Model {

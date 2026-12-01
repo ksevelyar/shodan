@@ -9,7 +9,7 @@ use shodan::settings::build_settings;
 #[tokio::test]
 async fn user_resumes_session_with_mcp_image_result() {
     use super::support::{
-        MockedMcp, create_openai_home, read_history, recorded_mcp_image,
+        MockedMcp, configure_blender_server, create_openai_home, read_history, recorded_mcp_image,
         run_test_application_with_server, send_response_bytes,
     };
 
@@ -19,9 +19,8 @@ async fn user_resumes_session_with_mcp_image_result() {
         .join("tests/features/fixtures/mcp/blender/character-transcript.jsonl");
     let recorded_image = recorded_mcp_image(&transcript_path);
     let mocked_mcp = MockedMcp::new(home.path(), &transcript_path);
-    let settings = build_settings(home.path().to_owned(), Vec::new())
-        .expect("settings are valid")
-        .with_blender_server_command(Some(mocked_mcp.command()));
+    configure_blender_server(home.path(), mocked_mcp.command());
+    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
     let application = run_test_application_with_server(settings, 160, 80);
     application.paste_text("Create a low-poly 3D character model in Blender of the person wearing the pink jacket in tests/features/fixtures/mcp/blender/akira.png, using the image as a reference. Optimize the model for use in a 3D game, with a compact mesh and a recognizable silhouette, outfit, and jacket emblem. Interpret details that aren’t visible in the reference.\n\nSave the model as a .blend file and a preview as a .png file in /tmp/shodan/, and report both file paths.");
     application.press_key(crossterm::event::KeyCode::Enter);
@@ -73,8 +72,7 @@ async fn user_resumes_session_with_mcp_image_result() {
         home.path().to_owned(),
         vec!["--session".to_owned(), "0".to_owned()],
     )
-    .expect("settings are valid")
-    .with_blender_server_command(Some(mocked_mcp.command()));
+    .expect("settings are valid");
     let mut application = run_test_application_with_server(settings, 160, 80);
     application.press_control_end();
     application
@@ -224,18 +222,17 @@ async fn user_selects_older_session() {
 }
 
 #[tokio::test]
-async fn user_resumes_project_session_with_its_context_model_and_tool_results() {
+async fn user_resumes_project_session_with_its_prompt_model_and_tool_results() {
     let (address, mut requests) = RecordedProvider::new().start().await;
     let home = create_home(
         serde_json::json!({"default_provider":"llama", "providers":{"llama":{"address":address, "default_model":"model", "models":[{"name":"model"}, {"name":"another"}]}}}),
     );
     let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
     let mut application = run_test_application(settings);
-    application.press_key(crossterm::event::KeyCode::Tab);
     application.press_control_key(' ');
     application
         .wait_for_screen(|screen| {
-            read_screen(screen).starts_with("edit") && read_bottom_line(screen).contains("another")
+            read_screen(screen).starts_with("blank") && read_bottom_line(screen).contains("another")
         })
         .await;
     application.send_message("Read tests/features/fixtures/tools/user_reads_file/greeting.txt using the read tool and show its exact contents.");
@@ -288,7 +285,7 @@ async fn user_resumes_project_session_with_its_context_model_and_tool_results() 
     let mut application = run_test_application(settings);
     application
         .wait_for_screen(|screen| {
-            read_screen(screen).starts_with("edit") && read_bottom_line(screen).contains("another")
+            read_screen(screen).starts_with("blank") && read_bottom_line(screen).contains("another")
         })
         .await;
     application.send_message("Continue");

@@ -292,9 +292,14 @@ async fn user_edits_input_beyond_height_limit() {
     let home = create_home(
         serde_json::json!({"default_provider": "llama", "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}}),
     );
+    let directory = home.path().join(".shodan/system-prompts");
+    std::fs::create_dir_all(&directory).expect("prompt directory can be created");
     std::fs::write(
-        home.path().join(".shodan/read.md"),
-        "Long instructions\n".repeat(100),
+        directory.join("read.md"),
+        format!(
+            "---\norder: 0\ntools: []\nmcp_servers: []\n---\n{}",
+            "Long instructions\n".repeat(100)
+        ),
     )
     .expect("the instructions can be written");
     let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");

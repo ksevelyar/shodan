@@ -219,7 +219,15 @@ struct FileArguments {
     byte_offset: Option<usize>,
 }
 
-pub(crate) fn describe_tools(read_context: bool) -> Vec<Value> {
+pub(crate) fn get_builtin_names() -> &'static [&'static str] {
+    &["edit", "bash", "ls", "read", "grep", "find", "write"]
+}
+
+pub(crate) fn is_builtin(name: &str) -> bool {
+    get_builtin_names().contains(&name)
+}
+
+pub(crate) fn describe_tools(selected: &[String]) -> Vec<Value> {
     let mut tools = vec![
         edit::describe(),
         bash::describe(),
@@ -230,16 +238,16 @@ pub(crate) fn describe_tools(read_context: bool) -> Vec<Value> {
         write::describe(),
     ];
     tools.retain(|tool| {
-        is_available(
-            tool["function"]["name"].as_str().unwrap_or_default(),
-            read_context,
-        )
+        selected
+            .iter()
+            .any(|name| tool["function"]["name"] == *name)
+    });
+    tools.sort_by(|left, right| {
+        left["function"]["name"]
+            .as_str()
+            .cmp(&right["function"]["name"].as_str())
     });
     tools
-}
-
-pub(crate) fn is_available(name: &str, read_context: bool) -> bool {
-    !read_context || !matches!(name, "edit" | "write")
 }
 
 pub(crate) async fn execute(name: &str, arguments: &str) -> Result<ToolOutput, String> {

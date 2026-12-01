@@ -1,6 +1,5 @@
 mod features {
     mod chat;
-    mod context_switching;
     mod interface;
     mod llama;
     mod mcp;
@@ -12,6 +11,7 @@ mod features {
     mod single_prompt;
     mod status_panel;
     mod support;
+    mod system_prompts;
     mod theme;
     mod tools;
 }

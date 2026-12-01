@@ -82,7 +82,7 @@ pub fn run_test_application_with_size(
     width: u16,
     height: u16,
 ) -> TestApplication {
-    run_test_application_with_server(settings.with_blender_server_command(None), width, height)
+    run_test_application_with_server(settings, width, height)
 }
 
 pub fn run_test_application_with_server(
@@ -220,13 +220,6 @@ impl TestApplication {
 
     pub fn press_control_end(&self) {
         let key = KeyEvent::new(KeyCode::End, KeyModifiers::CONTROL);
-        self.events
-            .send(Ok(Event::Key(key)))
-            .expect("the application receives terminal input");
-    }
-
-    pub fn press_control_tab(&self) {
-        let key = KeyEvent::new(KeyCode::Tab, KeyModifiers::CONTROL);
         self.events
             .send(Ok(Event::Key(key)))
             .expect("the application receives terminal input");
