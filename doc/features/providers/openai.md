@@ -22,6 +22,8 @@
 * Subsequent logins preserve the existing OpenAI provider configuration and update credentials.
 * User can chat with configured OpenAI models, receive streamed responses, and use tools.
 * OpenAI retains the context of earlier reasoning when the user continues a conversation.
+* OpenAI can reuse cached conversation context within a session, including after the user resumes it.
+* Separate sessions have separate cache identities.
 
 ## User scenarios
 
@@ -180,4 +182,19 @@
 * User starts OpenAI login twice on the same installation.
 * Both authorization requests identify the same installation.
 * Shodan preserves the configured settings.
+
+### 24. User continues OpenAI conversation with a tool
+
+* User asks OpenAI to read a file and sends a follow-up message.
+* OpenAI receives the same session identity for the initial request, tool result and follow-up.
+
+### 25. User resumes OpenAI conversation
+
+* User sends a message, closes Shodan and resumes the session.
+* OpenAI receives the same session identity when the user continues the conversation.
+
+### 26. User starts separate OpenAI sessions
+
+* User starts two separate OpenAI sessions and sends a message in each.
+* OpenAI receives a different session identity for each session.
 

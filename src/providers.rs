@@ -97,6 +97,7 @@ pub(crate) struct ProviderConnection {
     pub(crate) recording: Option<Arc<Mutex<SessionRecording>>>,
     provider_name: &'static str,
     pub(crate) tools: Vec<serde_json::Value>,
+    pub(crate) session_identifier: String,
 }
 
 #[derive(Clone)]
@@ -135,6 +136,7 @@ pub(crate) fn build(settings: ProviderSettings) -> Result<Provider, ApplicationE
         recording: None,
         provider_name: settings.selection.get_name(),
         tools: Vec::new(),
+        session_identifier: String::new(),
     };
     let kind = match settings.selection {
         ProviderSelection::Llama { address } => ProviderKind::Llama { address },

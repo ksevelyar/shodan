@@ -263,12 +263,15 @@ impl Session {
         Ok(session)
     }
 
+    pub(crate) fn get_identifier(&self) -> &str {
+        self.storage_path
+            .file_stem()
+            .and_then(|identifier| identifier.to_str())
+            .expect("session has a valid identifier")
+    }
+
     pub(crate) fn get_recording_directory(&self) -> std::path::PathBuf {
-        std::path::Path::new("recordings").join(
-            self.storage_path
-                .file_stem()
-                .expect("session has an identifier"),
-        )
+        std::path::Path::new("recordings").join(self.get_identifier())
     }
 
     fn reset_recording(&mut self) {

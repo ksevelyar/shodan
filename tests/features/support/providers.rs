@@ -3,7 +3,7 @@ use axum::{
     Json, Router,
     body::{Body, Bytes},
     extract::State,
-    http::{HeaderValue, header},
+    http::{HeaderMap, HeaderValue, header},
     response::Response,
     routing::post,
 };
@@ -18,6 +18,7 @@ use tokio::{net::TcpListener, sync::mpsc, time::timeout};
 use tokio_stream::{StreamExt, wrappers::ReceiverStream};
 
 pub struct CapturedRequest {
+    pub headers: HeaderMap,
     pub body: Value,
     pub raw_body: Bytes,
     pub(super) response_chunks: mpsc::Sender<String>,
@@ -107,7 +108,11 @@ struct ProviderState {
     model_streams: Arc<Mutex<RecordedStreams>>,
 }
 
-async fn stream_response(State(server): State<ProviderState>, raw_body: Bytes) -> Response {
+async fn stream_response(
+    State(server): State<ProviderState>,
+    headers: HeaderMap,
+    raw_body: Bytes,
+) -> Response {
     let body: Value = serde_json::from_slice(&raw_body).expect("the request body is valid JSON");
     let requested_model = body["model"]
         .as_str()
@@ -122,6 +127,7 @@ async fn stream_response(State(server): State<ProviderState>, raw_body: Bytes) -
     let (response_chunks, receiver) = mpsc::channel::<String>(8);
     let captured_request = CapturedRequest {
         response_chunks: response_chunks.clone(),
+        headers,
         body,
         raw_body,
     };
