@@ -11,6 +11,12 @@
 * When the response finishes, the queued message is sent automatically.
 * If the user aborts the response or the provider fails, the queued message returns to the input, before any existing draft and separated from it by a newline.
 * Shift+Enter inserts a newline at the input cursor.
+* Ctrl+E opens the current input in the editor named by the `EDITOR` environment variable.
+* `EDITOR` names a single executable or executable path.
+* After the editor exits successfully, the input contains the text saved in the editor, with trailing newlines removed.
+* If `EDITOR` is unset or empty, or the editor cannot be started, the user sees an error and the input remains unchanged.
+* If the editor exits unsuccessfully or its saved text cannot be read, the user sees an error and the input remains unchanged.
+* Editing the input in the editor preserves any queued message.
 * Left and Right move the input cursor by one character.
 * Typing and pasting insert text at the input cursor.
 * Backspace deletes the character immediately before the input cursor.
@@ -133,3 +139,29 @@
 * The provider fails.
 * The queued message disappears from the conversation.
 * User sees `follow up` and `draft` on separate lines in the input.
+
+### 15. User edits input in external editor
+
+* User sets `EDITOR` to an editor executable and types `first` in the input.
+* User presses Ctrl+E and sees `first` in the editor.
+* User adds `second` on a new line, saves, and exits the editor.
+* User sees the saved text in the input, with trailing newlines removed.
+* User presses Enter and sends the saved text.
+
+### 16. User opens editor without configuring it
+
+* User starts Shodan without `EDITOR` set and types `draft`.
+* User presses Ctrl+E.
+* User sees an error and `draft` remains in the input.
+
+### 17. User encounters editor failure
+
+* User sets `EDITOR` to an editor executable and types `draft`.
+* User presses Ctrl+E and the editor exits unsuccessfully.
+* User sees an error and `draft` remains in the input.
+
+### 18. User edits input while message is queued
+
+* While the model is responding, user queues `follow up` and types `draft`.
+* User presses Ctrl+E, edits the draft, saves, and exits the editor.
+* User sees the edited draft in the input and `follow up` remains queued.
