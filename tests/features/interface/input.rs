@@ -2,9 +2,132 @@ use crossterm::event::KeyCode;
 use shodan::settings::build_settings;
 
 use super::super::support::{
-    RecordedProvider, create_home, read_screen, receive_request, run_test_application,
-    run_test_application_with_size, send_recorded_response,
+    RecordedProvider, create_home, create_openai_home, read_screen, receive_request,
+    run_test_application, run_test_application_with_size, send_recorded_response,
+    send_response_bytes,
 };
+
+#[tokio::test]
+async fn user_queues_multiple_messages_during_response() {
+    let (server_address, mut requests) = RecordedProvider::new().start().await;
+    let home = create_home(serde_json::json!({
+        "default_provider": "llama",
+        "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}
+    }));
+    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
+    let mut application = run_test_application(settings);
+    application.send_message("initial");
+    let request = receive_request(&mut requests).await;
+    application.send_message("first queued");
+    application.send_message("second queued");
+    application
+        .wait_for_screen(|screen| {
+            let history = super::super::support::read_history(screen);
+            history.contains("first queued") && history.contains("second queued")
+        })
+        .await;
+    send_recorded_response(&request).await;
+    let request = receive_request(&mut requests).await;
+    let messages = request.body["messages"]
+        .as_array()
+        .expect("messages are an array");
+    assert_eq!(
+        messages.last().expect("queued message exists")["content"],
+        "first queued\nsecond queued"
+    );
+}
+
+#[tokio::test]
+async fn user_edits_queued_messages() {
+    let (server_address, mut requests) = RecordedProvider::new().start().await;
+    let home = create_home(serde_json::json!({
+        "default_provider": "llama",
+        "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}
+    }));
+    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
+    let mut application = run_test_application(settings);
+    application.send_message("initial");
+    let request = receive_request(&mut requests).await;
+    application.send_message("first queued");
+    application.send_message("second queued");
+    application.enter_text("draft");
+    application.press_key(KeyCode::Up);
+    application.press_key(KeyCode::Enter);
+    application
+        .wait_for_screen(|screen| {
+            let history = super::super::support::read_history(screen);
+            history.contains("first queued")
+                && history.contains("second queued")
+                && history.contains("draft")
+        })
+        .await;
+    send_recorded_response(&request).await;
+    let request = receive_request(&mut requests).await;
+    let messages = request.body["messages"]
+        .as_array()
+        .expect("messages are an array");
+    assert_eq!(
+        messages.last().expect("queued message exists")["content"],
+        "first queued\nsecond queued\ndraft"
+    );
+}
+
+#[tokio::test]
+async fn user_aborts_response_with_queued_message() {
+    let (server_address, mut requests) = RecordedProvider::new().start().await;
+    let home = create_home(serde_json::json!({
+        "default_provider": "llama",
+        "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}
+    }));
+    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
+    let application = run_test_application(settings);
+    application.send_message("initial");
+    let _request = receive_request(&mut requests).await;
+    application.send_message("follow up");
+    application.enter_text("draft");
+    application.press_key(KeyCode::Esc);
+    application.press_key(KeyCode::Enter);
+    let request = receive_request(&mut requests).await;
+    let messages = request.body["messages"]
+        .as_array()
+        .expect("messages are an array");
+    assert_eq!(
+        messages.last().expect("message exists")["content"],
+        "follow up\ndraft"
+    );
+}
+
+#[tokio::test]
+async fn user_recovers_queued_message_after_provider_failure() {
+    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let home = create_openai_home(&address);
+    let settings = build_settings(home.path().to_owned(), Vec::new())
+        .expect("settings are valid")
+        .with_retry_delays(Vec::new());
+    let mut application = run_test_application(settings);
+    application.send_message("initial");
+    let request = receive_request(&mut requests).await;
+    application.send_message("follow up");
+    application.enter_text("draft");
+    application
+        .wait_for_screen(|screen| {
+            super::super::support::read_history(screen).contains("follow up")
+                && get_input_line(screen).contains("draft")
+        })
+        .await;
+    send_response_bytes(
+        &request,
+        include_str!("../fixtures/openai/server-overload.txt"),
+    )
+    .await;
+    application
+        .wait_for_screen(|screen| {
+            let history = super::super::support::read_history(screen);
+            let text = read_screen(screen);
+            !history.contains("follow up") && text.contains("follow up") && text.contains("draft")
+        })
+        .await;
+}
 
 #[tokio::test]
 async fn user_edits_message_with_horizontal_arrow_keys() {

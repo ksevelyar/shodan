@@ -410,9 +410,7 @@ async fn user_scrolls_through_file_read_and_aborts_response() {
         .await;
     application.click_read("src/events.rs").await;
     let screen = application
-        .wait_for_screen(|screen| {
-            read_history(screen).contains("chats::apply_event(application, event)")
-        })
+        .wait_for_screen(|screen| read_history(screen).contains("connect_mcp_servers(application)"))
         .await;
     let history = read_history(&screen);
     application.press_key(crossterm::event::KeyCode::PageUp);
@@ -421,7 +419,7 @@ async fn user_scrolls_through_file_read_and_aborts_response() {
     let screen = application
         .wait_for_screen(|screen| {
             let current_history = read_history(screen);
-            current_history != history && current_history.contains("EventSource")
+            current_history != history && current_history.contains("tokio::select!")
         })
         .await;
     let anchored_history = read_history(&screen);

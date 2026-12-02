@@ -1,4 +1,7 @@
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::{Frame, layout::Rect, widgets::Paragraph};
+
+use crate::sessions::Message;
 use unicode_width::UnicodeWidthChar;
 
 #[derive(Default)]
@@ -8,6 +11,7 @@ pub(crate) struct Input {
     history_position: Option<usize>,
     draft: String,
     scroll: usize,
+    queued_message: Option<String>,
 }
 
 struct InputLine {
@@ -16,6 +20,66 @@ struct InputLine {
 }
 
 impl Input {
+    pub(crate) fn handle_key(&mut self, key: KeyEvent, width: usize, messages: &[Message]) -> bool {
+        match key.code {
+            KeyCode::Char(character)
+                if key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT =>
+            {
+                self.insert(&character.to_string());
+            }
+            KeyCode::Backspace => self.delete_previous(),
+            KeyCode::Left => self.move_left(),
+            KeyCode::Right => self.move_right(),
+            KeyCode::Up | KeyCode::Down => {
+                let history = messages
+                    .iter()
+                    .filter_map(|message| {
+                        if let Message::User(text) = message {
+                            Some(text.as_str())
+                        } else {
+                            None
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                self.move_vertical(key.code == KeyCode::Up, width, &history);
+            }
+            KeyCode::Enter if key.modifiers.contains(KeyModifiers::SHIFT) => self.insert("\n"),
+            _ => return false,
+        }
+        true
+    }
+
+    pub(crate) fn queue_message(&mut self) {
+        if self.is_empty() {
+            return;
+        }
+        let message = std::mem::take(&mut self.text);
+        self.cursor = 0;
+        self.history_position = None;
+        self.draft.clear();
+        self.scroll = 0;
+        if let Some(queued_message) = &mut self.queued_message {
+            queued_message.push('\n');
+            queued_message.push_str(&message);
+        } else {
+            self.queued_message = Some(message);
+        }
+    }
+
+    pub(crate) fn queued_message(&self) -> Option<&str> {
+        self.queued_message.as_deref()
+    }
+
+    pub(crate) fn take_queued_message(&mut self) -> Option<String> {
+        self.queued_message.take()
+    }
+
+    pub(crate) fn restore_queued_message(&mut self) {
+        if let Some(message) = self.queued_message.take() {
+            self.prepend_response(&message);
+        }
+    }
+
     pub(crate) fn prepend_response(&mut self, response: &str) {
         let prefix = if self.text.is_empty() {
             response.to_owned()
@@ -118,6 +182,10 @@ impl Input {
             return;
         }
         if upward {
+            if self.queued_message.is_some() {
+                self.restore_queued_message();
+                return;
+            }
             if history.is_empty() {
                 return;
             }
@@ -152,7 +220,10 @@ impl Input {
     }
 
     pub(crate) fn take(&mut self) -> String {
-        std::mem::take(self).text
+        let queued_message = self.queued_message.take();
+        let text = std::mem::take(self).text;
+        self.queued_message = queued_message;
+        text
     }
 
     pub(crate) fn get_height(&self, width: u16, terminal_height: u16) -> u16 {

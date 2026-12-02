@@ -268,7 +268,10 @@ pub(crate) async fn handle_action<BackendType: Backend, EventSource>(
 ) -> Result<bool, ApplicationError> {
     match action {
         Some(interface::Action::Exit) => return Ok(true),
-        Some(interface::Action::Abort) => chats::abort_response(application)?,
+        Some(interface::Action::Abort) => {
+            chats::abort_response(application)?;
+            interface::restore_queued_input(interface);
+        }
         Some(interface::Action::Submit) => {
             if application.pending_authorization.is_some() {
                 if let Some(input) = interface::take_input(interface)
@@ -276,12 +279,14 @@ pub(crate) async fn handle_action<BackendType: Backend, EventSource>(
                 {
                     let _ = sender.send(input);
                 }
-            } else if !matches!(application.mode, Mode::OpenaiLogin)
-                && application.response_started.is_none()
-                && let Some(input) = interface::take_input(interface)
-            {
-                chats::send_message(application, input)?;
-                interface::scroll_to_bottom(interface);
+            } else if !matches!(application.mode, Mode::OpenaiLogin) {
+                if application.response_started.is_some() {
+                    interface::queue_input(interface);
+                    interface::scroll_to_bottom(interface);
+                } else if let Some(input) = interface::take_input(interface) {
+                    chats::send_message(application, input)?;
+                    interface::scroll_to_bottom(interface);
+                }
             }
         }
         Some(interface::Action::SwitchPrompt)

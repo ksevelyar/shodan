@@ -357,6 +357,24 @@ pub(crate) fn take_input<BackendType: Backend, EventSource>(
     (!interface.state.input.is_empty()).then(|| interface.state.input.take())
 }
 
+pub(crate) fn queue_input<BackendType: Backend, EventSource>(
+    interface: &mut Interface<BackendType, EventSource>,
+) {
+    interface.state.input.queue_message();
+}
+
+pub(crate) fn take_queued_input<BackendType: Backend, EventSource>(
+    interface: &mut Interface<BackendType, EventSource>,
+) -> Option<String> {
+    interface.state.input.take_queued_message()
+}
+
+pub(crate) fn restore_queued_input<BackendType: Backend, EventSource>(
+    interface: &mut Interface<BackendType, EventSource>,
+) {
+    interface.state.input.restore_queued_message();
+}
+
 pub(crate) fn scroll_to_bottom<BackendType: Backend, EventSource>(
     interface: &mut Interface<BackendType, EventSource>,
 ) {
@@ -485,33 +503,13 @@ pub(crate) fn handle_input<BackendType: Backend, EventSource>(
 }
 
 fn handle_key(state: &mut InterfaceState, key: KeyEvent, messages: &[Message]) -> Option<Action> {
+    if state
+        .input
+        .handle_key(key, usize::from(state.screen_area.width), messages)
+    {
+        return None;
+    }
     match key.code {
-        KeyCode::Char(character)
-            if key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT =>
-        {
-            state.input.insert(&character.to_string());
-        }
-        KeyCode::Backspace => state.input.delete_previous(),
-        KeyCode::Left => state.input.move_left(),
-        KeyCode::Right => state.input.move_right(),
-        KeyCode::Up | KeyCode::Down => {
-            let history = messages
-                .iter()
-                .filter_map(|message| {
-                    if let Message::User(text) = message {
-                        Some(text.as_str())
-                    } else {
-                        None
-                    }
-                })
-                .collect::<Vec<_>>();
-            state.input.move_vertical(
-                key.code == KeyCode::Up,
-                usize::from(state.screen_area.width),
-                &history,
-            );
-        }
-        KeyCode::Enter if key.modifiers.contains(KeyModifiers::SHIFT) => state.input.insert("\n"),
         KeyCode::Esc => return Some(Action::Abort),
         KeyCode::Tab if key.modifiers.is_empty() => return Some(Action::SwitchPrompt),
         KeyCode::Enter => return Some(Action::Submit),
@@ -1241,13 +1239,20 @@ impl FormattedMessages {
         None
     }
 
-    fn update(&mut self, messages: &[Message], width: usize, expanded_reads: &HashSet<String>) {
+    fn update(
+        &mut self,
+        messages: &[Message],
+        queued_message: Option<&Message>,
+        width: usize,
+        expanded_reads: &HashSet<String>,
+    ) {
         if self.width != width {
             self.messages.clear();
             self.width = width;
         }
-        self.messages.truncate(messages.len());
-        for (position, message) in messages.iter().enumerate() {
+        self.messages
+            .truncate(messages.len() + usize::from(queued_message.is_some()));
+        for (position, message) in messages.iter().chain(queued_message).enumerate() {
             let tool_results = match message {
                 Message::ModelResponse { tool_calls, .. } => messages
                     .iter()
@@ -1325,7 +1330,16 @@ fn draw_interface(
     ])
     .split(panels[2]);
     let width = usize::from(areas[0].width).max(1);
-    formatted_messages.update(&session.messages, width, &state.expanded_reads);
+    let queued_message = state
+        .input
+        .queued_message()
+        .map(|message| Message::User(message.to_owned()));
+    formatted_messages.update(
+        &session.messages,
+        queued_message.as_ref(),
+        width,
+        &state.expanded_reads,
+    );
     let line_count = formatted_messages
         .messages
         .iter()
