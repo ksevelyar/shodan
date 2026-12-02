@@ -1041,12 +1041,14 @@ fn format_conversation_section(
                 .fg(Color::from(Palette::ConversationText))
                 .bg(Color::from(Palette::MessageBackground))
         } else if matches!(message, Message::System(_)) {
-            style.fg(Color::from(Palette::Yellow))
+            style
+                .fg(Color::from(Palette::Yellow))
+                .bg(Color::from(Palette::MessageBackground))
         } else {
             style
         };
         let mut lines = markdown::format_markdown(content, message_style, width);
-        if user {
+        if user || matches!(message, Message::System(_)) {
             let padding = message_padding(message_style, width);
             lines.insert(0, padding.clone());
             lines.push(padding);

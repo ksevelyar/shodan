@@ -79,7 +79,7 @@ async fn user_composes_message() {
         Color::Rgb(27, 22, 31)
     );
     assert_eq!(screen[(0, 1)].symbol(), "─");
-    assert_eq!(screen[(0, 2)].bg, Color::Rgb(27, 22, 31));
+    assert_eq!(screen[(0, 2)].bg, Color::Rgb(38, 34, 41));
     let bottom_row = screen.area.height - 1;
     application.scroll_mouse(MouseEventKind::Down(MouseButton::Left), 0, bottom_row);
     application.scroll_mouse(MouseEventKind::Drag(MouseButton::Left), 3, bottom_row);
@@ -109,6 +109,6 @@ async fn user_composes_message() {
         .find(|cell| cell.symbol() == "P")
         .expect("the user message body is visible");
     assert_eq!(heading_cell.bg, Color::Rgb(38, 34, 41));
-    assert_eq!(heading_cell.fg, Color::Rgb(200, 195, 185));
+    assert_eq!(heading_cell.fg, Color::Rgb(213, 170, 42));
     assert_eq!(body_cell.fg, Color::Rgb(200, 195, 185));
 }

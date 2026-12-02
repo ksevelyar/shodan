@@ -8,8 +8,8 @@ use super::support::{
     ASTEROIDS_PLAN_PROMPT, RecordedProvider, assert_received_messages, create_home,
     read_bottom_line, read_history, read_screen, receive_request, receive_request_or_error,
     run_test_application, run_test_application_with_configured_clipboard,
-    send_initial_recorded_response, send_recorded_response, send_remaining_recorded_response,
-    send_response_bytes, wait_for_response_disconnect,
+    run_test_application_with_size, send_initial_recorded_response, send_recorded_response,
+    send_remaining_recorded_response, send_response_bytes, wait_for_response_disconnect,
 };
 use crossterm::event::{KeyCode, MouseButton, MouseEventKind};
 use portable_pty::{CommandBuilder, PtySize, native_pty_system};
@@ -145,7 +145,54 @@ async fn user_reads_markdown_in_message() {
     assert!(screen[(0, row)].modifier.contains(Modifier::BOLD));
     assert!(screen[(11, row)].modifier.contains(Modifier::BOLD));
     assert!(!screen[(16, row)].modifier.contains(Modifier::ITALIC));
-    assert_eq!(screen[(22, row)].fg, Color::Rgb(200, 195, 185));
+    assert_eq!(screen[(22, row)].fg, Color::Rgb(213, 170, 42));
+}
+
+#[tokio::test]
+async fn user_reads_numbered_list_with_nested_bullets() {
+    let (server_address, _requests) = RecordedProvider::new().start().await;
+    let home = create_home(serde_json::json!({
+        "default_provider": "llama",
+        "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}
+    }));
+    let settings =
+        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
+    let mut application = run_test_application_with_size(settings, 120, 40);
+    application.send_message("## Plan\n\n1. First item\n   - Nested item\n   * Another item\n   + Final item\n2. Last item\n\n10) Another list\n\n> - Quoted item");
+    let screen = application
+        .wait_for_screen(|screen| read_history(screen).contains("> - Quoted item"))
+        .await;
+    let row_with = |text: &str| {
+        (0..screen.area.height)
+            .find(|row| {
+                (0..screen.area.width)
+                    .map(|column| screen[(column, *row)].symbol())
+                    .collect::<String>()
+                    .contains(text)
+            })
+            .expect("the list item is visible")
+    };
+    let heading = row_with("## Plan");
+    let yellow = screen[(0, heading)].fg;
+    assert_eq!(yellow, Color::Rgb(213, 170, 42));
+    for (text, marker_column, marker_length) in [
+        ("1. First item", 0, 2),
+        ("- Nested item", 3, 1),
+        ("* Another item", 3, 1),
+        ("+ Final item", 3, 1),
+        ("2. Last item", 0, 2),
+        ("10) Another list", 0, 3),
+        ("> - Quoted item", 2, 1),
+    ] {
+        let row = row_with(text);
+        for column in marker_column..marker_column + marker_length {
+            assert_eq!(screen[(column, row)].fg, yellow);
+        }
+        assert_eq!(
+            screen[(marker_column + marker_length + 1, row)].fg,
+            Color::Rgb(200, 195, 185)
+        );
+    }
 }
 
 #[tokio::test]
@@ -157,7 +204,7 @@ async fn user_reads_markdown_in_model_response() {
     }));
     let settings =
         build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    let mut application = run_test_application_with_size(settings, 120, 200);
     application.send_message("Write a plan");
     let request = receive_request(&mut requests).await;
     send_initial_recorded_response(&request).await;
@@ -175,6 +222,16 @@ async fn user_reads_markdown_in_model_response() {
         .expect("the heading is visible");
     assert!(screen[(0, row)].modifier.contains(Modifier::BOLD));
     assert_eq!(screen[(0, row)].fg, Color::Rgb(213, 170, 42));
+    let list_row = (0..screen.area.height)
+        .find(|&row| {
+            (0..screen.area.width)
+                .map(|column| screen[(column, row)].symbol())
+                .collect::<String>()
+                .starts_with("- A player ship")
+        })
+        .expect("the model list is visible");
+    assert_eq!(screen[(0, list_row)].fg, Color::Rgb(213, 170, 42));
+    assert_eq!(screen[(2, list_row)].fg, Color::Rgb(200, 195, 185));
 }
 
 #[tokio::test]
