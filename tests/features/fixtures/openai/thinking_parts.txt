@@ -1,0 +1,24 @@
+event: response.reasoning_summary_part.added
+data: {"type":"response.reasoning_summary_part.added","sequence_number":3,"item_id":"rs_07bcfad174583e64016b0ed61bb2a487d2b94fc46597089adb","output_index":0,"summary_index":0,"part":{"type":"summary_text","text":""}}
+
+event: response.reasoning_summary_text.delta
+data: {"type":"response.reasoning_summary_text.delta","sequence_number":4,"item_id":"rs_07bcfad174583e64016b0ed61bb2a487d2b94fc46597089adb","output_index":0,"summary_index":0,"delta":"**Checking markdown line breaks**","obfuscation":"20D4zIpcbGAf72s"}
+
+event: response.reasoning_summary_text.done
+data: {"type":"response.reasoning_summary_text.done","sequence_number":5,"item_id":"rs_07bcfad174583e64016b0ed61bb2a487d2b94fc46597089adb","output_index":0,"summary_index":0,"text":"**Checking markdown line breaks**"}
+
+event: response.reasoning_summary_part.done
+data: {"type":"response.reasoning_summary_part.done","sequence_number":6,"item_id":"rs_07bcfad174583e64016b0ed61bb2a487d2b94fc46597089adb","output_index":0,"summary_index":0,"part":{"type":"summary_text","text":"**Checking markdown line breaks**"}}
+
+event: response.reasoning_summary_part.added
+data: {"type":"response.reasoning_summary_part.added","sequence_number":7,"item_id":"rs_07bcfad174583e64016b0ed61bb2a487d2b94fc46597089adb","output_index":0,"summary_index":1,"part":{"type":"summary_text","text":""}}
+
+event: response.reasoning_summary_text.delta
+data: {"type":"response.reasoning_summary_text.delta","sequence_number":8,"item_id":"rs_07bcfad174583e64016b0ed61bb2a487d2b94fc46597089adb","output_index":0,"summary_index":1,"delta":"**Checking thinking line breaks**","obfuscation":"5OQVwvTS1DpV8Mc"}
+
+event: response.reasoning_summary_text.done
+data: {"type":"response.reasoning_summary_text.done","sequence_number":9,"item_id":"rs_07bcfad174583e64016b0ed61bb2a487d2b94fc46597089adb","output_index":0,"summary_index":1,"text":"**Checking thinking line breaks**"}
+
+event: response.reasoning_summary_part.done
+data: {"type":"response.reasoning_summary_part.done","sequence_number":10,"item_id":"rs_07bcfad174583e64016b0ed61bb2a487d2b94fc46597089adb","output_index":0,"summary_index":1,"part":{"type":"summary_text","text":"**Checking thinking line breaks**"}}
+

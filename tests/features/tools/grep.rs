@@ -1,6 +1,11 @@
 use std::fs;
 
-use super::super::support::{prepare_scenario, run_tool_scenario};
+use super::super::support::{
+    RecordedProvider, create_openai_home, prepare_scenario, read_bottom_line, read_history,
+    receive_request, run_test_application, run_tool_scenario, send_response_bytes,
+};
+use crossterm::event::KeyCode;
+use shodan::settings::build_settings;
 
 #[tokio::test]
 async fn user_searches_file_contents() {
@@ -110,18 +115,52 @@ async fn user_limits_search_results() {
         "match one\nmatch two\nmatch three\nmatch four\n",
     )
     .expect("file can be written");
-    let (output, screen) = run_tool_scenario(
-        "user_limits_search_results",
-        "grep",
-        "Use grep exactly once to search target/search-scenarios/user_limits_search_results/notes.txt for match with limit 2. Report the result.",
-        "results truncated: limit 2 matches",
+    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let home = create_openai_home(&address);
+    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
+    let mut application = run_test_application(settings);
+    application.send_message("Use grep exactly once to search target/search-scenarios/user_limits_search_results/notes.txt for match with limit 2. Report the result.");
+    let request = receive_request(&mut requests).await;
+    send_response_bytes(
+        &request,
+        include_str!("../fixtures/openai/tools/user_limits_search_results/response-1.txt"),
     )
     .await;
+    let request = receive_request(&mut requests).await;
+    let input = request.body["input"].as_array().expect("input is an array");
+    let call = input
+        .iter()
+        .find(|item| item["type"] == "function_call" && item["name"] == "grep")
+        .expect("the model called grep");
+    let output = input
+        .iter()
+        .find(|item| item["type"] == "function_call_output" && item["call_id"] == call["call_id"])
+        .expect("the model receives the result")["output"]
+        .as_str()
+        .expect("the result is text");
     assert_eq!(
         output,
         "notes.txt:1:match one\nnotes.txt:2:match two\n[results truncated: limit 2 matches]"
     );
-    assert!(super::super::support::read_history(&screen).contains("limit 2 matches"));
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("read doc/contributing.md"))
+        .await;
+    application.press_key(KeyCode::PageUp);
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("limit 2 matches"))
+        .await;
+    application.press_control_end();
+    send_response_bytes(
+        &request,
+        include_str!("../fixtures/openai/tools/user_limits_search_results/response-2.txt"),
+    )
+    .await;
+    application
+        .wait_for_screen(|screen| {
+            read_history(screen).contains("The search returned")
+                && read_bottom_line(screen).contains('⏱')
+        })
+        .await;
 }
 
 #[tokio::test]

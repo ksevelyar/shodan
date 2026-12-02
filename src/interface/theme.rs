@@ -5,6 +5,8 @@ use syntect::highlighting::{StyleModifier, Theme, ThemeItem, ThemeSettings};
 
 pub(super) enum Palette {
     Background,
+    UserMessageBackground,
+    ConversationText,
     Text,
     SecondaryText,
     MutedText,
@@ -19,6 +21,8 @@ impl From<Palette> for Color {
     fn from(color: Palette) -> Self {
         match color {
             Palette::Background => Self::Rgb(27, 22, 31),
+            Palette::UserMessageBackground => Self::Rgb(49, 45, 53),
+            Palette::ConversationText => Self::Rgb(200, 195, 185),
             Palette::Text => Self::Rgb(200, 214, 243),
             Palette::SecondaryText => Self::Rgb(145, 159, 186),
             Palette::MutedText => Self::Rgb(94, 107, 133),

@@ -1,7 +1,61 @@
-use super::support::{create_home, read_bottom_line, read_history, run_test_application};
+use super::support::{
+    RecordedProvider, create_home, create_openai_home, read_bottom_line, read_history,
+    receive_request, run_test_application, send_response_bytes,
+};
 use crossterm::event::{MouseButton, MouseEventKind};
 use ratatui::style::Color;
 use shodan::settings::build_settings;
+
+#[tokio::test]
+async fn user_reads_conversation_with_highlighted_messages() {
+    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let home = create_openai_home(&address);
+    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
+    let mut application = run_test_application(settings);
+    application.send_message("Greet me");
+    let request = receive_request(&mut requests).await;
+    send_response_bytes(&request, include_str!("fixtures/openai/chat.txt")).await;
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("Hello, world!"))
+        .await;
+    application.send_message("First line\n\nLast line");
+    let request = receive_request(&mut requests).await;
+    send_response_bytes(&request, include_str!("fixtures/openai/chat.txt")).await;
+    let screen = application
+        .wait_for_screen(|screen| read_history(screen).matches("Hello, world!").count() == 2)
+        .await;
+    let row_with = |text: &str| {
+        (0..screen.area.height)
+            .find(|&row| {
+                (0..screen.area.width)
+                    .map(|column| screen[(column, row)].symbol())
+                    .collect::<String>()
+                    .trim()
+                    == text
+            })
+            .expect("the conversation line is visible")
+    };
+    let model_row = row_with("Hello, world!");
+    let user_row = row_with("First line");
+    assert_eq!(row_with("Last line"), user_row + 2);
+    assert_eq!(model_row + 3, user_row);
+    assert_eq!(screen[(0, user_row + 5)].symbol(), "H");
+    assert_eq!(screen[(0, user_row + 5)].fg, Color::Rgb(200, 195, 185));
+    assert_eq!(screen[(0, model_row)].fg, Color::Rgb(200, 195, 185));
+    assert_eq!(screen[(0, user_row)].fg, Color::Rgb(200, 195, 185));
+    for column in 0..screen.area.width {
+        for row in user_row - 1..=user_row + 3 {
+            assert_eq!(screen[(column, row)].bg, Color::Rgb(49, 45, 53));
+            if row == user_row - 1 || row == user_row + 3 {
+                assert_eq!(screen[(column, row)].symbol(), " ");
+            }
+        }
+        for row in [user_row - 2, user_row + 4] {
+            assert_eq!(screen[(column, row)].symbol(), " ");
+            assert_eq!(screen[(column, row)].bg, Color::Rgb(27, 22, 31));
+        }
+    }
+}
 
 #[tokio::test]
 async fn user_composes_message() {
@@ -54,7 +108,7 @@ async fn user_composes_message() {
         .iter()
         .find(|cell| cell.symbol() == "P")
         .expect("the user message body is visible");
-    assert_eq!(heading_cell.bg, Color::Rgb(27, 22, 31));
-    assert_eq!(heading_cell.fg, Color::Rgb(84, 198, 181));
-    assert_eq!(body_cell.fg, Color::Rgb(84, 198, 181));
+    assert_eq!(heading_cell.bg, Color::Rgb(49, 45, 53));
+    assert_eq!(heading_cell.fg, Color::Rgb(200, 195, 185));
+    assert_eq!(body_cell.fg, Color::Rgb(200, 195, 185));
 }
