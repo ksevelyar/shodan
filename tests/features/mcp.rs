@@ -525,7 +525,11 @@ async fn user_inspects_image_returned_with_mcp_tool_failure() {
         .expect("the failure is visible");
     assert_eq!(
         screen[(0, failure_row)].bg,
-        ratatui::style::Color::Rgb(200, 78, 78)
+        ratatui::style::Color::Rgb(73, 30, 39)
+    );
+    assert_eq!(
+        screen[(0, failure_row)].fg,
+        ratatui::style::Color::Rgb(200, 195, 185)
     );
     mocked_mcp.assert_consumed();
 }

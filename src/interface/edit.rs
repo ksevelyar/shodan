@@ -94,12 +94,14 @@ pub(super) fn format_edit_result(
     let context_lines = 3;
     for (group_number, group) in diff.grouped_ops(context_lines).iter().enumerate() {
         if group_number > 0 {
-            lines.push(Line::from("..."));
+            lines.push(
+                Line::from("...")
+                    .style(Style::default().bg(Color::from(Palette::MessageBackground))),
+            );
         }
         for operation in group {
             for change in diff.iter_changes(operation) {
-                let background = Color::from(Palette::Background);
-                let (marker, number, segments, foreground) = match change.tag() {
+                let (marker, number, segments, foreground, background) = match change.tag() {
                     ChangeTag::Delete => {
                         let index = change
                             .old_index()
@@ -109,6 +111,7 @@ pub(super) fn format_edit_result(
                             index + 1,
                             &original[index],
                             Color::from(Palette::Error),
+                            Color::from(Palette::RemovalBackground),
                         )
                     }
                     ChangeTag::Insert => {
@@ -120,6 +123,7 @@ pub(super) fn format_edit_result(
                             index + 1,
                             &updated[index],
                             Color::from(Palette::Addition),
+                            Color::from(Palette::AdditionBackground),
                         )
                     }
                     ChangeTag::Equal => {
@@ -131,6 +135,7 @@ pub(super) fn format_edit_result(
                             index + 1,
                             &original[index],
                             Color::from(Palette::SecondaryText),
+                            Color::from(Palette::MessageBackground),
                         )
                     }
                 };

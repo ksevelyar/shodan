@@ -101,14 +101,17 @@ async fn user_edits_file() {
     assert!(
         read_history(&screen).contains("edit target/edit-scenarios/user_edits_file/fibonacci.rs")
     );
-    let row = (0..screen.area.height)
-        .find(|row| {
-            (0..screen.area.width)
-                .map(|column| screen[(column, *row)].symbol())
-                .collect::<String>()
-                .contains("+ 2      let mut previous = 0;")
-        })
-        .expect("the added line is visible");
+    let find_row = |text: &str| {
+        (0..screen.area.height)
+            .find(|row| {
+                (0..screen.area.width)
+                    .map(|column| screen[(column, *row)].symbol())
+                    .collect::<String>()
+                    .contains(text)
+            })
+            .expect("the diff line is visible")
+    };
+    let row = find_row("+ 2      let mut previous = 0;");
     let line = (0..screen.area.width)
         .map(|column| screen[(column, row)].symbol())
         .collect::<String>();
@@ -119,11 +122,20 @@ async fn user_edits_file() {
     let keyword = u16::try_from(line.find("let mut").expect("the keyword is visible"))
         .expect("the keyword fits on screen");
     assert_ne!(screen[(keyword, row)].fg, screen[(keyword + 8, row)].fg);
-    for column in 0..screen.area.width {
-        assert_eq!(
-            screen[(column, row)].bg,
-            ratatui::style::Color::Rgb(27, 22, 31)
-        );
+    for (row, background) in [
+        (row, ratatui::style::Color::Rgb(30, 52, 39)),
+        (
+            find_row("- 2      match number {"),
+            ratatui::style::Color::Rgb(73, 30, 39),
+        ),
+        (
+            find_row("  1  fn fibonacci"),
+            ratatui::style::Color::Rgb(38, 34, 41),
+        ),
+    ] {
+        for column in 0..screen.area.width {
+            assert_eq!(screen[(column, row)].bg, background);
+        }
     }
 }
 

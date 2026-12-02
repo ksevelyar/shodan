@@ -9,7 +9,7 @@
 * Thinking text, comments, and separators are `#5E6B85`.
 * Context instructions, user messages, and Markdown headings use `#D5AA2A` text on the conversation background.
 * Successful tool calls and output use the conversation background.
-* Failed tool calls and output use a `#C84E4E` background with dark text.
+* Failed tool calls and output use a `#491E27` background with warm white text, including the line between the call and its output.
 * Selected text uses a `#D5AA2A` background and `#1B161F` text throughout the interface.
 * Error text and diff deletion markers use `#C84E4E`.
 * Diff addition markers use `#57A16D`.
@@ -29,14 +29,14 @@
 * User sees muted separators and thinking text.
 
 ### 2. User reads source file
-* User reads a Rust source file and sees red keywords and green functions on the conversation background.
+* User opens a Rust source file read result and sees red keywords and green functions on the conversation background.
 * User receives the file in a code block and sees the same syntax colors.
 
 ### 3. User edits file
 * User edits a file and sees a green addition marker on the conversation background.
 
 ### 4. User is informed when command fails
-* User runs a failing command and sees the command and error on red backgrounds.
+* User runs a failing command and sees the command, separating line, and error on a dark red background with warm white text.
 
 ### 5. User selects visible text
 * User selects conversation and panel text and sees dark text on a yellow selection background.

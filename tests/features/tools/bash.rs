@@ -60,13 +60,19 @@ fn assert_command_and_result_are_visible(screen: &ratatui::buffer::Buffer) {
                 .starts_with("$ echo hello")
         })
         .expect("the command is visible");
-    for row in [command_row, command_row + 2] {
+    for row in command_row - 1..=command_row + 3 {
         for column in 0..screen.area.width {
             assert_eq!(
                 screen[(column, row)].bg,
-                ratatui::style::Color::Rgb(27, 22, 31)
+                ratatui::style::Color::Rgb(38, 34, 41)
             );
+            if row == command_row - 1 || row == command_row + 3 {
+                assert_eq!(screen[(column, row)].symbol(), " ");
+            }
         }
+    }
+    for row in [command_row - 2, command_row + 4] {
+        assert_eq!(screen[(0, row)].bg, ratatui::style::Color::Rgb(27, 22, 31));
     }
     let separator = (0..screen.area.width)
         .map(|column| screen[(column, command_row + 1)].symbol())
@@ -253,6 +259,32 @@ async fn user_runs_command() {
         .await;
 }
 
+fn assert_failed_command_style(screen: &ratatui::buffer::Buffer, command_row: u16) {
+    for column in 0..screen.area.width {
+        assert_eq!(
+            screen[(column, command_row - 1)].bg,
+            ratatui::style::Color::Rgb(73, 30, 39)
+        );
+        assert_eq!(screen[(column, command_row - 1)].symbol(), " ");
+        assert_eq!(
+            screen[(column, command_row)].bg,
+            ratatui::style::Color::Rgb(73, 30, 39)
+        );
+        assert_eq!(
+            screen[(column, command_row + 1)].bg,
+            ratatui::style::Color::Rgb(73, 30, 39)
+        );
+        assert_eq!(screen[(column, command_row + 1)].symbol(), " ");
+    }
+    for column in 0.."$ exit 3".len() {
+        let column = u16::try_from(column).expect("the command fits on screen");
+        assert_eq!(
+            screen[(column, command_row)].fg,
+            ratatui::style::Color::Rgb(200, 195, 185)
+        );
+    }
+}
+
 #[tokio::test]
 async fn user_is_informed_when_command_fails() {
     let (address, mut requests) = inkling_server()
@@ -309,12 +341,7 @@ async fn user_is_informed_when_command_fails() {
                 .starts_with("$ exit 3")
         })
         .expect("the command is visible");
-    for column in 0..screen.area.width {
-        assert_eq!(
-            screen[(column, command_row)].bg,
-            ratatui::style::Color::Rgb(200, 78, 78)
-        );
-    }
+    assert_failed_command_style(&screen, command_row);
     let failure_row = (command_row + 1..screen.area.height)
         .find(|row| {
             (0..screen.area.width)
@@ -325,12 +352,19 @@ async fn user_is_informed_when_command_fails() {
         .expect("the failure is visible");
     assert_eq!(
         screen[(0, failure_row)].bg,
-        ratatui::style::Color::Rgb(200, 78, 78)
+        ratatui::style::Color::Rgb(73, 30, 39)
     );
     assert_eq!(
         screen[(0, failure_row)].fg,
-        ratatui::style::Color::Rgb(27, 22, 31)
+        ratatui::style::Color::Rgb(200, 195, 185)
     );
+    for column in 0..screen.area.width {
+        assert_eq!(
+            screen[(column, failure_row + 1)].bg,
+            ratatui::style::Color::Rgb(73, 30, 39)
+        );
+        assert_eq!(screen[(column, failure_row + 1)].symbol(), " ");
+    }
     let messages = second_request.body["messages"]
         .as_array()
         .expect("the conversation is an array");

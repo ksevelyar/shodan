@@ -133,6 +133,38 @@ impl TestApplication {
             .expect("the application receives terminal input");
     }
 
+    pub async fn click_read(&mut self, path: &str) {
+        let heading = format!("read {path}");
+        let screen = self
+            .wait_for_screen(|screen| {
+                (2..screen.area.height.saturating_sub(4)).any(|row| {
+                    (0..screen.area.width)
+                        .map(|column| screen[(column, row)].symbol())
+                        .collect::<String>()
+                        .starts_with(&heading)
+                })
+            })
+            .await;
+        let row = (2..screen.area.height.saturating_sub(4))
+            .find(|&row| {
+                (0..screen.area.width)
+                    .map(|column| screen[(column, row)].symbol())
+                    .collect::<String>()
+                    .starts_with(&heading)
+            })
+            .expect("the read request is visible");
+        self.scroll_mouse(
+            MouseEventKind::Down(crossterm::event::MouseButton::Left),
+            0,
+            row,
+        );
+        self.scroll_mouse(
+            MouseEventKind::Up(crossterm::event::MouseButton::Left),
+            0,
+            row,
+        );
+    }
+
     pub fn enter_text(&self, text: &str) {
         for character in text.chars() {
             self.press_key(KeyCode::Char(character));

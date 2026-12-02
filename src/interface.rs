@@ -5,7 +5,7 @@ mod theme;
 
 use input::Input;
 
-use std::{io, path::Path, sync::OnceLock};
+use std::{collections::HashSet, fmt::Write as _, io, ops::Range, path::Path, sync::OnceLock};
 
 #[cfg(unix)]
 use crossterm::event::{
@@ -207,6 +207,7 @@ struct InterfaceState {
     scroll_from_bottom: usize,
     maximum_scroll: usize,
     selection: Option<ScreenSelection>,
+    expanded_reads: HashSet<String>,
     screen_area: Rect,
 }
 
@@ -220,6 +221,7 @@ struct FormattedMessage {
     message: Message,
     tool_results: Vec<Message>,
     lines: Vec<Line<'static>>,
+    read_calls: Vec<(Range<usize>, String)>,
 }
 
 #[doc = "# Errors\nReturns an error if the terminal cannot be initialized."]
@@ -251,6 +253,7 @@ where
             scroll_from_bottom: usize::MAX,
             maximum_scroll: 0,
             selection: None,
+            expanded_reads: HashSet::new(),
             screen_area: Rect::default(),
         },
         clipboard_command,
@@ -286,6 +289,7 @@ struct ScreenSelection {
     focus: SelectionPosition,
     dragging: bool,
     drag_pointer: Option<MouseEvent>,
+    moved: bool,
     selected_content: std::collections::BTreeMap<SelectionPosition, String>,
     copy_pending: bool,
 }
@@ -365,6 +369,8 @@ pub(crate) fn reset_view<BackendType: Backend, EventSource>(
 ) {
     interface.state.selection = None;
     if new_session {
+        interface.state.expanded_reads.clear();
+        interface.formatted_messages.messages.clear();
         interface.state.scroll_from_bottom = usize::MAX;
     }
 }
@@ -447,7 +453,29 @@ pub(crate) fn handle_input<BackendType: Backend, EventSource>(
                 MouseEventKind::ScrollDown => scroll_down(state, 3),
                 MouseEventKind::Down(MouseButton::Left) => begin_selection(state, mouse),
                 MouseEventKind::Drag(MouseButton::Left) => update_selection(state, mouse, true),
-                MouseEventKind::Up(MouseButton::Left) => update_selection(state, mouse, false),
+                MouseEventKind::Up(MouseButton::Left) => {
+                    let clicked_row = state.selection.as_ref().and_then(|selection| {
+                        let position = get_selection_position(state, mouse)?;
+                        if selection.dragging
+                            && !selection.moved
+                            && selection.anchor == position
+                            && let SelectionRow::Conversation(row) = position.row
+                        {
+                            return Some(row);
+                        }
+                        None
+                    });
+                    update_selection(state, mouse, false);
+                    if let Some(row) = clicked_row
+                        && let Some(call_id) = interface.formatted_messages.read_call_at(row)
+                    {
+                        if !state.expanded_reads.remove(&call_id) {
+                            state.expanded_reads.insert(call_id);
+                        }
+                        interface.formatted_messages.messages.clear();
+                        state.selection = None;
+                    }
+                }
                 _ => {}
             }
             None
@@ -541,6 +569,7 @@ fn begin_selection(state: &mut InterfaceState, mouse: MouseEvent) {
         focus: position,
         dragging: true,
         drag_pointer: None,
+        moved: false,
         selected_content: std::collections::BTreeMap::new(),
         copy_pending: false,
     });
@@ -558,6 +587,7 @@ fn update_selection(state: &mut InterfaceState, mouse: MouseEvent, dragging: boo
         return;
     };
     selection.focus = position;
+    selection.moved |= dragging;
     selection.dragging = dragging;
     selection.copy_pending = !dragging && selection.anchor != selection.focus;
     selection.drag_pointer = dragging.then_some(mouse);
@@ -739,25 +769,33 @@ fn wrap_message_section(content: &str, style: Style, width: usize) -> Vec<Line<'
     lines
 }
 
-fn format_bash_command(command: &str, background: Color, width: usize) -> Vec<Line<'static>> {
+fn format_bash_command(command: &str, successful: bool, width: usize) -> Vec<Line<'static>> {
     static SYNTAXES: OnceLock<SyntaxSet> = OnceLock::new();
+    let background = get_tool_result_style(successful)
+        .bg
+        .expect("tool styles have a background");
     let syntaxes = SYNTAXES.get_or_init(SyntaxSet::load_defaults_newlines);
     let syntax = syntaxes
         .find_syntax_by_extension("sh")
         .expect("Bash syntax is available");
     let mut highlighter = HighlightLines::new(syntax, get_syntax_theme());
     let mut lines = Vec::new();
-    let mut spans = vec![Span::styled("$ ", Style::default().bg(background))];
+    let line_style = if successful {
+        Style::default().bg(background)
+    } else {
+        get_tool_result_style(false)
+    };
+    let mut spans = vec![Span::styled("$ ", line_style)];
     let mut used_width = 2;
     for line in command.split_inclusive('\n') {
         let segments = highlighter
             .highlight_line(line, syntaxes)
             .unwrap_or_else(|_| vec![(syntect::highlighting::Style::default(), line)]);
         for (style, text) in segments {
-            let foreground = if background == Color::from(Palette::Error) {
-                Color::from(Palette::Background)
-            } else {
+            let foreground = if successful {
                 Color::Rgb(style.foreground.r, style.foreground.g, style.foreground.b)
+            } else {
+                Color::from(Palette::FailureText)
             };
             let mut fragment = String::new();
             for character in text.chars() {
@@ -769,10 +807,7 @@ fn format_bash_command(command: &str, background: Color, width: usize) -> Vec<Li
                             Style::default().fg(foreground).bg(background),
                         ));
                     }
-                    lines.push(
-                        Line::from(std::mem::take(&mut spans))
-                            .style(Style::default().bg(background)),
-                    );
+                    lines.push(Line::from(std::mem::take(&mut spans)).style(line_style));
                     used_width = 0;
                     if character == '\n' {
                         continue;
@@ -790,7 +825,7 @@ fn format_bash_command(command: &str, background: Color, width: usize) -> Vec<Li
         }
     }
     if !spans.is_empty() {
-        lines.push(Line::from(spans).style(Style::default().bg(background)));
+        lines.push(Line::from(spans).style(line_style));
     }
     lines
 }
@@ -815,7 +850,7 @@ fn format_read_result(
     }
     let line_count = content.lines().count();
     let number_width = (offset + line_count.saturating_sub(1)).to_string().len();
-    let background = Color::from(Palette::Background);
+    let background = Color::from(Palette::MessageBackground);
     let mut output = Vec::new();
     for (position, line) in content.split_inclusive('\n').enumerate() {
         let prefix = format!("{:>number_width$}  ", offset + position);
@@ -866,18 +901,6 @@ fn format_read_result(
     output
 }
 
-fn get_tool_call_background(call: &ToolCall, messages: &[Message]) -> Color {
-    messages
-        .iter()
-        .find_map(|message| match message {
-            Message::ToolResult { call_id, result } if call_id == &call.id => Some(
-                get_tool_background(result.as_ref().is_ok_and(|output| output.successful)),
-            ),
-            _ => None,
-        })
-        .unwrap_or_else(|| Color::from(Palette::Background))
-}
-
 fn find_read_line_range(call: &ToolCall, messages: &[Message]) -> Option<(usize, usize)> {
     messages.iter().find_map(|message| match message {
         Message::ToolResult { call_id, result } if call_id == &call.id => {
@@ -915,14 +938,26 @@ fn format_search_call(call: &ToolCall) -> String {
     }
 }
 
+fn message_padding(style: Style, width: usize) -> Line<'static> {
+    Line::from(Span::styled(" ".repeat(width), style))
+}
+
 fn format_tool_calls(
     tool_calls: &[ToolCall],
     messages: &[Message],
     width: usize,
+    expanded_reads: &HashSet<String>,
+    read_calls: &mut Vec<(Range<usize>, String)>,
 ) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
     for call in tool_calls {
-        let background = get_tool_call_background(call, messages);
+        let start = lines.len();
+        let result = messages.iter().find(
+            |message| matches!(message, Message::ToolResult { call_id, .. } if call_id == &call.id),
+        );
+        let successful = !matches!(result, Some(Message::ToolResult { result, .. }) if !result.as_ref().is_ok_and(|output| output.successful));
+        let style = get_tool_result_style(successful);
+        lines.push(message_padding(style, width));
         let command = if call.name == "bash" {
             serde_json::from_str::<serde_json::Value>(&call.arguments)
                 .ok()
@@ -931,7 +966,7 @@ fn format_tool_calls(
             None
         };
         if let Some(command) = command {
-            lines.extend(format_bash_command(&command, background, width));
+            lines.extend(format_bash_command(&command, successful, width));
         } else {
             let path = matches!(call.name.as_str(), "edit" | "read" | "ls" | "write")
                 .then(|| serde_json::from_str::<serde_json::Value>(&call.arguments).ok())
@@ -939,12 +974,23 @@ fn format_tool_calls(
                 .and_then(|arguments| arguments["path"].as_str().map(str::to_owned));
             let content = if call.name == "read" {
                 let path = path.as_deref().unwrap_or(&call.arguments);
-                match find_read_line_range(call, messages) {
+                let mut content = match find_read_line_range(call, messages) {
                     Some((first_line, last_line)) => {
                         format!("read {path} {first_line}-{last_line}")
                     }
                     None => format!("read {path}"),
+                };
+                if let Ok(serde_json::Value::Object(arguments)) =
+                    serde_json::from_str(&call.arguments)
+                {
+                    for (name, value) in arguments {
+                        if name != "path" {
+                            write!(content, " {name}={value}")
+                                .expect("writing to a string succeeds");
+                        }
+                    }
                 }
+                content
             } else if matches!(call.name.as_str(), "find" | "grep") {
                 format_search_call(call)
             } else {
@@ -954,23 +1000,23 @@ fn format_tool_calls(
                     path.as_deref().unwrap_or(&call.arguments)
                 )
             };
-            let foreground = if background == Color::from(Palette::Error) {
-                Color::from(Palette::Background)
-            } else {
-                Color::from(Palette::Text)
-            };
-            lines.extend(wrap_message_section(
-                &content,
-                Style::default().fg(foreground).bg(background),
-                width,
-            ));
+            lines.extend(wrap_message_section(&content, style, width));
         }
-        if let Some(result) = messages.iter().find(
-            |message| matches!(message, Message::ToolResult { call_id, .. } if call_id == &call.id),
-        ) {
-            lines.push(Line::default());
-            lines.extend(format_messages(std::slice::from_ref(result), &[], width));
+        if let Some(result) = result {
+            let successful_read = call.name == "read"
+                && matches!(result, Message::ToolResult { result: Ok(output), .. } if output.successful);
+            if !successful_read || expanded_reads.contains(&call.id) {
+                lines.push(Line::default().style(style));
+                lines.extend(format_tool_result(result, width));
+            }
         }
+        lines.push(message_padding(style, width));
+        if call.name == "read"
+            && matches!(result, Some(Message::ToolResult { result: Ok(output), .. }) if output.successful)
+        {
+            read_calls.push((start..lines.len(), call.id.clone()));
+        }
+        lines.push(Line::default());
     }
     lines
 }
@@ -993,7 +1039,7 @@ fn format_conversation_section(
         let message_style = if user {
             style
                 .fg(Color::from(Palette::ConversationText))
-                .bg(Color::from(Palette::UserMessageBackground))
+                .bg(Color::from(Palette::MessageBackground))
         } else if matches!(message, Message::System(_)) {
             style.fg(Color::from(Palette::Yellow))
         } else {
@@ -1001,7 +1047,7 @@ fn format_conversation_section(
         };
         let mut lines = markdown::format_markdown(content, message_style, width);
         if user {
-            let padding = Line::from(Span::styled(" ".repeat(width), message_style));
+            let padding = message_padding(message_style, width);
             lines.insert(0, padding.clone());
             lines.push(padding);
         }
@@ -1046,28 +1092,57 @@ fn format_file_result(message: &Message, width: usize) -> Option<Vec<Line<'stati
     }
 }
 
-fn get_tool_background(successful: bool) -> Color {
-    Color::from(if successful {
-        Palette::Background
-    } else {
-        Palette::Error
-    })
-}
-
 fn get_tool_result_style(successful: bool) -> Style {
-    let background = get_tool_background(successful);
+    let background = Color::from(if successful {
+        Palette::MessageBackground
+    } else {
+        Palette::FailureBackground
+    });
     let foreground = if successful {
         Color::from(Palette::Text)
     } else {
-        Color::from(Palette::Background)
+        Color::from(Palette::FailureText)
     };
     Style::default().fg(foreground).bg(background)
+}
+
+fn format_tool_result(message: &Message, width: usize) -> Vec<Line<'static>> {
+    let Message::ToolResult { result, .. } = message else {
+        unreachable!("tool results are formatted as tool results")
+    };
+    if let Ok(result) = result
+        && result.successful
+    {
+        if let ToolPresentation::Edit {
+            path,
+            original,
+            updated,
+        } = &result.presentation
+        {
+            return edit::format_edit_result(path, original, updated, width);
+        }
+        if let Some(lines) = format_file_result(message, width) {
+            return lines;
+        }
+    }
+    let content = match result {
+        Ok(output) => output.display_text(),
+        Err(error) => error.clone(),
+    };
+    let successful = result.as_ref().is_ok_and(|output| output.successful);
+    wrap_message_section(
+        content.trim_end_matches('\n'),
+        get_tool_result_style(successful),
+        width,
+    )
 }
 
 fn format_messages(
     messages: &[Message],
     conversation: &[Message],
     width: usize,
+    expanded_reads: &HashSet<String>,
+    read_calls: &mut Vec<(Range<usize>, String)>,
 ) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
     for message in messages {
@@ -1076,21 +1151,12 @@ fn format_messages(
         {
             continue;
         }
-        if let Message::ToolResult {
-            result: Ok(result), ..
-        } = message
-            && let ToolPresentation::Edit {
-                path,
-                original,
-                updated,
-            } = &result.presentation
-        {
-            lines.extend(edit::format_edit_result(path, original, updated, width));
-            lines.push(Line::default());
-            continue;
-        }
-        if let Some(result) = format_file_result(message, width) {
-            lines.extend(result);
+        if let Message::ToolResult { result, .. } = message {
+            let style =
+                get_tool_result_style(result.as_ref().is_ok_and(|output| output.successful));
+            lines.push(message_padding(style, width));
+            lines.extend(format_tool_result(message, width));
+            lines.push(message_padding(style, width));
             lines.push(Line::default());
             continue;
         }
@@ -1107,21 +1173,7 @@ fn format_messages(
                 )],
                 false,
             ),
-            Message::ToolResult { result, .. } => {
-                let content = match result {
-                    Ok(output) => output.display_text(),
-                    Err(error) => error.clone(),
-                };
-                (
-                    vec![(
-                        content.trim_end_matches('\n').to_owned(),
-                        get_tool_result_style(
-                            result.as_ref().is_ok_and(|output| output.successful),
-                        ),
-                    )],
-                    false,
-                )
-            }
+            Message::ToolResult { .. } => unreachable!("tool results are formatted separately"),
             Message::ModelResponse {
                 content, thinking, ..
             }
@@ -1141,7 +1193,20 @@ fn format_messages(
             if !tool_calls.is_empty() && !lines.is_empty() {
                 lines.push(Line::default());
             }
-            lines.extend(format_tool_calls(tool_calls, conversation, width));
+            let start = lines.len();
+            let mut calls = Vec::new();
+            lines.extend(format_tool_calls(
+                tool_calls,
+                conversation,
+                width,
+                expanded_reads,
+                &mut calls,
+            ));
+            read_calls.extend(
+                calls
+                    .into_iter()
+                    .map(|(range, call_id)| (range.start + start..range.end + start, call_id)),
+            );
         }
         if !matches!(message, Message::InterruptedModelResponse { .. })
             && lines.last().is_some_and(|line| !line.spans.is_empty())
@@ -1159,7 +1224,22 @@ fn format_messages(
 }
 
 impl FormattedMessages {
-    fn update(&mut self, messages: &[Message], width: usize) {
+    fn read_call_at(&self, row: usize) -> Option<String> {
+        let mut start = 0;
+        for message in &self.messages {
+            if let Some((_, call_id)) = message
+                .read_calls
+                .iter()
+                .find(|(range, _)| range.contains(&row.saturating_sub(start)) && row >= start)
+            {
+                return Some(call_id.clone());
+            }
+            start += message.lines.len();
+        }
+        None
+    }
+
+    fn update(&mut self, messages: &[Message], width: usize, expanded_reads: &HashSet<String>) {
         if self.width != width {
             self.messages.clear();
             self.width = width;
@@ -1179,10 +1259,19 @@ impl FormattedMessages {
             }) {
                 continue;
             }
+            let mut read_calls = Vec::new();
+            let lines = format_messages(
+                std::slice::from_ref(message),
+                messages,
+                width,
+                expanded_reads,
+                &mut read_calls,
+            );
             let formatted = FormattedMessage {
                 message: message.clone(),
                 tool_results,
-                lines: format_messages(std::slice::from_ref(message), messages, width),
+                lines,
+                read_calls,
             };
             if position == self.messages.len() {
                 self.messages.push(formatted);
@@ -1234,7 +1323,7 @@ fn draw_interface(
     ])
     .split(panels[2]);
     let width = usize::from(areas[0].width).max(1);
-    formatted_messages.update(&session.messages, width);
+    formatted_messages.update(&session.messages, width, &state.expanded_reads);
     let line_count = formatted_messages
         .messages
         .iter()

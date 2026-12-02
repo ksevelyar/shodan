@@ -16,9 +16,10 @@
 * Images exceeding 2000 pixels in either dimension are sent as JPEG images fitting within 2000 by 2000 pixels.
 * Image files exceeding 2 MB are sent as JPEG images.
 * When an image is converted, the read result shows its original and output dimensions.
-* Text file reading requests show `read` followed by the file path and the inclusive range of original lines actually returned.
-* File reading requests and results share a continuous purple background across the conversation width.
-* File reading results show line numbers from the original file and syntax highlighting for code.
+* Text file reading requests show `read`, the file path, the inclusive range of original lines actually returned, and any additional arguments.
+* Successful read results are hidden initially. User can click a read request to show or hide its result, or click the visible result to hide it.
+* Failed read results are visible without clicking.
+* Visible file reading results show line numbers from the original file and syntax highlighting for code.
 * Model receives the requested file contents.
 * User is informed when a file cannot be read.
 
@@ -28,21 +29,22 @@
 
 * A file named `greeting.txt` contains the text `Hello, Shodan!`.
 * User asks Shodan to read `greeting.txt`.
-* User sees `read greeting.txt 1-1` and its result, `Hello, Shodan!`, on a continuous purple background across the conversation width.
+* User sees `read greeting.txt 1-1` and clicks it to see `Hello, Shodan!`.
+* User clicks the result to hide it.
 * Model responds using the file contents.
 
 ### 2. User reads multiple files
 
 * User asks the model to inspect several files.
 * Model requests the files together.
-* User sees each file reading request followed by its result.
+* User sees each file reading request and can show each result independently.
 * Model receives the file contents.
 
 ### 3. User reads part of a file
 
 * A file named `lines.txt` contains `First line`, `Second line` and `Third line` on separate lines.
 * User asks Shodan to read the second line of `lines.txt`.
-* User sees `read lines.txt 2-2` and its result, `Second line` numbered as line 2, in the conversation.
+* User clicks `read lines.txt 2-2` and sees `Second line` numbered as line 2.
 * Model responds using the requested line.
 
 ### 4. User reads a nonexistent file
@@ -68,7 +70,7 @@ fn fibonacci(number: u32) -> u64 {
 ```
 
 * User asks Shodan to read `fibonacci.rs`.
-* User sees the file reading request and its result in the conversation. The result is syntax-highlighted as Rust and shows the original line numbers:
+* User clicks the file reading request. The result is syntax-highlighted as Rust and shows the original line numbers:
 
 ```text
 1  fn fibonacci(number: u32) -> u64 {
@@ -88,7 +90,7 @@ fn fibonacci(number: u32) -> u64 {
 * The image `tests/features/fixtures/mcp/blender/describe-image-with-one-word.png` is available in the project.
 * User asks Shodan to describe the image in one word.
 * Model calls read for the image file.
-* User sees the read request and its result in the conversation.
+* User clicks the read request to see its result.
 * Model responds with the word `Molecule`.
 
 ### 7. User asks model to read an image with large dimensions
@@ -96,7 +98,7 @@ fn fibonacci(number: u32) -> u64 {
 * The image `tests/features/fixtures/mcp/blender/akira.png` is 2560 by 1600 pixels.
 * User asks Shodan to describe the image.
 * Model calls read for the image file.
-* User sees the read request and a result showing the original dimensions, 2560 by 1600, and the output dimensions, 2000 by 1250.
+* User clicks the read request and sees the original dimensions, 2560 by 1600, and the output dimensions, 2000 by 1250.
 * Model receives the image as a 2000 by 1250 JPEG.
 * Model responds using the image contents.
 
@@ -105,7 +107,7 @@ fn fibonacci(number: u32) -> u64 {
 * The image `tests/features/fixtures/mcp/blender/akira.bmp` is 1999 by 1249 pixels and larger than 2 MB.
 * User asks Shodan to describe the image.
 * Model calls read for the image file.
-* User sees the read request and a result showing both the original and output dimensions as 1999 by 1249.
+* User clicks the read request and sees both the original and output dimensions as 1999 by 1249.
 * Model receives the image as a 1999 by 1249 JPEG.
 * Model responds using the image contents.
 

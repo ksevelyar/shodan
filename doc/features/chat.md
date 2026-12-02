@@ -9,7 +9,7 @@
 * User sees model thinking in grey with Markdown formatting as it streams, without a label.
 * One empty line separates thinking from the preceding and following conversation sections.
 * One empty line separates a tool call from its result.
-* User sees each tool call followed by its result in the conversation.
+* User sees tool calls and their results in the conversation. Successful read results are hidden until the user opens them.
 * Tool results appear without a label.
 * User can abort a request with Esc, stopping model processing and seeing `Request was aborted` in neon pink.
 * Aborting a request preserves completed model responses, tool calls and tool results in conversation history and in subsequent requests.
@@ -85,7 +85,7 @@
 
 * User asks the model to read a file.
 * The model reads the file and begins responding.
-* User presses Esc and sees the completed tool call, its result and the partial response.
+* User presses Esc and sees the completed tool call and partial response, and opens the read result.
 * User sends another message.
 * The model receives the completed tool exchange without the aborted partial response.
 
@@ -94,6 +94,6 @@
 * User asks the model to read a file.
 * The model reads the file and begins responding.
 * The model connection ends before the response is complete.
-* User sees the completed tool call, its result, the partial response and `Request failed`.
+* User sees the completed tool call, partial response and `Request failed`, and opens the read result.
 * User sends another message.
 * The model receives the completed tool exchange without the failed partial response.

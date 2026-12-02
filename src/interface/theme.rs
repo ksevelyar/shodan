@@ -5,7 +5,7 @@ use syntect::highlighting::{StyleModifier, Theme, ThemeItem, ThemeSettings};
 
 pub(super) enum Palette {
     Background,
-    UserMessageBackground,
+    MessageBackground,
     ConversationText,
     Text,
     SecondaryText,
@@ -14,15 +14,19 @@ pub(super) enum Palette {
     Yellow,
     Cyan,
     Error,
+    FailureBackground,
+    FailureText,
     Addition,
+    AdditionBackground,
+    RemovalBackground,
 }
 
 impl From<Palette> for Color {
     fn from(color: Palette) -> Self {
         match color {
             Palette::Background => Self::Rgb(27, 22, 31),
-            Palette::UserMessageBackground => Self::Rgb(49, 45, 53),
-            Palette::ConversationText => Self::Rgb(200, 195, 185),
+            Palette::MessageBackground => Self::Rgb(38, 34, 41),
+            Palette::ConversationText | Palette::FailureText => Self::Rgb(200, 195, 185),
             Palette::Text => Self::Rgb(200, 214, 243),
             Palette::SecondaryText => Self::Rgb(145, 159, 186),
             Palette::MutedText => Self::Rgb(94, 107, 133),
@@ -30,7 +34,9 @@ impl From<Palette> for Color {
             Palette::Yellow => Self::Rgb(213, 170, 42),
             Palette::Cyan => Self::Rgb(84, 198, 181),
             Palette::Error => Self::Rgb(200, 78, 78),
+            Palette::FailureBackground | Palette::RemovalBackground => Self::Rgb(73, 30, 39),
             Palette::Addition => Self::Rgb(87, 161, 109),
+            Palette::AdditionBackground => Self::Rgb(30, 52, 39),
         }
     }
 }

@@ -45,7 +45,7 @@ async fn user_reads_conversation_with_highlighted_messages() {
     assert_eq!(screen[(0, user_row)].fg, Color::Rgb(200, 195, 185));
     for column in 0..screen.area.width {
         for row in user_row - 1..=user_row + 3 {
-            assert_eq!(screen[(column, row)].bg, Color::Rgb(49, 45, 53));
+            assert_eq!(screen[(column, row)].bg, Color::Rgb(38, 34, 41));
             if row == user_row - 1 || row == user_row + 3 {
                 assert_eq!(screen[(column, row)].symbol(), " ");
             }
@@ -108,7 +108,7 @@ async fn user_composes_message() {
         .iter()
         .find(|cell| cell.symbol() == "P")
         .expect("the user message body is visible");
-    assert_eq!(heading_cell.bg, Color::Rgb(49, 45, 53));
+    assert_eq!(heading_cell.bg, Color::Rgb(38, 34, 41));
     assert_eq!(heading_cell.fg, Color::Rgb(200, 195, 185));
     assert_eq!(body_cell.fg, Color::Rgb(200, 195, 185));
 }
