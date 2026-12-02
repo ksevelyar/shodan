@@ -355,6 +355,25 @@ impl Session {
             })
     }
 
+    pub(crate) fn prepare_user_request(
+        &mut self,
+        content: String,
+    ) -> Result<Vec<Message>, ApplicationError> {
+        self.turn = self.turn.wrapping_add(1);
+        self.messages.push(Message::User(content));
+        self.save(true)?;
+        self.request_start = self.messages.len();
+        let messages = self.messages.clone();
+        self.append_model_message();
+        Ok(messages)
+    }
+
+    pub(crate) fn set_provider_items(&mut self, items: Vec<serde_json::Value>) {
+        if let Some(Message::ModelResponse { provider_items, .. }) = self.messages.last_mut() {
+            *provider_items = items;
+        }
+    }
+
     pub(crate) fn append_model_message(&mut self) {
         self.messages.push(Message::ModelResponse {
             content: String::new(),

@@ -339,7 +339,7 @@ impl Settings {
         let default_openai = if login && self.providers.openai.is_none() {
             Some(
                 serde_json::from_value::<OpenaiConfiguration>(
-                    providers::openai::get_default_definition(),
+                    providers::default_openai_definition(),
                 )
                 .map_err(io::Error::other)?,
             )
@@ -410,7 +410,7 @@ fn create_configuration(home_directory: &Path) -> io::Result<()> {
     let configuration = json!({
         "default_provider": "llama",
         "proxy": {"url": "socks5h://127.0.0.1:2081", "providers": ["openai"]},
-        "providers": {"llama": providers::llama::get_default_definition()}
+        "providers": {"llama": providers::default_llama_definition()}
     });
     match OpenOptions::new().write(true).create_new(true).open(path) {
         Ok(mut file) => {

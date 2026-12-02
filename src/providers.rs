@@ -1,5 +1,8 @@
-pub(crate) mod llama;
-pub(crate) mod openai;
+mod llama;
+mod openai;
+
+pub(crate) use llama::get_default_definition as default_llama_definition;
+pub(crate) use openai::get_default_definition as default_openai_definition;
 
 use std::{
     io::Write,
