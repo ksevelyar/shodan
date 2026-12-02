@@ -220,6 +220,33 @@ enum ProviderKind {
 }
 
 impl Provider {
+    pub(crate) async fn context_budget(&self, model: &str) -> Option<u64> {
+        match &self.kind {
+            ProviderKind::Openai(_) => Some(openai::CONTEXT_BUDGET),
+            ProviderKind::Llama { address } => {
+                let mut url = reqwest::Url::parse(&format!("{address}/props")).ok()?;
+                url.query_pairs_mut()
+                    .append_pair("model", model)
+                    .append_pair("autoload", "false");
+                let response = self
+                    .connection
+                    .client
+                    .get(url)
+                    .send()
+                    .await
+                    .ok()?
+                    .error_for_status()
+                    .ok()?;
+                let metadata: serde_json::Value = response.json().await.ok()?;
+                metadata
+                    .get("default_generation_settings")?
+                    .get("n_ctx")?
+                    .as_u64()
+                    .filter(|budget| *budget > 0)
+            }
+        }
+    }
+
     pub(crate) fn get_openai_authentication_address(&self) -> Option<&str> {
         match &self.kind {
             ProviderKind::Openai(provider) => Some(&provider.authentication_address),

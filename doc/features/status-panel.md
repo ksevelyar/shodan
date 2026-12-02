@@ -8,6 +8,7 @@
 * The right side displays the provider and model name.
 * The rightmost element displays the selected model's thinking level when defined.
 * Cache hits are displayed as a percentage rounded to the nearest whole number.
+* When available, `CX` displays the latest response's input and output tokens as a percentage of the selected model's context budget, rounded to the nearest whole number, followed by the abbreviated budget.
 * Session statistics and the latest response time are restored with the session.
 * A new session starts with empty statistics.
 
@@ -50,3 +51,23 @@
 * User sends a message to Qwen3.8-27B-UD-IQ4_XS.
 * User receives a response with 85 prompt tokens and 81 cached tokens.
 * User sees `CH95%` in the status panel.
+
+### 7. User views context usage
+
+* User asks Inkling to summarize the architecture documentation.
+* User receives a response with 1,410 input tokens and 272 output tokens. Inkling's context budget is 65,536 tokens.
+* User sees `CX3%/66k` alongside the session statistics.
+* User asks Inkling to review the chat implementation against the architecture.
+* User receives a response with 4,646 input tokens and 512 output tokens, including 1,521 cached input tokens.
+* User sees `CX8%/66k` while the session token totals include both responses.
+
+### 8. User restores and switches models
+
+* User receives responses from an OpenAI model and sees `CX0%/272k`.
+* User restores the session and sees the same context usage.
+* User switches to another OpenAI model and sees its context budget.
+
+### 9. User chats without context metadata
+
+* User receives a response from a model whose context budget is unavailable.
+* User sees the session token statistics.

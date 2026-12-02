@@ -5,7 +5,7 @@ use axum::{
     extract::State,
     http::{HeaderMap, HeaderValue, header},
     response::Response,
-    routing::post,
+    routing::{get, post},
 };
 use serde_json::{Value, json};
 use std::{
@@ -28,11 +28,17 @@ pub struct CapturedRequest {
 pub struct RecordedProvider {
     pub(super) model_streams: Vec<(&'static str, VecDeque<String>)>,
     pub(super) error_response: bool,
+    context_metadata: bool,
 }
 
 impl RecordedProvider {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn with_context_metadata(mut self) -> Self {
+        self.context_metadata = true;
+        self
     }
 
     pub fn with_error_response(mut self) -> Self {
@@ -56,8 +62,11 @@ impl RecordedProvider {
         let address = listener
             .local_addr()
             .expect("the mock server has a local address");
-        let router = Router::new()
-            .route(path, post(stream_response))
+        let mut router = Router::new().route(path, post(stream_response));
+        if self.context_metadata {
+            router = router.route("/props", get(context_metadata));
+        }
+        let router = router
             .route(
                 "/api/accounts/oauth/token",
                 post(refresh_openai_credentials),
@@ -74,6 +83,14 @@ impl RecordedProvider {
         });
         (format!("http://{address}"), receiver)
     }
+}
+
+async fn context_metadata(uri: axum::http::Uri) -> &'static str {
+    assert_eq!(
+        uri.query(),
+        Some("model=Inkling-2-Mini-UD-IQ3_XXS&autoload=false")
+    );
+    include_str!("../fixtures/llama/inkling-props.json")
 }
 
 async fn refresh_openai_credentials(body: String) -> (axum::http::StatusCode, Json<Value>) {

@@ -54,6 +54,7 @@ pub struct Application {
     pub(crate) response_started: Option<Instant>,
     pub(crate) retry_delays: Vec<std::time::Duration>,
     pending_model_selection: Option<(String, usize)>,
+    pub(crate) context_budget_generation: u64,
     pub(crate) pending_tool_calls: std::collections::VecDeque<crate::tools::ToolCall>,
     home_directory: std::path::PathBuf,
     pub(crate) mode: Mode,
@@ -91,13 +92,14 @@ pub async fn build(
         session.messages.clear();
     }
     let (event_sender, background_events) = mpsc::unbounded_channel();
-    let application = Application {
+    let mut application = Application {
         session,
         event_sender,
         active_request: None,
         response_started: None,
         retry_delays: settings.retry_delays,
         pending_model_selection: None,
+        context_budget_generation: 0,
         pending_tool_calls: std::collections::VecDeque::new(),
         home_directory: settings.home_directory,
         clipboard_command: settings.clipboard_command,
@@ -108,6 +110,7 @@ pub async fn build(
         mode: settings.mode,
         pending_authorization: None,
     };
+    refresh_context_budget(&mut application);
     Ok((application, background_events))
 }
 
@@ -314,6 +317,18 @@ pub(crate) async fn handle_action<BackendType: Backend, EventSource>(
     Ok(false)
 }
 
+pub(crate) fn refresh_context_budget(application: &mut Application) {
+    application.context_budget_generation = application.context_budget_generation.wrapping_add(1);
+    let generation = application.context_budget_generation;
+    let provider = application.session.provider.clone();
+    let model = application.session.get_selected_model().name.clone();
+    let sender = application.event_sender.clone();
+    tokio::spawn(async move {
+        let budget = provider.context_budget(&model).await;
+        let _ = sender.send(crate::events::Event::ContextBudgetReceived { generation, budget });
+    });
+}
+
 pub(crate) fn apply_pending_model_selection(
     application: &mut Application,
 ) -> Result<(), ApplicationError> {
@@ -321,6 +336,8 @@ pub(crate) fn apply_pending_model_selection(
         && let Some(selection) = application.pending_model_selection.take()
     {
         application.session.select_model(&selection);
+        application.session.context_budget = None;
+        refresh_context_budget(application);
         application.session.save(false)?;
     }
     Ok(())

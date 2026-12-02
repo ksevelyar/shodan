@@ -159,6 +159,7 @@ pub(crate) struct Statistics {
     pub cached_tokens: u64,
     pub completion_tokens: u64,
     pub response_time: Option<std::time::Duration>,
+    pub context_usage: Option<u64>,
 }
 
 pub(crate) struct Session {
@@ -166,6 +167,7 @@ pub(crate) struct Session {
     other_providers: Vec<Provider>,
     pub messages: Vec<Message>,
     pub statistics: Statistics,
+    pub context_budget: Option<u64>,
     pub turn: u64,
     request_start: usize,
     selected_model_position: usize,
@@ -223,6 +225,7 @@ impl Session {
             other_providers,
             messages: Vec::new(),
             statistics: Statistics::default(),
+            context_budget: None,
             turn: 0,
             request_start: 0,
             selected_model_position,
@@ -499,6 +502,7 @@ impl Session {
                 .into_iter()
                 .filter(|message| !matches!(message, Message::InterruptedModelResponse { .. })),
         );
+        self.statistics.context_usage = Some(prompt_tokens.saturating_add(completion_tokens));
         self.statistics.prompt_tokens += prompt_tokens;
         self.statistics.cached_tokens += cached_tokens;
         self.statistics.completion_tokens += completion_tokens;

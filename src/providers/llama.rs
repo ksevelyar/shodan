@@ -185,7 +185,7 @@ async fn read_provider_events(
     turn: u64,
     event_sender: &EventSender,
 ) -> Result<(), ProviderError> {
-    let mut usage = Usage::default();
+    let mut usage = None;
     let mut tool_calls = std::collections::BTreeMap::<usize, PendingToolCall>::new();
     let mut finish_reason = None;
 
@@ -217,8 +217,11 @@ async fn read_provider_events(
                     },
                 });
             }
+            let usage_available = usage.is_some();
+            let usage: Usage = usage.unwrap_or_default();
             let _ = event_sender.send(Event::ResponseEnded {
                 turn,
+                usage_available,
                 prompt_tokens: usage.prompt_tokens,
                 completion_tokens: usage.completion_tokens,
                 cached_tokens: usage.prompt_tokens_details.cached_tokens,
@@ -230,7 +233,7 @@ async fn read_provider_events(
         })?;
 
         if let Some(received_usage) = chunk.usage {
-            usage = received_usage;
+            usage = Some(received_usage);
         }
 
         for choice in chunk.choices {

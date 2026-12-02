@@ -6,6 +6,48 @@ use super::super::super::support::{
 };
 
 #[tokio::test]
+async fn user_views_openai_context_usage_after_restoring_session_and_switching_model() {
+    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let home = create_openai_home(&address);
+    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
+    let mut application = run_test_application(settings);
+    application.send_message("Greet me");
+    let request = receive_request(&mut requests).await;
+    send_response_bytes(&request, include_str!("../../fixtures/openai/chat.txt")).await;
+    application
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑13 ↓8 CH0% CX0%/272k"))
+        .await;
+    application.send_message("Continue");
+    let request = receive_request(&mut requests).await;
+    send_response_bytes(
+        &request,
+        include_str!("../../fixtures/openai/continuation.txt"),
+    )
+    .await;
+    application
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑46 ↓16 CH0% CX0%/272k"))
+        .await;
+    application.stop().await;
+    super::super::super::support::wait_for_session_unlock(home.path()).await;
+    let settings = build_settings(
+        home.path().to_owned(),
+        ["--session", "0"].map(str::to_owned),
+    )
+    .expect("session can be restored");
+    let mut application = run_test_application(settings);
+    application
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑46 ↓16 CH0% CX0%/272k"))
+        .await;
+    application.press_control_key(' ');
+    application
+        .wait_for_screen(|screen| {
+            let status = read_bottom_line(screen);
+            status.contains("CX0%/272k") && status.contains("gpt-6-luna")
+        })
+        .await;
+}
+
+#[tokio::test]
 async fn user_chats_with_default_openai_model() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
     let home = create_openai_home(&address);
