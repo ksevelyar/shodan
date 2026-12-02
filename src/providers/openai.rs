@@ -19,8 +19,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 
+use super::ProviderError;
 use crate::{
-    application::ApplicationError,
     events::{Event, EventSender},
     models::ThinkingLevel,
     sessions::Message,
@@ -43,22 +43,27 @@ struct Credential {
     id_token: Option<String>,
 }
 
-fn get_current_time() -> Result<u64, ApplicationError> {
+fn get_current_time() -> Result<u64, ProviderError> {
     let duration = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_err(|error| ApplicationError::Provider(format!("Cannot read system time: {error}")))?;
-    u64::try_from(duration.as_millis())
-        .map_err(|error| ApplicationError::Provider(format!("Invalid system time: {error}")))
+        .map_err(|error| {
+            ProviderError::NonRecoverableRequest(format!("Cannot read system time: {error}"))
+        })?;
+    u64::try_from(duration.as_millis()).map_err(|error| {
+        ProviderError::NonRecoverableRequest(format!("Invalid system time: {error}"))
+    })
 }
 
-fn read_credential(path: &Path) -> Result<Credential, ApplicationError> {
+fn read_credential(path: &Path) -> Result<Credential, ProviderError> {
     let contents = fs::read(path).map_err(|_| {
-        ApplicationError::Provider(
+        ProviderError::NonRecoverableRequest(
             "Cannot read OpenAI credentials. Run shodan login openai".to_owned(),
         )
     })?;
     let credential: Credential = serde_json::from_slice(&contents).map_err(|_| {
-        ApplicationError::Provider("Invalid OpenAI credentials. Run shodan login openai".to_owned())
+        ProviderError::NonRecoverableRequest(
+            "Invalid OpenAI credentials. Run shodan login openai".to_owned(),
+        )
     })?;
     if credential.kind != "oauth"
         || credential.access.is_empty()
@@ -69,7 +74,7 @@ fn read_credential(path: &Path) -> Result<Credential, ApplicationError> {
             .iter()
             .any(|scope| scope == "chatgpt.tokens.use.direct")
     {
-        return Err(ApplicationError::Provider(
+        return Err(ProviderError::NonRecoverableRequest(
             "Invalid OpenAI credentials. Run shodan login openai".to_owned(),
         ));
     }
@@ -105,7 +110,7 @@ async fn get_access_token(
     connection: &super::ProviderConnection,
     authentication_address: &str,
     home_directory: &Path,
-) -> Result<String, ApplicationError> {
+) -> Result<String, ProviderError> {
     let credential = read_credential(&home_directory.join(".shodan/openai.json"))?;
     if credential.expires > get_current_time()? {
         return Ok(credential.access);
@@ -118,7 +123,7 @@ async fn get_access_token(
     })
     .await
     .map_err(|error| {
-        ApplicationError::Provider(format!("OpenAI credential task failed: {error}"))
+        ProviderError::NonRecoverableRequest(format!("OpenAI credential task failed: {error}"))
     })?
 }
 
@@ -126,7 +131,7 @@ async fn refresh_access_token(
     connection: &super::ProviderConnection,
     authentication_address: &str,
     home_directory: &Path,
-) -> Result<String, ApplicationError> {
+) -> Result<String, ProviderError> {
     let path = home_directory.join(".shodan/openai.json");
     let lock_path = home_directory.join(".shodan/openai.lock");
     let lock = tokio::task::spawn_blocking(move || {
@@ -143,10 +148,10 @@ async fn refresh_access_token(
     })
     .await
     .map_err(|error| {
-        ApplicationError::Provider(format!("Cannot lock OpenAI credentials: {error}"))
+        ProviderError::NonRecoverableRequest(format!("Cannot lock OpenAI credentials: {error}"))
     })?
     .map_err(|error| {
-        ApplicationError::Provider(format!("Cannot lock OpenAI credentials: {error}"))
+        ProviderError::NonRecoverableRequest(format!("Cannot lock OpenAI credentials: {error}"))
     })?;
     let mut credential = read_credential(&path)?;
     if credential.expires <= get_current_time()? {
@@ -173,19 +178,19 @@ async fn refresh_access_token(
             )
             .await?;
         if !response.status().is_success() {
-            return Err(ApplicationError::Provider(format!(
+            return Err(ProviderError::NonRecoverableRequest(format!(
                 "OpenAI credential refresh failed ({}). Run shodan login openai",
                 response.status()
             )));
         }
         let token: TokenResponse = response.json().await.map_err(|_| {
-            ApplicationError::Provider(
+            ProviderError::NonRecoverableRequest(
                 "Invalid OpenAI refresh response. Run shodan login openai".to_owned(),
             )
         })?;
         if token.access_token.is_empty() || token.refresh_token.is_empty() || token.expires_in == 0
         {
-            return Err(ApplicationError::Provider(
+            return Err(ProviderError::NonRecoverableRequest(
                 "Invalid OpenAI refresh response. Run shodan login openai".to_owned(),
             ));
         }
@@ -196,14 +201,16 @@ async fn refresh_access_token(
             .saturating_add(token.expires_in.saturating_mul(1000))
             .saturating_sub(180_000);
         write_credential(&path, &credential).map_err(|error| {
-            ApplicationError::Provider(format!("Cannot save refreshed OpenAI credentials: {error}"))
+            ProviderError::NonRecoverableRequest(format!(
+                "Cannot save refreshed OpenAI credentials: {error}"
+            ))
         })?;
         if !credential
             .scopes
             .iter()
             .any(|scope| scope == "chatgpt.tokens.use.direct")
         {
-            return Err(ApplicationError::Provider(
+            return Err(ProviderError::NonRecoverableRequest(
                 "OpenAI plan permission is missing. Run shodan login openai".to_owned(),
             ));
         }
@@ -219,11 +226,10 @@ fn build_input(messages: &[Message]) -> (String, Vec<Value>) {
         match message {
             Message::System(content) => instructions.push_str(content),
             Message::User(content) => input.push(json!({"role": "user", "content": content})),
-            Message::Model {
+            Message::ModelResponse {
                 provider_items,
                 content,
                 tool_calls,
-                aborted: false,
                 ..
             } => {
                 if provider_items.is_empty() {
@@ -264,7 +270,7 @@ fn build_input(messages: &[Message]) -> (String, Vec<Value>) {
                     json!({"type": "function_call_output", "call_id": call_id, "output": output}),
                 );
             }
-            Message::Model { aborted: true, .. }
+            Message::InterruptedModelResponse { .. }
             | Message::FailedResponse(_)
             | Message::ApplicationError(_) => {}
         }
@@ -299,12 +305,35 @@ struct CompletedResponse {
 
 #[derive(Deserialize)]
 struct FailedResponse {
-    error: Option<ProviderError>,
+    error: Option<OpenaiError>,
 }
 
 #[derive(Deserialize)]
-struct ProviderError {
+struct OpenaiError {
     message: Option<String>,
+    code: Option<String>,
+    headers: Option<std::collections::HashMap<String, String>>,
+}
+
+impl OpenaiError {
+    fn classify(self) -> super::ProviderError {
+        let mut message = self
+            .message
+            .unwrap_or_else(|| "OpenAI response did not complete".to_owned());
+        if let Some(delay) = self
+            .headers
+            .as_ref()
+            .and_then(|headers| headers.get("retry-after"))
+            .and_then(|delay| delay.parse::<u64>().ok())
+        {
+            message = format!("{message} Provider requested a {delay}-second delay.");
+        }
+        if self.code.as_deref() == Some("server_is_overloaded") {
+            ProviderError::RecoverableRequest(message)
+        } else {
+            ProviderError::NonRecoverableRequest(message)
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -321,7 +350,12 @@ enum ResponseEvent {
     #[serde(rename = "response.incomplete")]
     Incomplete { response: FailedResponse },
     #[serde(rename = "error")]
-    Error { message: Option<String> },
+    Error {
+        error: Option<OpenaiError>,
+        message: Option<String>,
+        code: Option<String>,
+        headers: Option<std::collections::HashMap<String, String>>,
+    },
     #[serde(other)]
     Other,
 }
@@ -333,6 +367,39 @@ pub(crate) struct OpenaiProvider {
     pub home_directory: std::path::PathBuf,
 }
 
+async fn classify_error_response(
+    response: reqwest::Response,
+    recording: Option<super::Recording>,
+) -> Result<ProviderError, ProviderError> {
+    let status = response.status();
+    let detail = if status == reqwest::StatusCode::UNAUTHORIZED {
+        ". Run shodan login openai"
+    } else {
+        ""
+    };
+    let mut chunks = super::ProviderConnection::record_stream(response, recording);
+    let mut body = Vec::new();
+    while let Some(chunk) = chunks.next().await {
+        body.extend_from_slice(chunk?.as_ref());
+    }
+    let explanation = serde_json::from_slice::<FailedResponse>(&body)
+        .ok()
+        .and_then(|response| response.error);
+    let Some(mut explanation) = explanation else {
+        return Ok(ProviderError::NonRecoverableRequest(format!(
+            "OpenAI returned {status}{detail}"
+        )));
+    };
+    if !detail.is_empty() {
+        explanation.message = Some(format!(
+            "{}{}",
+            explanation.message.unwrap_or_default(),
+            detail
+        ));
+    }
+    Ok(explanation.classify())
+}
+
 pub(crate) async fn stream_response(
     connection: &super::ProviderConnection,
     provider: &OpenaiProvider,
@@ -341,105 +408,98 @@ pub(crate) async fn stream_response(
     messages: &[Message],
     turn: u64,
     event_sender: &EventSender,
-) {
-    let result = async {
-        let token = get_access_token(
-            connection,
-            &provider.authentication_address,
-            &provider.home_directory,
-        )
-        .await?;
-        let (instructions, input) = build_input(messages);
-        let mut request = json!({"model": model, "instructions": instructions, "input": input,
+) -> Result<(), ProviderError> {
+    let token = get_access_token(
+        connection,
+        &provider.authentication_address,
+        &provider.home_directory,
+    )
+    .await?;
+    let (instructions, input) = build_input(messages);
+    let mut request = json!({"model": model, "instructions": instructions, "input": input,
             "tools": describe_openai_tools(&connection.tools), "store": false, "stream": true,
             "include": ["reasoning.encrypted_content"]});
-        if let Some(thinking_level) = thinking_level {
-            request["reasoning"] =
-                json!({"effort": thinking_level.as_provider_value(), "summary": "auto"});
-        }
-        let path = "/v1/responses";
-        let (body, recording) = connection.record_request(path, &request)?;
-        let response = connection
-            .send(
-                connection
-                    .client
-                    .post(format!("{}{path}", provider.address))
-                    .bearer_auth(token)
-                    .header(reqwest::header::CONTENT_TYPE, "application/json")
-                    .header("session_id", &connection.session_identifier)
-                    .body(body),
-            )
-            .await?;
-        if !response.status().is_success() {
-            let status = response.status();
-            let detail = if status == reqwest::StatusCode::UNAUTHORIZED {
-                ". Run shodan login openai"
-            } else {
-                ""
-            };
-            super::ProviderConnection::record_error_response(response, recording).await?;
-            return Err(ApplicationError::Provider(format!(
-                "OpenAI returned {status}{detail}"
-            )));
-        }
-        let mut events =
-            super::ProviderConnection::record_stream(response, recording).eventsource();
-        while let Some(event) = events.next().await {
-            let event = event.map_err(|error| match error {
-                eventsource_stream::EventStreamError::Transport(error) => error,
-                error => {
-                    ApplicationError::Provider(format!("Invalid OpenAI event stream: {error}"))
-                }
-            })?;
-            let event: ResponseEvent = serde_json::from_str(&event.data).map_err(|error| {
-                ApplicationError::Provider(format!("Invalid OpenAI response: {error}"))
-            })?;
-            match event {
-                ResponseEvent::OutputTextDelta { delta } => {
-                    let _ = event_sender.send(Event::MessageDelta {
-                        turn,
-                        content: delta,
-                    });
-                }
-                ResponseEvent::ReasoningSummaryDelta { delta } => {
-                    let _ = event_sender.send(Event::ThinkingDelta {
-                        turn,
-                        content: delta,
-                    });
-                }
-                ResponseEvent::Completed { response } => {
-                    return finish_response(response, turn, event_sender);
-                }
-                ResponseEvent::Failed { response } | ResponseEvent::Incomplete { response } => {
-                    let message = response
-                        .error
-                        .and_then(|error| error.message)
-                        .unwrap_or_else(|| "OpenAI response did not complete".to_owned());
-                    return Err(ApplicationError::Provider(message));
-                }
-                ResponseEvent::Error { message } => {
-                    return Err(ApplicationError::Provider(
-                        message.unwrap_or_else(|| "OpenAI response did not complete".to_owned()),
-                    ));
-                }
-                ResponseEvent::Other => {}
+    if let Some(thinking_level) = thinking_level {
+        request["reasoning"] =
+            json!({"effort": thinking_level.as_provider_value(), "summary": "auto"});
+    }
+    let path = "/v1/responses";
+    let (body, recording) = connection.record_request(path, &request)?;
+    let response = connection
+        .send(
+            connection
+                .client
+                .post(format!("{}{path}", provider.address))
+                .bearer_auth(token)
+                .header(reqwest::header::CONTENT_TYPE, "application/json")
+                .header("session_id", &connection.session_identifier)
+                .body(body),
+        )
+        .await?;
+    if !response.status().is_success() {
+        return Err(classify_error_response(response, recording).await?);
+    }
+    let mut events = super::ProviderConnection::record_stream(response, recording).eventsource();
+    while let Some(event) = events.next().await {
+        let event = event.map_err(|error| match error {
+            eventsource_stream::EventStreamError::Transport(error) => error,
+            error => ProviderError::NonRecoverableRequest(format!(
+                "Invalid OpenAI event stream: {error}"
+            )),
+        })?;
+        let event: ResponseEvent = serde_json::from_str(&event.data).map_err(|error| {
+            ProviderError::NonRecoverableRequest(format!("Invalid OpenAI response: {error}"))
+        })?;
+        match event {
+            ResponseEvent::OutputTextDelta { delta } => {
+                let _ = event_sender.send(Event::MessageDelta {
+                    turn,
+                    content: delta,
+                });
             }
+            ResponseEvent::ReasoningSummaryDelta { delta } => {
+                let _ = event_sender.send(Event::ThinkingDelta {
+                    turn,
+                    content: delta,
+                });
+            }
+            ResponseEvent::Completed { response } => {
+                return finish_response(response, turn, event_sender);
+            }
+            ResponseEvent::Failed { response } | ResponseEvent::Incomplete { response } => {
+                let error = response.error.unwrap_or(OpenaiError {
+                    message: None,
+                    code: None,
+                    headers: None,
+                });
+                return Err(error.classify());
+            }
+            ResponseEvent::Error {
+                error,
+                message,
+                code,
+                headers,
+            } => {
+                let error = error.unwrap_or(OpenaiError {
+                    message,
+                    code,
+                    headers,
+                });
+                return Err(error.classify());
+            }
+            ResponseEvent::Other => {}
         }
-        Err(ApplicationError::Provider(
-            "OpenAI response stream ended before completion".to_owned(),
-        ))
     }
-    .await;
-    if let Err(error) = result {
-        let _ = event_sender.send(Event::RequestFailed { turn, error });
-    }
+    Err(ProviderError::NonRecoverableRequest(
+        "OpenAI response stream ended before completion".to_owned(),
+    ))
 }
 
 fn finish_response(
     response: CompletedResponse,
     turn: u64,
     event_sender: &EventSender,
-) -> Result<(), ApplicationError> {
+) -> Result<(), ProviderError> {
     let calls = response
         .output
         .iter()
@@ -451,7 +511,9 @@ fn finish_response(
                     .filter(|field| !field.is_empty())
                     .map(str::to_owned)
                     .ok_or_else(|| {
-                        ApplicationError::Provider(format!("Incomplete OpenAI tool call: {name}"))
+                        ProviderError::NonRecoverableRequest(format!(
+                            "Incomplete OpenAI tool call: {name}"
+                        ))
                     })
             };
             Ok(ToolCall {
@@ -460,7 +522,7 @@ fn finish_response(
                 arguments: get_field("arguments")?,
             })
         })
-        .collect::<Result<Vec<_>, ApplicationError>>()?;
+        .collect::<Result<Vec<_>, ProviderError>>()?;
     for call in calls {
         let _ = event_sender.send(Event::ToolCallReceived { turn, call });
     }

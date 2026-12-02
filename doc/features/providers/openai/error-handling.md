@@ -20,7 +20,7 @@
 
 * User sends a message to OpenAI.
 * OpenAI reports `server_is_overloaded` with the message `Our servers are currently overloaded. Please try again later.` and requests a 353-second delay.
-* User sees `Request failed: Our servers are currently overloaded. Please try again later. Retrying in 4 seconds (retry 1 of 5). Provider requested a 353-second delay.`
+* User sees `Request failed: Our servers are currently overloaded. Please try again later. Provider requested a 353-second delay. Retrying in 4 seconds (retry 1 of 5).`
 * After 4 seconds, Shodan retries. OpenAI reports `server_is_overloaded` again.
 * User sees another retry error, this time for retry 2 of 5 after 6 seconds.
 * The second retry succeeds.
@@ -57,3 +57,17 @@
 * OpenAI reports that the account's billing limit has been reached.
 * User sees `Request failed` and the provider's explanation.
 * User sends another message after addressing billing and receives a response.
+
+### 6. User sees an OpenAI bad request explanation
+
+* User sends a message to OpenAI.
+* OpenAI rejects the request with `Bad Request`.
+* User sees `Request failed: Bad Request`.
+
+### 7. User recovers from overload after a completed tool
+
+* User asks OpenAI to read a file.
+* OpenAI receives the file contents, then reports `server_is_overloaded`.
+* Shodan retries and user receives a response.
+* User sends a follow-up message.
+* OpenAI receives the completed tool call and result.

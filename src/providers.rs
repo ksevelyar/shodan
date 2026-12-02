@@ -9,7 +9,52 @@ use std::{
 
 use futures_util::{Stream, StreamExt};
 
-use crate::application::ApplicationError;
+use crate::events::{Event, EventSender};
+
+#[derive(Debug)]
+pub enum ProviderError {
+    RecoverableRequest(String),
+    NonRecoverableRequest(String),
+    Recording(String),
+}
+
+impl std::fmt::Display for ProviderError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::RecoverableRequest(message)
+            | Self::NonRecoverableRequest(message)
+            | Self::Recording(message) => formatter.write_str(message),
+        }
+    }
+}
+
+impl std::error::Error for ProviderError {}
+
+pub(crate) async fn perform_openai_login(
+    home_directory: &Path,
+    input: tokio::sync::mpsc::UnboundedReceiver<String>,
+    events: &EventSender,
+    connection: &ProviderConnection,
+    authentication_address: &str,
+    clipboard_command: Option<&[String]>,
+) -> Result<(), ProviderError> {
+    openai::perform_login(
+        home_directory,
+        input,
+        events,
+        connection,
+        authentication_address,
+        clipboard_command,
+    )
+    .await
+    .map_err(ProviderError::NonRecoverableRequest)
+}
+
+pub(crate) fn default_retry_delays() -> Vec<std::time::Duration> {
+    [4, 6, 8, 10, 12]
+        .map(std::time::Duration::from_secs)
+        .to_vec()
+}
 
 pub(crate) async fn stream_response(
     provider: &Provider,
@@ -17,8 +62,62 @@ pub(crate) async fn stream_response(
     thinking_level: Option<crate::models::ThinkingLevel>,
     messages: &[crate::sessions::Message],
     turn: u64,
-    event_sender: &crate::events::EventSender,
+    event_sender: &EventSender,
+    retry_delays: &[std::time::Duration],
 ) {
+    let mut retries = 0;
+    loop {
+        let result = stream_response_attempt(
+            provider,
+            model,
+            thinking_level,
+            messages,
+            turn,
+            event_sender,
+        )
+        .await;
+        match result {
+            Ok(()) => return,
+            Err(ProviderError::RecoverableRequest(explanation)) => {
+                let Some(&delay) = retry_delays.get(retries) else {
+                    let _ = event_sender.send(Event::RetryExhausted {
+                        turn,
+                        explanation,
+                        retries,
+                    });
+                    return;
+                };
+                retries += 1;
+                let event = Event::RetryScheduled {
+                    turn,
+                    explanation,
+                    delay,
+                    retry_number: retries,
+                    retry_limit: retry_delays.len(),
+                };
+                if event_sender.send(event).is_err() {
+                    return;
+                }
+                tokio::time::sleep(delay).await;
+            }
+            Err(
+                error @ (ProviderError::NonRecoverableRequest(_) | ProviderError::Recording(_)),
+            ) => {
+                let _ = event_sender.send(Event::ProviderFailed { turn, error });
+                return;
+            }
+        }
+    }
+}
+
+async fn stream_response_attempt(
+    provider: &Provider,
+    model: &str,
+    thinking_level: Option<crate::models::ThinkingLevel>,
+    messages: &[crate::sessions::Message],
+    turn: u64,
+    event_sender: &EventSender,
+) -> Result<(), ProviderError> {
     match &provider.kind {
         ProviderKind::Llama { address } => {
             llama::stream_response(
@@ -30,7 +129,7 @@ pub(crate) async fn stream_response(
                 turn,
                 event_sender,
             )
-            .await;
+            .await
         }
         ProviderKind::Openai(openai) => {
             openai::stream_response(
@@ -42,21 +141,25 @@ pub(crate) async fn stream_response(
                 turn,
                 event_sender,
             )
-            .await;
+            .await
         }
     }
 }
 
-fn build_client(proxy: Option<&reqwest::Url>) -> Result<reqwest::Client, ApplicationError> {
+fn build_client(proxy: Option<&reqwest::Url>) -> Result<reqwest::Client, ProviderError> {
     let mut builder = reqwest::Client::builder().no_proxy();
     if let Some(proxy) = proxy {
         let proxy = reqwest::Proxy::all(proxy.clone()).map_err(|error| {
-            ApplicationError::Provider(format!("Failed to initialize provider client: {error}"))
+            ProviderError::NonRecoverableRequest(format!(
+                "Failed to initialize provider client: {error}"
+            ))
         })?;
         builder = builder.proxy(proxy);
     }
     builder.build().map_err(|error| {
-        ApplicationError::Provider(format!("Failed to initialize provider client: {error}"))
+        ProviderError::NonRecoverableRequest(format!(
+            "Failed to initialize provider client: {error}"
+        ))
     })
 }
 
@@ -129,7 +232,7 @@ impl Provider {
     }
 }
 
-pub(crate) fn build(settings: ProviderSettings) -> Result<Provider, ApplicationError> {
+pub(crate) fn build(settings: ProviderSettings) -> Result<Provider, ProviderError> {
     let connection = ProviderConnection {
         client: build_client(settings.proxy.as_ref())?,
         proxy: settings.proxy,
@@ -162,9 +265,9 @@ struct Recording {
 }
 
 impl Recording {
-    fn write_all(&mut self, bytes: &[u8]) -> Result<(), ApplicationError> {
+    fn write_all(&mut self, bytes: &[u8]) -> Result<(), ProviderError> {
         self.file.write_all(bytes).map_err(|error| {
-            ApplicationError::Recording(format!(
+            ProviderError::Recording(format!(
                 "Failed to write recording {}: {error}",
                 self.path.display()
             ))
@@ -176,14 +279,14 @@ impl ProviderConnection {
     async fn send(
         &self,
         request: reqwest::RequestBuilder,
-    ) -> Result<reqwest::Response, ApplicationError> {
+    ) -> Result<reqwest::Response, ProviderError> {
         request.send().await.map_err(|error| {
             let message = if self.proxy.is_some() {
                 "Request through the configured proxy failed"
             } else {
                 "Provider request failed"
             };
-            ApplicationError::Provider(format!("{message}: {error}"))
+            ProviderError::NonRecoverableRequest(format!("{message}: {error}"))
         })
     }
 
@@ -191,9 +294,11 @@ impl ProviderConnection {
         &self,
         path: &str,
         request: &serde_json::Value,
-    ) -> Result<(Vec<u8>, Option<Recording>), ApplicationError> {
+    ) -> Result<(Vec<u8>, Option<Recording>), ProviderError> {
         let body = serde_json::to_vec(request).map_err(|error| {
-            ApplicationError::Provider(format!("Cannot serialize provider request: {error}"))
+            ProviderError::NonRecoverableRequest(format!(
+                "Cannot serialize provider request: {error}"
+            ))
         })?;
         let Some(recording) = &self.recording else {
             return Ok((body, None));
@@ -210,7 +315,7 @@ impl ProviderConnection {
             .join(provider_name)
             .join(path.trim_matches('/').replace('/', "-"));
         std::fs::create_dir_all(&directory).map_err(|error| {
-            ApplicationError::Recording(format!(
+            ProviderError::Recording(format!(
                 "Failed to create recording directory {}: {error}",
                 directory.display()
             ))
@@ -222,13 +327,13 @@ impl ProviderConnection {
             .create_new(true)
             .open(&request_path)
             .map_err(|error| {
-                ApplicationError::Recording(format!(
+                ProviderError::Recording(format!(
                     "Failed to create recording {}: {error}",
                     request_path.display()
                 ))
             })?;
         request_file.write_all(&body).map_err(|error| {
-            ApplicationError::Recording(format!(
+            ProviderError::Recording(format!(
                 "Failed to write recording {}: {error}",
                 request_path.display()
             ))
@@ -238,7 +343,7 @@ impl ProviderConnection {
             .create_new(true)
             .open(&response_path)
             .map_err(|error| {
-                ApplicationError::Recording(format!(
+                ProviderError::Recording(format!(
                     "Failed to create recording {}: {error}",
                     response_path.display()
                 ))
@@ -255,7 +360,7 @@ impl ProviderConnection {
     async fn record_error_response(
         response: reqwest::Response,
         recording: Option<Recording>,
-    ) -> Result<(), ApplicationError> {
+    ) -> Result<(), ProviderError> {
         if recording.is_some() {
             let mut chunks = Self::record_stream(response, recording);
             while let Some(chunk) = chunks.next().await {
@@ -268,10 +373,12 @@ impl ProviderConnection {
     fn record_stream(
         response: reqwest::Response,
         mut recording: Option<Recording>,
-    ) -> impl Stream<Item = Result<impl AsRef<[u8]> + use<>, ApplicationError>> + use<> {
+    ) -> impl Stream<Item = Result<impl AsRef<[u8]> + use<>, ProviderError>> + use<> {
         response.bytes_stream().map(move |chunk| {
             let chunk = chunk.map_err(|error| {
-                ApplicationError::Provider(format!("Failed to read provider response: {error}"))
+                ProviderError::NonRecoverableRequest(format!(
+                    "Failed to read provider response: {error}"
+                ))
             })?;
             if let Some(recording) = &mut recording {
                 recording.write_all(&chunk)?;
@@ -294,19 +401,19 @@ impl SessionRecording {
         }
     }
 
-    fn next_sequence(&mut self) -> Result<u64, ApplicationError> {
+    fn next_sequence(&mut self) -> Result<u64, ProviderError> {
         let previous = match self.sequence {
             Some(sequence) => sequence,
             None => find_latest_sequence(&self.directory).map_err(|error| {
-                ApplicationError::Recording(format!(
+                ProviderError::Recording(format!(
                     "Failed to inspect recording directory {}: {error}",
                     self.directory.display()
                 ))
             })?,
         };
-        let sequence = previous.checked_add(1).ok_or_else(|| {
-            ApplicationError::Recording("Recording sequence exhausted".to_owned())
-        })?;
+        let sequence = previous
+            .checked_add(1)
+            .ok_or_else(|| ProviderError::Recording("Recording sequence exhausted".to_owned()))?;
         self.sequence = Some(sequence);
         Ok(sequence)
     }

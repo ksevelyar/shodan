@@ -1,6 +1,5 @@
-use super::ProviderConnection;
+use super::{ProviderConnection, ProviderError};
 use crate::{
-    application::ApplicationError,
     events::{Event, EventSender},
     models::ThinkingLevel,
     sessions::Message,
@@ -77,23 +76,17 @@ pub async fn stream_response(
     messages: &[Message],
     turn: u64,
     event_sender: &EventSender,
-) {
-    let result = async {
-        let events = post_messages(
-            connection,
-            address,
-            model,
-            thinking_level,
-            messages,
-            &connection.tools,
-        )
-        .await?;
-        read_provider_events(events, turn, event_sender).await
-    }
-    .await;
-    if let Err(error) = result {
-        let _ = event_sender.send(Event::RequestFailed { turn, error });
-    }
+) -> Result<(), ProviderError> {
+    let events = post_messages(
+        connection,
+        address,
+        model,
+        thinking_level,
+        messages,
+        &connection.tools,
+    )
+    .await?;
+    read_provider_events(events, turn, event_sender).await
 }
 
 async fn post_messages(
@@ -103,8 +96,7 @@ async fn post_messages(
     thinking_level: Option<ThinkingLevel>,
     messages: &[Message],
     available_tools: &[serde_json::Value],
-) -> Result<impl Stream<Item = Result<ServerSentEvent, ApplicationError>> + Unpin, ApplicationError>
-{
+) -> Result<impl Stream<Item = Result<ServerSentEvent, ProviderError>> + Unpin, ProviderError> {
     let messages = messages
         .iter()
         .filter_map(|message| match message {
@@ -112,18 +104,16 @@ async fn post_messages(
                 Some(serde_json::json!({"role": "system", "content": content}))
             }
             Message::User(content) => Some(serde_json::json!({"role": "user", "content": content})),
-            Message::Model {
+            Message::ModelResponse {
                 content,
                 tool_calls,
-                aborted: false,
                 ..
             } if tool_calls.is_empty() => {
                 Some(serde_json::json!({"role": "assistant", "content": content}))
             }
-            Message::Model {
+            Message::ModelResponse {
                 content,
                 tool_calls,
-                aborted: false,
                 ..
             } => {
                 let calls = tool_calls.iter().map(|call| serde_json::json!({"id": call.id, "type": "function", "function": {"name": call.name, "arguments": call.arguments}})).collect::<Vec<_>>();
@@ -136,7 +126,7 @@ async fn post_messages(
                     serde_json::json!({"role": "assistant", "content": content, "tool_calls": calls}),
                 )
             }
-            Message::Model { aborted: true, .. } | Message::FailedResponse(_) | Message::ApplicationError(_) => None,
+            Message::InterruptedModelResponse { .. } | Message::FailedResponse(_) | Message::ApplicationError(_) => None,
             Message::ToolResult { call_id, result } => {
                 let content = match result {
                     Ok(result) if result.parts.iter().all(|part| matches!(part, ResultPart::Text(_))) => serde_json::json!(result.display_text()),
@@ -175,7 +165,7 @@ async fn post_messages(
     if let Err(error) = response.error_for_status_ref() {
         let message = format!("Provider returned an error: {error}");
         ProviderConnection::record_error_response(response, recording).await?;
-        return Err(ApplicationError::Provider(message));
+        return Err(ProviderError::NonRecoverableRequest(message));
     }
 
     Ok(ProviderConnection::record_stream(response, recording)
@@ -183,18 +173,18 @@ async fn post_messages(
         .map(|event| {
             event.map_err(|error| match error {
                 eventsource_stream::EventStreamError::Transport(error) => error,
-                error => {
-                    ApplicationError::Provider(format!("Invalid provider event stream: {error}"))
-                }
+                error => ProviderError::NonRecoverableRequest(format!(
+                    "Invalid provider event stream: {error}"
+                )),
             })
         }))
 }
 
 async fn read_provider_events(
-    mut events: impl Stream<Item = Result<ServerSentEvent, ApplicationError>> + Unpin,
+    mut events: impl Stream<Item = Result<ServerSentEvent, ProviderError>> + Unpin,
     turn: u64,
     event_sender: &EventSender,
-) -> Result<(), ApplicationError> {
+) -> Result<(), ProviderError> {
     let mut usage = Usage::default();
     let mut tool_calls = std::collections::BTreeMap::<usize, PendingToolCall>::new();
     let mut finish_reason = None;
@@ -203,18 +193,18 @@ async fn read_provider_events(
         let event = event?;
         if event.data == "[DONE]" {
             if tool_calls.is_empty() && finish_reason.as_deref() == Some("tool_calls") {
-                return Err(ApplicationError::Provider(
+                return Err(ProviderError::NonRecoverableRequest(
                     "model response ended without the requested tool calls".to_owned(),
                 ));
             }
             if !tool_calls.is_empty() && finish_reason.as_deref() != Some("tool_calls") {
-                return Err(ApplicationError::Provider(
+                return Err(ProviderError::NonRecoverableRequest(
                     "model response ended with incomplete tool calls".to_owned(),
                 ));
             }
             for call in tool_calls.into_values() {
                 if call.id.is_empty() || call.name.is_empty() || call.arguments.is_empty() {
-                    return Err(ApplicationError::Provider(
+                    return Err(ProviderError::NonRecoverableRequest(
                         "model response contained an incomplete tool call".to_owned(),
                     ));
                 }
@@ -236,7 +226,7 @@ async fn read_provider_events(
             return Ok(());
         }
         let chunk: ResponseChunk = serde_json::from_str(&event.data).map_err(|error| {
-            ApplicationError::Provider(format!("Invalid provider response: {error}"))
+            ProviderError::NonRecoverableRequest(format!("Invalid provider response: {error}"))
         })?;
 
         if let Some(received_usage) = chunk.usage {
@@ -269,7 +259,7 @@ async fn read_provider_events(
             }
         }
     }
-    Err(ApplicationError::Provider(
+    Err(ProviderError::NonRecoverableRequest(
         "response stream ended before completion".to_owned(),
     ))
 }

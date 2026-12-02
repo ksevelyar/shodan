@@ -45,6 +45,22 @@ pub enum Event {
         call_id: String,
         result: Result<ToolOutput, String>,
     },
+    ProviderFailed {
+        turn: u64,
+        error: crate::providers::ProviderError,
+    },
+    RetryScheduled {
+        turn: u64,
+        explanation: String,
+        delay: Duration,
+        retry_number: usize,
+        retry_limit: usize,
+    },
+    RetryExhausted {
+        turn: u64,
+        explanation: String,
+        retries: usize,
+    },
     RequestFailed {
         turn: u64,
         error: ApplicationError,
@@ -90,7 +106,7 @@ pub(crate) async fn run_single_prompt_loop(
         }
     }
     match application.session.messages.last() {
-        Some(Message::Model { content, .. }) => Ok(content.clone()),
+        Some(Message::ModelResponse { content, .. }) => Ok(content.clone()),
         _ => panic!("completed conversation has a final model response"),
     }
 }
