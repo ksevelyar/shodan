@@ -20,7 +20,7 @@ async fn user_searches_file_contents() {
     );
     fs::write(path.join("src/main.rs"), content).expect("file can be written");
     let (output, _) =
-        run_tool_scenario("user_searches_file_contents", "grep", "Use grep once to search target/search-scenarios/user_searches_file_contents/src for fn main. Report the result.", "main.rs:1:fn main()").await;
+        run_tool_scenario("user_searches_file_contents", "grep", "Use grep once to search target/search-scenarios/user_searches_file_contents/src for fn main. Report the result.", "main.rs:4:[start").await;
     let lines: Vec<_> = output.lines().collect();
     assert_eq!(lines.len(), 4);
     assert_eq!(lines[0], "main.rs:1:fn main() {}   ");

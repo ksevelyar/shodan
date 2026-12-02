@@ -16,7 +16,7 @@
 
 * User asks the model to read a source file.
 * The model reads the file and continues its response.
-* User scrolls through the source file while the response continues.
+* User opens the read result and scrolls through the source file while the response continues.
 * The conversation stays at the user's scroll position.
 * User presses Ctrl-End and follows the response at the bottom.
 * User aborts the response.

@@ -113,7 +113,6 @@ pub fn prepare_scenario(directory: &str, scenario: &str) -> std::path::PathBuf {
 
 pub fn read_tool_history(screen: &ratatui::buffer::Buffer) -> String {
     (0..screen.area.height.saturating_sub(4))
-        .filter(|&row| screen[(0, row)].bg != ratatui::style::Color::Rgb(49, 45, 53))
         .map(|row| {
             (0..screen.area.width)
                 .map(|column| screen[(column, row)].symbol())

@@ -388,6 +388,9 @@ async fn interrupt_response_after_completed_tool(interruption: ResponseInterrupt
     let request = receive_request(&mut requests).await;
     send_response_bytes(&request, include_str!("fixtures/openai/tool-call.txt")).await;
     let request = receive_request(&mut requests).await;
+    application
+        .click_read("tests/features/fixtures/tools/user_reads_file/greeting.txt")
+        .await;
     let response = include_str!("fixtures/openai/chat.txt");
     let end = response
         .find("event: response.output_text.done")
@@ -570,7 +573,7 @@ async fn user_watches_model_thinking() {
             .map(|column| screen[(column, row - 1)].symbol())
             .collect::<String>();
         assert_eq!(preceding_line.trim(), "");
-        assert_eq!(screen[(0, row - 2)].bg, Color::Rgb(49, 45, 53));
+        assert_eq!(screen[(0, row - 2)].bg, Color::Rgb(38, 34, 41));
         let earlier_line = (0..screen.area.width)
             .map(|column| screen[(column, row - 3)].symbol())
             .collect::<String>();
@@ -852,7 +855,7 @@ async fn user_composes_message() {
         .expect("the user message is visible");
     for column in 0..screen.area.width {
         for message_row in row - 1..=row + 1 {
-            assert_eq!(screen[(column, message_row)].bg, Color::Rgb(49, 45, 53));
+            assert_eq!(screen[(column, message_row)].bg, Color::Rgb(38, 34, 41));
             if message_row != row {
                 assert_eq!(screen[(column, message_row)].symbol(), " ");
             }

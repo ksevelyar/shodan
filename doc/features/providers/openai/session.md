@@ -27,7 +27,7 @@
 
 * User starts an OpenAI session and asks Shodan to read `greeting.txt`.
 * The model requests the file and receives its contents.
-* User sees the tool call and result followed by the model response.
+* User sees the tool call and can open its result, followed by the model response.
 
 ### 4. User watches OpenAI thinking
 

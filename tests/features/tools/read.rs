@@ -1,3 +1,4 @@
+use crossterm::event::{MouseButton, MouseEventKind};
 use shodan::settings::build_settings;
 
 use super::{
@@ -117,16 +118,29 @@ fn assert_file_result_is_visible(screen: &ratatui::buffer::Buffer, tool_path: &s
         .map(|column| screen[(column, row - 2)].symbol())
         .collect::<String>();
     assert_eq!(call_line.trim(), format!("read {tool_path} 1-1"));
-    for column in 0..screen.area.width {
-        assert_eq!(
-            screen[(column, row)].bg,
-            ratatui::style::Color::Rgb(27, 22, 31)
-        );
-        assert_eq!(
-            screen[(column, row - 2)].bg,
-            ratatui::style::Color::Rgb(27, 22, 31)
-        );
+    for message_row in row - 3..=row + 1 {
+        for column in 0..screen.area.width {
+            assert_eq!(
+                screen[(column, message_row)].bg,
+                ratatui::style::Color::Rgb(38, 34, 41)
+            );
+            if message_row == row - 3 || message_row == row + 1 {
+                assert_eq!(screen[(column, message_row)].symbol(), " ");
+            }
+        }
     }
+}
+
+async fn select_read_result(application: &mut super::super::support::TestApplication, row: u16) {
+    application.scroll_mouse(MouseEventKind::Down(MouseButton::Left), 3, row);
+    application.scroll_mouse(MouseEventKind::Drag(MouseButton::Left), 7, row);
+    application.scroll_mouse(MouseEventKind::Up(MouseButton::Left), 7, row);
+    application
+        .wait_for_screen(|screen| {
+            screen[(3, row)].bg == ratatui::style::Color::Rgb(213, 170, 42)
+                && read_tool_history(screen).contains("1  Hello, Shodan!")
+        })
+        .await;
 }
 
 #[tokio::test]
@@ -189,14 +203,37 @@ async fn user_reads_file() {
         .expect("the tool path is text");
     let screen = application
         .wait_for_screen(|screen| {
-            let history = read_tool_history(screen);
-            history
-                .lines()
-                .any(|line| line.trim() == format!("read {tool_path} 1-1"))
-                && expected_tool_results
-                    .iter()
-                    .all(|expected| history.contains(expected))
+            read_tool_history(screen).contains(&format!("read {tool_path} 1-1"))
         })
+        .await;
+    assert!(!read_tool_history(&screen).contains("Hello, Shodan!"));
+    let row = (0..screen.area.height)
+        .find(|&row| {
+            (0..screen.area.width)
+                .map(|column| screen[(column, row)].symbol())
+                .collect::<String>()
+                .contains(&format!("read {tool_path} 1-1"))
+        })
+        .expect("the read request is visible");
+    application.scroll_mouse(MouseEventKind::Down(MouseButton::Left), 0, row);
+    application.scroll_mouse(MouseEventKind::Drag(MouseButton::Left), 4, row);
+    application.scroll_mouse(MouseEventKind::Up(MouseButton::Left), 4, row);
+    let screen = application
+        .wait_for_screen(|screen| screen[(0, row)].bg == ratatui::style::Color::Rgb(213, 170, 42))
+        .await;
+    assert!(!read_tool_history(&screen).contains("Hello, Shodan!"));
+    application.scroll_mouse(MouseEventKind::Down(MouseButton::Left), 0, row);
+    application.scroll_mouse(MouseEventKind::Up(MouseButton::Left), 0, row);
+    let screen = application
+        .wait_for_screen(|screen| read_tool_history(screen).contains("1  Hello, Shodan!"))
+        .await;
+    assert_file_result_is_visible(&screen, tool_path);
+    let result_row = row + 2;
+    select_read_result(&mut application, result_row).await;
+    application.scroll_mouse(MouseEventKind::Down(MouseButton::Left), 5, result_row);
+    application.scroll_mouse(MouseEventKind::Up(MouseButton::Left), 5, result_row);
+    application
+        .wait_for_screen(|screen| !read_tool_history(screen).contains("1  Hello, Shodan!"))
         .await;
     send_scenario_response(&second_request, "user_reads_file", 2).await;
     let expected_responses: &[&str] = &["The exact contents", "Hello, Shodan!"];
@@ -208,7 +245,6 @@ async fn user_reads_file() {
                 .all(|expected| screen.contains(expected))
         })
         .await;
-    assert_file_result_is_visible(&screen, tool_path);
 }
 
 #[tokio::test]
@@ -229,36 +265,36 @@ async fn user_reads_multiple_files() {
     let screen = application
         .wait_for_screen(|screen| read_history(screen).contains("read src/events.rs"))
         .await;
-    let mut previous_row = 0;
     for path in [
         "doc/architecture.md",
         "src/application.rs",
         "src/chats.rs",
         "src/events.rs",
     ] {
-        let heading_prefix = format!("read {path} 1-");
-        let row = (previous_row..screen.area.height - 4)
-            .find(|&row| {
-                (0..screen.area.width)
-                    .map(|column| screen[(column, row)].symbol())
-                    .collect::<String>()
-                    .trim()
-                    .starts_with(&heading_prefix)
-            })
-            .expect("the file request and actual line range are visible");
-        let separator = (0..screen.area.width)
-            .map(|column| screen[(column, row + 1)].symbol())
-            .collect::<String>();
-        assert_eq!(separator.trim(), "");
-        let result = (0..screen.area.width)
-            .map(|column| screen[(column, row + 2)].symbol())
-            .collect::<String>();
-        assert!(
-            result.trim_start().starts_with("1  "),
-            "{heading_prefix}: {result}"
-        );
-        previous_row = row + 1;
+        assert!(read_history(&screen).contains(&format!("read {path} 1-")));
     }
+    assert!(!read_history(&screen).contains("1  # Architecture"));
+    application.click_read("doc/architecture.md").await;
+    let screen = application
+        .wait_for_screen(|screen| read_history(screen).contains("1  # Architecture"))
+        .await;
+    assert!(!read_history(&screen).contains("1  use std::{io, time::Duration};"));
+    application.click_read("src/events.rs").await;
+    application
+        .wait_for_screen(|screen| {
+            let history = read_history(screen);
+            history.contains("1  # Architecture")
+                && history.contains("1  use std::{io, time::Duration};")
+        })
+        .await;
+    application.click_read("doc/architecture.md").await;
+    application
+        .wait_for_screen(|screen| {
+            let history = read_history(screen);
+            !history.contains("1  # Architecture")
+                && history.contains("1  use std::{io, time::Duration};")
+        })
+        .await;
 }
 
 #[tokio::test]
@@ -326,17 +362,13 @@ async fn user_reads_part_of_file() {
     let tool_path = expected_arguments["path"]
         .as_str()
         .expect("the tool path is text");
+    application.click_read(tool_path).await;
     let screen = application
-        .wait_for_screen(|screen| {
-            let history = read_tool_history(screen);
-            history
-                .lines()
-                .any(|line| line.trim() == format!("read {tool_path} 2-2"))
-                && expected_tool_results
-                    .iter()
-                    .all(|expected| history.contains(expected))
-        })
+        .wait_for_screen(|screen| read_tool_history(screen).contains("2  Second line"))
         .await;
+    let history = read_tool_history(&screen);
+    assert!(history.contains("offset=2"));
+    assert!(history.contains("limit=1"));
     send_scenario_response(&second_request, "user_reads_part_of_file", 2).await;
     let expected_responses: &[&str] = &["Line 2 is:", "Second line"];
     application
@@ -376,6 +408,7 @@ async fn user_scrolls_through_file_read_and_aborts_response() {
     application
         .wait_for_screen(|screen| read_history(screen).contains("Biggest technical debt"))
         .await;
+    application.click_read("src/events.rs").await;
     let screen = application
         .wait_for_screen(|screen| {
             read_history(screen).contains("chats::apply_event(application, event)")
@@ -453,6 +486,9 @@ async fn user_reads_source_file() {
         output["output"],
         include_str!("../fixtures/tools/user_reads_source_file/fibonacci.rs")
     );
+    application
+        .click_read("tests/features/fixtures/tools/user_reads_source_file/fibonacci.rs")
+        .await;
     let screen = application
         .wait_for_screen(|screen| {
             read_history(screen).contains("1  fn fibonacci(number: u32) -> u64 {")
@@ -641,6 +677,7 @@ async fn user_asks_model_to_describe_image_with_one_word() {
         bytes,
         std::fs::read(path).expect("image fixture is readable")
     );
+    application.click_read(path).await;
     application
         .wait_for_screen(|screen| {
             let history = read_history(screen);
@@ -708,6 +745,7 @@ async fn verify_converted_image(
         .expect("image is JPEG");
     assert_eq!(decoded.dimensions(), output_dimensions);
     let output = format!("{}x{}", output_dimensions.0, output_dimensions.1);
+    application.click_read(path).await;
     application
         .wait_for_screen(|screen| {
             let history = read_history(screen);
