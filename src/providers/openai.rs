@@ -1,3 +1,5 @@
+pub(crate) const CONTEXT_BUDGET: u64 = 272_000;
+
 use std::{
     fs::{self, OpenOptions},
     io::{self, Write},
@@ -545,6 +547,7 @@ fn finish_response(
     });
     let _ = event_sender.send(Event::ResponseEnded {
         turn,
+        usage_available: true,
         prompt_tokens: response.usage.input_tokens,
         completion_tokens: response.usage.output_tokens,
         cached_tokens: response.usage.input_tokens_details.cached_tokens,

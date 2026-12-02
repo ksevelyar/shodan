@@ -14,6 +14,10 @@ use crate::{
 };
 
 pub enum Event {
+    ContextBudgetReceived {
+        generation: u64,
+        budget: Option<u64>,
+    },
     McpRecordingFailed(String),
     LoginMessage(String),
     LoginSucceeded,
@@ -39,6 +43,7 @@ pub enum Event {
         prompt_tokens: u64,
         completion_tokens: u64,
         cached_tokens: u64,
+        usage_available: bool,
     },
     ToolCompleted {
         turn: u64,

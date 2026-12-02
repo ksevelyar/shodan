@@ -1398,6 +1398,16 @@ fn draw_status(
         format_count(sent),
         format_count(statistics.completion_tokens)
     );
+    let context = statistics
+        .context_usage
+        .zip(session.context_budget)
+        .map_or_else(String::new, |(usage, budget)| {
+            let percentage =
+                (u128::from(usage) * 100 + u128::from(budget) / 2) / u128::from(budget);
+            let rounded_budget = budget.saturating_add(500) / 1000;
+            format!(" CX{percentage}%/{rounded_budget}k")
+        });
+    let left = format!("{left}{context}");
     let model = session.get_selected_model();
     let thinking_level = model.thinking_level.map_or_else(String::new, |level| {
         format!(" {}", level.as_provider_value())

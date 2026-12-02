@@ -9,6 +9,64 @@ use crossterm::event::KeyCode;
 use shodan::settings::build_settings;
 
 #[tokio::test]
+async fn user_views_llama_context_usage_as_responses_replace_it() {
+    let (address, mut requests) = RecordedProvider::new()
+        .with_context_metadata()
+        .start()
+        .await;
+    let home = create_home(serde_json::json!({
+        "default_provider": "llama",
+        "providers": {"llama": {"address": address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [{"name": "Inkling-2-Mini-UD-IQ3_XXS", "thinking_level": "low"}]}}
+    }));
+    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
+    let mut application = run_test_application(settings);
+    application.send_message(&format!(
+        "Summarize this architecture in one sentence:\n{}",
+        include_str!("../../doc/architecture.md")
+    ));
+    let request = receive_request(&mut requests).await;
+    send_response_bytes(
+        &request,
+        include_str!("fixtures/llama/chat/inkling-architecture.txt"),
+    )
+    .await;
+    application
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑1k ↓272 CH0% CX3%/66k"))
+        .await;
+    application.send_message(&format!(
+        "Review this chat implementation against the architecture:\n{}",
+        include_str!("../../src/chats.rs")
+    ));
+    let request = receive_request(&mut requests).await;
+    send_response_bytes(
+        &request,
+        include_str!("fixtures/llama/chat/inkling-chat-review.txt"),
+    )
+    .await;
+    application
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑4k ↓784 CH25% CX8%/66k"))
+        .await;
+}
+
+#[tokio::test]
+async fn user_chats_when_context_metadata_is_unavailable() {
+    let (address, mut requests) = RecordedProvider::new().start().await;
+    let home = create_home(serde_json::json!({
+        "default_provider": "llama",
+        "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
+    }));
+    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
+    let mut application = run_test_application(settings);
+    application.send_message("Hello");
+    let request = receive_request(&mut requests).await;
+    send_recorded_response(&request).await;
+    let screen = application
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑82 ↓383 CH0%"))
+        .await;
+    assert!(!read_bottom_line(&screen).contains("CX"));
+}
+
+#[tokio::test]
 async fn user_views_rounded_cache_hits() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;
     let home = create_home(serde_json::json!({

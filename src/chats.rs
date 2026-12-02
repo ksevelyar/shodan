@@ -101,6 +101,15 @@ fn finish_login(application: &mut Application) {
     application.mode = crate::settings::Mode::Interactive;
 }
 
+fn fail_login(application: &mut Application, error: String) {
+    application.active_request = None;
+    application.pending_authorization = None;
+    application
+        .session
+        .messages
+        .push(Message::ApplicationError(error));
+}
+
 fn handle_failed_request(
     application: &mut Application,
     error: ApplicationError,
@@ -168,17 +177,23 @@ fn finish_response(
     prompt_tokens: u64,
     completion_tokens: u64,
     cached_tokens: u64,
+    usage_available: bool,
 ) -> Result<(), ApplicationError> {
     application.active_request = None;
+    crate::application::refresh_context_budget(application);
     let response_time = application
         .response_started
         .map(|started| started.elapsed());
-    let Some(tool_calls) = application.session.complete_response(
+    let tool_calls = application.session.complete_response(
         prompt_tokens,
         completion_tokens,
         cached_tokens,
         response_time,
-    ) else {
+    );
+    if !usage_available {
+        application.session.statistics.context_usage = None;
+    }
+    let Some(tool_calls) = tool_calls else {
         return application.session.save(false);
     };
     if tool_calls.is_empty() {
@@ -192,25 +207,35 @@ fn finish_response(
     Ok(())
 }
 
+fn schedule_retry(
+    application: &mut Application,
+    explanation: &str,
+    delay: std::time::Duration,
+    retry_number: usize,
+    retry_limit: usize,
+) -> Result<(), ApplicationError> {
+    application
+        .session
+        .schedule_retry(explanation, delay, retry_number, retry_limit)
+}
+
 pub(crate) fn apply_event(
     application: &mut Application,
     event: Event,
 ) -> Result<(), ApplicationError> {
     match event {
+        Event::ContextBudgetReceived { generation, budget }
+            if generation == application.context_budget_generation =>
+        {
+            application.session.context_budget = budget;
+        }
         Event::McpRecordingFailed(message) => return Err(ApplicationError::Recording(message)),
         Event::LoginMessage(message) => application
             .session
             .messages
             .push(Message::FailedResponse(message)),
         Event::LoginSucceeded => finish_login(application),
-        Event::LoginFailed(error) => {
-            application.active_request = None;
-            application.pending_authorization = None;
-            application
-                .session
-                .messages
-                .push(Message::ApplicationError(error));
-        }
+        Event::LoginFailed(error) => fail_login(application, error),
         Event::MessageDelta { turn, content }
             if turn == application.session.turn && application.response_started.is_some() =>
         {
@@ -252,8 +277,15 @@ pub(crate) fn apply_event(
             prompt_tokens,
             completion_tokens,
             cached_tokens,
+            usage_available,
         } if turn == application.session.turn && application.response_started.is_some() => {
-            finish_response(application, prompt_tokens, completion_tokens, cached_tokens)?;
+            finish_response(
+                application,
+                prompt_tokens,
+                completion_tokens,
+                cached_tokens,
+                usage_available,
+            )?;
         }
         Event::ToolCompleted {
             turn,
@@ -269,9 +301,7 @@ pub(crate) fn apply_event(
             retry_number,
             retry_limit,
         } if turn == application.session.turn && application.response_started.is_some() => {
-            application
-                .session
-                .schedule_retry(&explanation, delay, retry_number, retry_limit)?;
+            schedule_retry(application, &explanation, delay, retry_number, retry_limit)?;
         }
         Event::RetryExhausted {
             turn,
