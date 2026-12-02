@@ -49,6 +49,18 @@ impl Input {
         true
     }
 
+    pub(crate) fn text(&self) -> &str {
+        &self.text
+    }
+
+    pub(crate) fn replace_text(&mut self, text: String) {
+        self.cursor = text.len();
+        self.text = text;
+        self.history_position = None;
+        self.draft.clear();
+        self.scroll = 0;
+    }
+
     pub(crate) fn queue_message(&mut self) {
         if self.is_empty() {
             return;

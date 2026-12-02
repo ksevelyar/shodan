@@ -1,4 +1,5 @@
 mod edit;
+mod editor;
 mod input;
 mod markdown;
 mod theme;
@@ -204,6 +205,7 @@ pub struct Interface<BackendType: Backend, EventSource> {
 
 struct InterfaceState {
     input: Input,
+    error: Option<String>,
     scroll_from_bottom: usize,
     maximum_scroll: usize,
     selection: Option<ScreenSelection>,
@@ -250,6 +252,7 @@ where
         formatted_messages: FormattedMessages::default(),
         state: InterfaceState {
             input: Input::default(),
+            error: None,
             scroll_from_bottom: usize::MAX,
             maximum_scroll: 0,
             selection: None,
@@ -375,6 +378,35 @@ pub(crate) fn restore_queued_input<BackendType: Backend, EventSource>(
     interface.state.input.restore_queued_message();
 }
 
+pub(crate) async fn edit_input<BackendType: Backend, EventSource>(
+    interface: &mut Interface<BackendType, EventSource>,
+) -> Result<(), ApplicationError>
+where
+    BackendType::Error: Send + Sync + 'static,
+{
+    let Some(editor) = std::env::var_os("EDITOR").filter(|value| !value.is_empty()) else {
+        interface.state.error = Some("EDITOR is not set".to_owned());
+        return Ok(());
+    };
+    let managed = interface.terminal_session.is_some();
+    restore_terminal(interface)?;
+    let result = editor::edit_input(&editor, interface.state.input.text()).await;
+    if managed {
+        interface.terminal_session = Some(TerminalSession::start().map_err(|error| {
+            ApplicationError::Terminal(format!("Failed to resume terminal: {error}"))
+        })?);
+        let area = interface.terminal.get_frame().area();
+        interface.terminal.resize(area).map_err(|error| {
+            ApplicationError::Terminal(format!("Failed to redraw terminal: {error}"))
+        })?;
+    }
+    match result {
+        Ok(text) => interface.state.input.replace_text(text),
+        Err(error) => interface.state.error = Some(error),
+    }
+    Ok(())
+}
+
 pub(crate) fn scroll_to_bottom<BackendType: Backend, EventSource>(
     interface: &mut Interface<BackendType, EventSource>,
 ) {
@@ -412,6 +444,7 @@ pub(crate) fn prepend_response<BackendType: Backend, EventSource>(
 pub(crate) enum Action {
     Exit,
     Submit,
+    EditInput,
     Abort,
     SwitchPrompt,
     SwitchModel,
@@ -453,6 +486,9 @@ pub(crate) fn handle_input<BackendType: Backend, EventSource>(
     messages: &[Message],
 ) -> Option<Action> {
     let state = &mut interface.state;
+    if matches!(input, InterfaceInput::Key(_) | InterfaceInput::Paste(_)) {
+        state.error = None;
+    }
     match input {
         InterfaceInput::Exit => Some(Action::Exit),
         InterfaceInput::Key(key)
@@ -513,6 +549,9 @@ fn handle_key(state: &mut InterfaceState, key: KeyEvent, messages: &[Message]) -
         KeyCode::Esc => return Some(Action::Abort),
         KeyCode::Tab if key.modifiers.is_empty() => return Some(Action::SwitchPrompt),
         KeyCode::Enter => return Some(Action::Submit),
+        KeyCode::Char('e') if key.modifiers == KeyModifiers::CONTROL => {
+            return Some(Action::EditInput);
+        }
         KeyCode::Char(' ') if key.modifiers == KeyModifiers::CONTROL => {
             return Some(Action::SwitchModel);
         }
@@ -1372,7 +1411,14 @@ fn draw_interface(
         );
     }
     state.input.draw(frame, areas[2]);
-    draw_status(frame, areas[4], statistics, response_started, session);
+    if let Some(error) = &state.error {
+        frame.render_widget(
+            Paragraph::new(error.as_str()).style(Style::default().fg(Color::from(Palette::Error))),
+            areas[4],
+        );
+    } else {
+        draw_status(frame, areas[4], statistics, response_started, session);
+    }
 }
 
 fn draw_status(

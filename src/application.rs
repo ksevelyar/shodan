@@ -265,9 +265,13 @@ pub(crate) async fn handle_action<BackendType: Backend, EventSource>(
     application: &mut Application,
     interface: &mut Interface<BackendType, EventSource>,
     action: Option<interface::Action>,
-) -> Result<bool, ApplicationError> {
+) -> Result<bool, ApplicationError>
+where
+    BackendType::Error: Send + Sync + 'static,
+{
     match action {
         Some(interface::Action::Exit) => return Ok(true),
+        Some(interface::Action::EditInput) => interface::edit_input(interface).await?,
         Some(interface::Action::Abort) => {
             chats::abort_response(application)?;
             interface::restore_queued_input(interface);

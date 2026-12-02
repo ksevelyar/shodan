@@ -129,6 +129,169 @@ async fn user_recovers_queued_message_after_provider_failure() {
         .await;
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn user_edits_input_in_external_editor() {
+    verify_editor(
+        Some("#!/bin/sh\n[ \"$(cat \"$1\")\" = first ] || exit 1\nprintf 'editor ready\\n'\nIFS= read -r line\n[ \"$line\" = edited ] || exit 1\nprintf 'first\\nsecond  \\n\\n' > \"$1\"\n"),
+        "second",
+        "first\nsecond  ",
+        false,
+        true,
+    ).await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn user_opens_editor_without_configuring_it() {
+    verify_editor(None, "EDITOR is not set", "first", false, false).await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn user_encounters_editor_failure() {
+    verify_editor(
+        Some("#!/bin/sh\nprintf changed > \"$1\"\nexit 1\n"),
+        "Editor exited unsuccessfully",
+        "first",
+        false,
+        false,
+    )
+    .await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn user_edits_input_while_message_is_queued() {
+    verify_editor(
+        Some("#!/bin/sh\nprintf 'first\\nsecond\\n' > \"$1\"\n"),
+        "second",
+        "follow up\nfirst\nsecond",
+        true,
+        false,
+    )
+    .await;
+}
+
+#[cfg(unix)]
+async fn verify_editor(
+    editor_script: Option<&str>,
+    expected_output: &str,
+    expected_message: &str,
+    queued: bool,
+    interactive: bool,
+) {
+    use std::{
+        io::{Read, Write},
+        os::unix::fs::PermissionsExt,
+    };
+
+    let (address, mut requests) = RecordedProvider::new().start().await;
+    let home = create_home(serde_json::json!({
+        "default_provider": "llama",
+        "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
+    }));
+    let editor = home.path().join("editor");
+    if let Some(script) = editor_script {
+        std::fs::write(&editor, script).expect("editor is written");
+        std::fs::set_permissions(&editor, std::fs::Permissions::from_mode(0o700))
+            .expect("editor is executable");
+    }
+    let terminal = portable_pty::native_pty_system()
+        .openpty(portable_pty::PtySize {
+            rows: 24,
+            cols: 120,
+            pixel_width: 0,
+            pixel_height: 0,
+        })
+        .expect("terminal opens");
+    let mut command = portable_pty::CommandBuilder::new(env!("CARGO_BIN_EXE_shodan"));
+    command.env("HOME", home.path());
+    command.env("TERM", "xterm-256color");
+    if editor_script.is_some() {
+        command.env("EDITOR", &editor);
+    } else {
+        command.env_remove("EDITOR");
+    }
+    let mut process = terminal
+        .slave
+        .spawn_command(command)
+        .expect("Shodan starts");
+    let mut reader = terminal
+        .master
+        .try_clone_reader()
+        .expect("terminal is readable");
+    let mut writer = terminal.master.take_writer().expect("terminal is writable");
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+    std::thread::spawn(move || {
+        let mut buffer = [0; 4096];
+        while let Ok(size) = reader.read(&mut buffer) {
+            if size == 0 || sender.send(buffer[..size].to_vec()).is_err() {
+                break;
+            }
+        }
+    });
+    let mut output = Vec::new();
+    wait_for_terminal_output(&mut receiver, &mut output, b"\x1b[>1u").await;
+    if queued {
+        writer.write_all(b"initial\r").expect("user sends message");
+        writer.flush().expect("terminal input is sent");
+        let _request = receive_request(&mut requests).await;
+        writer
+            .write_all(b"follow up\r")
+            .expect("user queues message");
+    }
+    writer.write_all(b"first\x05").expect("user opens editor");
+    writer.flush().expect("terminal input is sent");
+    if interactive {
+        wait_for_terminal_output(&mut receiver, &mut output, b"editor ready").await;
+        writer.write_all(b"edited\n").expect("user edits in editor");
+        writer.flush().expect("terminal input is sent");
+    }
+    wait_for_terminal_output(&mut receiver, &mut output, expected_output.as_bytes()).await;
+    if queued {
+        writer.write_all(b"\x1b").expect("user aborts response");
+        writer.flush().expect("terminal input is sent");
+        wait_for_terminal_output(&mut receiver, &mut output, b"Request was aborted").await;
+    }
+    writer.write_all(b"\r").expect("user submits message");
+    writer.flush().expect("terminal input is sent");
+    let request = receive_request(&mut requests).await;
+    let messages = request.body["messages"]
+        .as_array()
+        .expect("messages are an array");
+    assert_eq!(
+        messages.last().expect("message exists")["content"],
+        expected_message
+    );
+    writer.write_all(&[3]).expect("user exits");
+    writer.flush().expect("terminal input is sent");
+    assert!(process.wait().expect("Shodan exits").success());
+}
+
+#[cfg(unix)]
+async fn wait_for_terminal_output(
+    receiver: &mut tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>,
+    output: &mut Vec<u8>,
+    expected: &[u8],
+) {
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while !output
+            .windows(expected.len())
+            .any(|window| window == expected)
+        {
+            output.extend(receiver.recv().await.expect("terminal remains open"));
+        }
+    })
+    .await
+    .unwrap_or_else(|_| {
+        panic!(
+            "expected terminal output: {}",
+            String::from_utf8_lossy(output)
+        )
+    });
+}
+
 #[tokio::test]
 async fn user_edits_message_with_horizontal_arrow_keys() {
     let (server_address, _requests) = RecordedProvider::new().start().await;
