@@ -341,6 +341,8 @@ impl OpenaiError {
 enum ResponseEvent {
     #[serde(rename = "response.output_text.delta")]
     OutputTextDelta { delta: String },
+    #[serde(rename = "response.reasoning_summary_part.added")]
+    ReasoningSummaryPartAdded,
     #[serde(rename = "response.reasoning_summary_text.delta")]
     ReasoningSummaryDelta { delta: String },
     #[serde(rename = "response.completed")]
@@ -440,6 +442,8 @@ pub(crate) async fn stream_response(
         return Err(classify_error_response(response, recording).await?);
     }
     let mut events = super::ProviderConnection::record_stream(response, recording).eventsource();
+    let mut has_thinking = false;
+    let mut new_thinking_part = false;
     while let Some(event) = events.next().await {
         let event = event.map_err(|error| match error {
             eventsource_stream::EventStreamError::Transport(error) => error,
@@ -457,11 +461,20 @@ pub(crate) async fn stream_response(
                     content: delta,
                 });
             }
+            ResponseEvent::ReasoningSummaryPartAdded => {
+                new_thinking_part = has_thinking;
+            }
             ResponseEvent::ReasoningSummaryDelta { delta } => {
-                let _ = event_sender.send(Event::ThinkingDelta {
-                    turn,
-                    content: delta,
-                });
+                if !delta.is_empty() {
+                    let content = if new_thinking_part {
+                        format!("\n\n{delta}")
+                    } else {
+                        delta
+                    };
+                    has_thinking = true;
+                    new_thinking_part = false;
+                    let _ = event_sender.send(Event::ThinkingDelta { turn, content });
+                }
             }
             ResponseEvent::Completed { response } => {
                 return finish_response(response, turn, event_sender);

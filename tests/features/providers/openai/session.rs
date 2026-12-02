@@ -214,6 +214,48 @@ async fn user_watches_openai_thinking() {
 }
 
 #[tokio::test]
+async fn user_watches_separate_openai_thinking_blocks() {
+    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let home = create_openai_home(&address);
+    let settings =
+        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
+    let mut application = run_test_application(settings);
+    application.send_message("Check line breaks");
+    let request = receive_request(&mut requests).await;
+    send_response_bytes(
+        &request,
+        include_str!("../../fixtures/openai/thinking_parts.txt"),
+    )
+    .await;
+    let screen = application
+        .wait_for_screen(|screen| read_history(screen).contains("Checking thinking line breaks"))
+        .await;
+    let rows: Vec<String> = (0..screen.area.height)
+        .map(|row| {
+            (0..screen.area.width)
+                .map(|column| screen[(column, row)].symbol())
+                .collect::<String>()
+                .trim()
+                .to_owned()
+        })
+        .collect();
+    let first = rows
+        .iter()
+        .position(|row| row == "Checking markdown line breaks")
+        .expect("the first thinking block is formatted");
+    assert_eq!(rows[first + 1], "");
+    assert_eq!(rows[first + 2], "Checking thinking line breaks");
+    for row in [first, first + 2] {
+        let row = u16::try_from(row).expect("the thinking fits in the terminal");
+        assert!(
+            screen[(0, row)]
+                .modifier
+                .contains(ratatui::style::Modifier::BOLD)
+        );
+    }
+}
+
+#[tokio::test]
 async fn user_continues_after_openai_thinking() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
     let home = create_openai_home(&address);

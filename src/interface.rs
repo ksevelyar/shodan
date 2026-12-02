@@ -991,13 +991,26 @@ fn format_conversation_section(
         );
     if markdown_message {
         let message_style = if user {
-            style.fg(Color::from(Palette::Cyan))
+            style
+                .fg(Color::from(Palette::ConversationText))
+                .bg(Color::from(Palette::UserMessageBackground))
         } else if matches!(message, Message::System(_)) {
             style.fg(Color::from(Palette::Yellow))
         } else {
             style
         };
-        markdown::format_markdown(content, message_style, width)
+        let mut lines = markdown::format_markdown(content, message_style, width);
+        if user {
+            let padding = Line::from(Span::styled(" ".repeat(width), message_style));
+            lines.insert(0, padding.clone());
+            lines.push(padding);
+        }
+        if !user && !matches!(message, Message::System(_)) && style.fg.is_none() {
+            for line in &mut lines {
+                line.style = line.style.fg(Color::from(Palette::ConversationText));
+            }
+        }
+        lines
     } else {
         wrap_message_section(content, style, width)
     }

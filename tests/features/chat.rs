@@ -145,7 +145,7 @@ async fn user_reads_markdown_in_message() {
     assert!(screen[(0, row)].modifier.contains(Modifier::BOLD));
     assert!(screen[(11, row)].modifier.contains(Modifier::BOLD));
     assert!(!screen[(16, row)].modifier.contains(Modifier::ITALIC));
-    assert_eq!(screen[(22, row)].fg, Color::Rgb(84, 198, 181));
+    assert_eq!(screen[(22, row)].fg, Color::Rgb(200, 195, 185));
 }
 
 #[tokio::test]
@@ -570,8 +570,9 @@ async fn user_watches_model_thinking() {
             .map(|column| screen[(column, row - 1)].symbol())
             .collect::<String>();
         assert_eq!(preceding_line.trim(), "");
+        assert_eq!(screen[(0, row - 2)].bg, Color::Rgb(49, 45, 53));
         let earlier_line = (0..screen.area.width)
-            .map(|column| screen[(column, row - 2)].symbol())
+            .map(|column| screen[(column, row - 3)].symbol())
             .collect::<String>();
         assert_ne!(earlier_line.trim(), "");
         for column in 0..text.len() {
@@ -850,7 +851,12 @@ async fn user_composes_message() {
         .find(|&row| screen[(0, row)].symbol() == "H")
         .expect("the user message is visible");
     for column in 0..screen.area.width {
-        assert_eq!(screen[(column, row)].bg, Color::Rgb(27, 22, 31));
+        for message_row in row - 1..=row + 1 {
+            assert_eq!(screen[(column, message_row)].bg, Color::Rgb(49, 45, 53));
+            if message_row != row {
+                assert_eq!(screen[(column, message_row)].symbol(), " ");
+            }
+        }
     }
 }
 
