@@ -717,6 +717,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
+name = "ego-tree"
+version = "0.11.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7bd50d24b1b75aa817bb0339cb9f2e0e664bdfab1e160a69a0fda9145b77fab2"
+
+[[package]]
 name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1054,15 +1060,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
-name = "html2text"
-version = "0.17.4"
+name = "htmd"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "31e981cc9b710410461bf2e474b54da9ccb2fa3212936295bc5c02cb09f3d3f2"
+checksum = "d70f7abdc99b25529b315f3502e1f169307baa670c606ef1a4fe28967e0ce2bd"
 dependencies = [
+ "ego-tree",
  "html5ever",
- "tendril",
- "thiserror 2.0.21",
- "unicode-width",
 ]
 
 [[package]]
@@ -2953,7 +2957,7 @@ dependencies = [
  "eventsource-stream",
  "futures-util",
  "globset",
- "html2text",
+ "htmd",
  "ignore",
  "image",
  "portable-pty",

@@ -1,13 +1,16 @@
-use std::{io::Write, path::PathBuf, time::Duration};
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use futures_util::StreamExt;
-use html2text::render::TextDecorator;
+use htmd::element_handler::{Context, ContextKind, Element, Handlers};
 use serde::Deserialize;
 
 const MAXIMUM_DOWNLOAD_BYTES: usize = 10 * 1024 * 1024;
 const MAXIMUM_INLINE_BYTES: usize = 15 * 1024;
 const MAXIMUM_INLINE_LINES: usize = 300;
-const HTML_RENDER_WIDTH: usize = 120;
 
 #[derive(Deserialize)]
 pub(super) struct Arguments {
@@ -102,13 +105,13 @@ fn prepare_result(
     let json = media_type == "application/json" || media_type.ends_with("+json");
     let html = media_type == "text/html" || media_type == "application/xhtml+xml";
     if !json && !html && !media_type.starts_with("text/") {
-        let path = save_response(&content)?;
+        let path = save_response(&content, url)?;
         return Ok(format!("{header}\nSaved response to {}", path.display()));
     }
     let content = match String::from_utf8(content) {
         Ok(content) => content,
         Err(error) => {
-            let path = save_response(&error.into_bytes())?;
+            let path = save_response(&error.into_bytes(), url)?;
             return Ok(format!(
                 "{header}\nResponse is not UTF-8. Saved original response to {}",
                 path.display()
@@ -131,7 +134,7 @@ fn prepare_result(
     if preview_end == content.len() {
         return Ok(format!("{header}\n\n{content}"));
     }
-    let path = save_response(content.as_bytes())?;
+    let path = save_response(content.as_bytes(), url)?;
     Ok(format!(
         "{header}\nSaved complete response to {}. Use read to inspect it.\n\n{}",
         path.display(),
@@ -140,119 +143,60 @@ fn prepare_result(
 }
 
 fn convert_html_to_text(content: &str, base: &reqwest::Url) -> Result<String, String> {
-    let configuration = html2text::config::with_decorator(InlineLinks::default())
-        .raw_mode(true)
-        .no_link_wrapping()
-        .allow_width_overflow();
-    let document = configuration
-        .parse_html(content.as_bytes())
-        .map_err(|error| format!("Failed to parse HTML: {error}"))?;
-    let mut nodes = vec![document.document.clone()];
-    while let Some(node) = nodes.pop() {
-        if let html2text::Element { name, attrs, .. } = &node.data
-            && name.local == html2text::local_name!("a")
-        {
-            for attribute in &mut *attrs.borrow_mut() {
-                if attribute.name.local == html2text::local_name!("href")
-                    && let Ok(url) = base.join(&attribute.value)
-                {
-                    attribute.value = url.as_str().into();
+    let base = base.clone();
+    let converter = htmd::HtmlToMarkdown::builder()
+        .skip_tags(vec![
+            "head", "script", "style", "noscript", "template", "img", "svg",
+        ])
+        .add_handler(
+            vec!["a"],
+            move |handlers: &dyn Handlers, element: &Element| {
+                let Some(href) = element.node.attr("href") else {
+                    return handlers.fallback(element);
+                };
+                let Ok(url) = base.join(&href) else {
+                    return handlers.fallback(element);
+                };
+                let label = handlers.walk_children_content(
+                    element.node,
+                    Context {
+                        kind: ContextKind::Inline,
+                        ..element.context
+                    },
+                );
+                let label = label.trim();
+                if label.is_empty() {
+                    return None;
                 }
-            }
-        }
-        nodes.extend(node.children.borrow().iter().cloned());
-    }
-    let tree = configuration
-        .dom_to_render_tree(&document)
-        .map_err(|error| format!("Failed to parse HTML: {error}"))?;
-    configuration
-        .render_to_string(tree, HTML_RENDER_WIDTH)
-        .map(|text| text.trim().to_owned())
-        .map_err(|error| format!("Failed to render HTML: {error}"))
+                let destination = url.as_str().replace('(', "%28").replace(')', "%29");
+                Some(format!("[{label}]({destination})").into())
+            },
+        )
+        .build();
+    converter
+        .convert(content)
+        .map_err(|error| format!("Failed to convert HTML: {error}"))
 }
 
-#[derive(Clone, Default)]
-struct InlineLinks {
-    targets: Vec<String>,
-}
-
-impl TextDecorator for InlineLinks {
-    type Annotation = ();
-
-    fn decorate_link_start(&mut self, url: &str) -> (String, Self::Annotation) {
-        self.targets.push(url.to_owned());
-        ("[".to_owned(), ())
-    }
-
-    fn decorate_link_end(&mut self) -> String {
-        let target = self.targets.pop().expect("a link has a target");
-        format!("]({target})")
-    }
-
-    fn decorate_em_start(&self) -> (String, Self::Annotation) {
-        (String::new(), ())
-    }
-
-    fn decorate_em_end(&self) -> String {
-        String::new()
-    }
-
-    fn decorate_strong_start(&self) -> (String, Self::Annotation) {
-        (String::new(), ())
-    }
-
-    fn decorate_strong_end(&self) -> String {
-        String::new()
-    }
-
-    fn decorate_strikeout_start(&self) -> (String, Self::Annotation) {
-        (String::new(), ())
-    }
-
-    fn decorate_strikeout_end(&self) -> String {
-        String::new()
-    }
-
-    fn decorate_code_start(&self) -> (String, Self::Annotation) {
-        (String::new(), ())
-    }
-
-    fn decorate_code_end(&self) -> String {
-        String::new()
-    }
-
-    fn decorate_preformat_first(&self) -> Self::Annotation {}
-
-    fn decorate_preformat_cont(&self) -> Self::Annotation {}
-
-    fn decorate_image(&mut self, _source: &str, title: &str) -> (String, Self::Annotation) {
-        (format!("[{title}]"), ())
-    }
-
-    fn header_prefix(&self, level: usize) -> String {
-        format!("{} ", "#".repeat(level))
-    }
-
-    fn quote_prefix(&self) -> String {
-        "> ".to_owned()
-    }
-
-    fn unordered_item_prefix(&self) -> String {
-        "* ".to_owned()
-    }
-
-    fn ordered_item_prefix(&self, index: i64) -> String {
-        format!("{index}. ")
-    }
-
-    fn make_subblock_decorator(&self) -> Self {
-        self.clone()
-    }
-}
-
-fn save_response(content: &[u8]) -> Result<PathBuf, String> {
+fn save_response(content: &[u8], url: &reqwest::Url) -> Result<PathBuf, String> {
+    let extension = url
+        .path_segments()
+        .and_then(|mut segments| segments.next_back())
+        .and_then(|filename| Path::new(filename).extension())
+        .and_then(|extension| extension.to_str())
+        .filter(|extension| {
+            !extension.is_empty()
+                && extension.len() <= 200
+                && extension
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric())
+        });
+    let filename = uuid::Uuid::new_v4().to_string();
+    let suffix = extension.map_or_else(String::new, |extension| format!(".{extension}"));
     let mut file = tempfile::Builder::new()
-        .prefix("shodan-fetch-")
+        .prefix(&filename)
+        .suffix(&suffix)
+        .rand_bytes(0)
         .tempfile()
         .map_err(|error| format!("Failed to create temporary file: {error}"))?;
     file.write_all(content)

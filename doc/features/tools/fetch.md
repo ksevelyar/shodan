@@ -15,6 +15,7 @@
 * HTML links use absolute URLs.
 * When a text result exceeds its inline limit, the model receives a bounded preview and the path to a temporary file containing the complete result.
 * Other content types are saved unchanged to a temporary file, and the model receives its path.
+* Saved files use a unique name and retain the extension from the final URL, when available.
 * Downloads are limited to 10 MiB and 30 seconds.
 * Fetches use the configured SOCKS5 proxy when present and connect directly otherwise.
 * The model is informed when a response cannot be fetched or processed, or when a download limit is exceeded.

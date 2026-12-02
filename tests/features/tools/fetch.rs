@@ -286,6 +286,12 @@ async fn user_fetches_image() {
         .expect("the path is text")
         .to_owned();
     assert_eq!(std::fs::read(&path).expect("the image is saved"), image);
+    let filename = std::path::Path::new(&path)
+        .file_name()
+        .expect("the saved file has a name")
+        .to_str()
+        .expect("the filename is text");
+    uuid::Uuid::parse_str(filename).expect("the filename is a UUID");
     let recording = include_str!("../fixtures/openai/tools/fetch/image/0002.response.txt")
         .replace("/tmp/shodan-fetch-cg3jNo", &path);
     scenario.continue_with(&recording).await;
