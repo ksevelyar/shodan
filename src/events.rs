@@ -142,7 +142,18 @@ where
             event = events.recv() => {
                 let event = event.expect("the application holds an event sender");
                 let login_succeeded = matches!(event, Event::LoginSucceeded);
+                let response_failed = matches!(event, Event::ProviderFailed { .. } | Event::RetryExhausted { .. } | Event::RequestFailed { .. });
+                let response_was_active = application.response_started.is_some();
                 chats::apply_event(application, event)?;
+                if response_was_active && application.response_started.is_none() {
+                    if response_failed {
+                        interface::restore_queued_input(interface);
+                    } else if let Some(message) = interface::take_queued_input(interface) {
+                        crate::application::apply_pending_model_selection(application)?;
+                        chats::send_message(application, message)?;
+                        interface::scroll_to_bottom(interface);
+                    }
+                }
                 if login_succeeded {
                     interface::finish_login(interface);
                     crate::application::connect_mcp_servers(application).await?;

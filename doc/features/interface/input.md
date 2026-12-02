@@ -4,6 +4,12 @@
 
 * A textarea allows the user to compose messages.
 * Enter submits the message in the input.
+* Enter during a model response queues the input as a user message.
+* The queued message appears after the response content and remains the last message while the response continues.
+* Additional messages queued during the same response are joined to the queued message with newlines.
+* Up at the top line of the input removes the queued message from the conversation and prepends it to the input, separated from an existing draft by a newline.
+* When the response finishes, the queued message is sent automatically.
+* If the user aborts the response or the provider fails, the queued message returns to the input, before any existing draft and separated from it by a newline.
 * Shift+Enter inserts a newline at the input cursor.
 * Left and Right move the input cursor by one character.
 * Typing and pasting insert text at the input cursor.
@@ -89,3 +95,41 @@
 
 * User sends a long message containing hyphens.
 * User sees the complete message in the conversation.
+
+### 10. User queues a message during a response
+
+* User sends a message and the model begins responding.
+* User types `follow up` and presses Enter.
+* User sees `follow up` as a user message after the response content.
+* The model continues responding, and `follow up` remains the last message.
+* The response finishes, and the queued message is sent.
+
+### 11. User queues multiple messages during a response
+
+* While the model is responding, user types `first` and presses Enter.
+* User types `second` and presses Enter.
+* User sees one queued user message containing `first` and `second` on separate lines.
+* The response finishes, and the combined message is sent.
+
+### 12. User edits queued messages
+
+* While the model is responding, user queues `first` and then `second`.
+* User types `draft` and presses Up at the top line of the input.
+* The queued message disappears from the conversation.
+* User sees `first`, `second`, and `draft` on separate lines in the input.
+* User edits the message and presses Enter.
+* User sees the edited message queued after the response content.
+
+### 13. User aborts a response with a queued message
+
+* While the model is responding, user queues `follow up` and types `draft`.
+* User presses Escape.
+* The response stops, and the queued message disappears from the conversation.
+* User sees `follow up` and `draft` on separate lines in the input.
+
+### 14. User recovers a queued message after a provider failure
+
+* While the model is responding, user queues `follow up` and types `draft`.
+* The provider fails.
+* The queued message disappears from the conversation.
+* User sees `follow up` and `draft` on separate lines in the input.

@@ -32,7 +32,7 @@ First-level modules communicate through each other's interfaces rather than depe
 ### `interface`
 
 - **Responsibility:** manage the terminal, render conversation and status, interpret input and selection, and copy text to the clipboard.
-- **Facade:** `TerminalMode`, `Interface`, `Action`, `InterfaceInput`, `build_interface`, `restore_terminal`, `draw`, `take_input`, `scroll_to_bottom`, `reset_view`, `finish_login`, `prepend_response`, `wait_for_input`, `handle_input`, `is_selection_dragging`, `advance_selection_scroll`, and `copy_to_clipboard`.
+- **Facade:** `TerminalMode`, `Interface`, `Action`, `InterfaceInput`, `build_interface`, `restore_terminal`, `draw`, `take_input`, `queue_input`, `take_queued_input`, `restore_queued_input`, `scroll_to_bottom`, `reset_view`, `finish_login`, `prepend_response`, `wait_for_input`, `handle_input`, `is_selection_dragging`, `advance_selection_scroll`, and `copy_to_clipboard`.
 - **Issues:** rendering inspects session messages, tool results, providers, and models. Representation changes may require rendering changes; a presentation contract would need to justify any duplicated state.
 
 ### `mcp`
