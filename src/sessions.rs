@@ -164,7 +164,7 @@ pub(crate) struct Session {
     pub messages: Vec<Message>,
     pub statistics: Statistics,
     pub turn: u64,
-    pub turn_start: usize,
+    pub request_start: usize,
     selected_model_position: usize,
     prompt_position: usize,
     system_prompts: SystemPrompts,
@@ -219,7 +219,7 @@ impl Session {
             messages: Vec::new(),
             statistics: Statistics::default(),
             turn: 0,
-            turn_start: 0,
+            request_start: 0,
             selected_model_position,
             prompt_position: selected_prompt
                 .as_deref()
@@ -352,7 +352,7 @@ impl Session {
 
     pub(crate) fn clear_messages(&mut self) {
         self.messages = vec![Message::System(self.get_prompt().get_system_message())];
-        self.turn_start = 0;
+        self.request_start = 0;
     }
 
     pub(crate) fn get_prompt(&self) -> &SystemPrompt {

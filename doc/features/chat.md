@@ -12,7 +12,9 @@
 * User sees each tool call followed by its result in the conversation.
 * Tool results appear without a label.
 * User can abort a request with Esc, stopping model processing and seeing `Request was aborted` in neon pink.
+* Aborting a request preserves completed model responses, tool calls and tool results in conversation history and in subsequent requests.
 * User sees `Request failed` when a model request fails.
+* A failed request preserves completed model responses, tool calls and tool results in conversation history and in subsequent requests.
 * Conversation messages appear without role labels.
 * Sending a message moves the conversation to the latest message.
 * User messages appear in cyan with a dark grey background.
@@ -78,3 +80,20 @@
 * User starts a session.
 * User presses Ctrl-C.
 * Application exits and restores the terminal.
+
+### 9. User aborts a response after a completed tool
+
+* User asks the model to read a file.
+* The model reads the file and begins responding.
+* User presses Esc and sees the completed tool call, its result and the partial response.
+* User sends another message.
+* The model receives the completed tool exchange without the aborted partial response.
+
+### 10. User sees a failed response after a completed tool
+
+* User asks the model to read a file.
+* The model reads the file and begins responding.
+* The model connection ends before the response is complete.
+* User sees the completed tool call, its result, the partial response and `Request failed`.
+* User sends another message.
+* The model receives the completed tool exchange without the failed partial response.

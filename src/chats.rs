@@ -28,7 +28,7 @@ pub(crate) fn send_message(
     application.session.turn = application.session.turn.wrapping_add(1);
     application.session.messages.push(Message::User(content));
     application.session.save(true)?;
-    application.session.turn_start = application.session.messages.len();
+    application.session.request_start = application.session.messages.len();
     let messages = application.session.messages.clone();
     append_model_message(application);
     application.response_started = Some(Instant::now());
@@ -36,13 +36,45 @@ pub(crate) fn send_message(
     Ok(())
 }
 
+fn remove_unfinished_tool_calls(application: &mut Application) {
+    let messages = &mut application.session.messages;
+    let Some(model_position) = messages[..application.session.request_start]
+        .iter()
+        .rposition(|message| matches!(message, Message::Model { tool_calls, .. } if !tool_calls.is_empty()))
+    else {
+        return;
+    };
+    let completed_calls: Vec<_> = messages[model_position + 1..]
+        .iter()
+        .filter_map(|message| match message {
+            Message::ToolResult { call_id, .. } => Some(call_id.clone()),
+            _ => None,
+        })
+        .collect();
+    if let Message::Model {
+        tool_calls,
+        provider_items,
+        ..
+    } = &mut messages[model_position]
+    {
+        tool_calls.retain(|call| completed_calls.contains(&call.id));
+        provider_items.retain(|item| {
+            item["type"] != "function_call"
+                || item["call_id"]
+                    .as_str()
+                    .is_some_and(|identifier| completed_calls.iter().any(|call| call == identifier))
+        });
+    }
+}
+
 fn take_partial_response(application: &mut Application) -> (String, String) {
+    remove_unfinished_tool_calls(application);
     let mut partial_thinking = String::new();
     let mut partial_response = String::new();
     for message in application
         .session
         .messages
-        .drain(application.session.turn_start..)
+        .drain(application.session.request_start..)
     {
         if let Message::Model {
             thinking, content, ..
@@ -257,6 +289,7 @@ pub(crate) fn apply_event(
                 application.session.save(false)?;
             } else {
                 application.pending_tool_calls = VecDeque::from(tool_calls.clone());
+                application.session.request_start = application.session.messages.len();
                 application.session.save(false)?;
                 start_next_tool(application);
             }
@@ -271,6 +304,7 @@ pub(crate) fn apply_event(
                 call_id,
                 result: result.map(Into::into),
             });
+            application.session.request_start = application.session.messages.len();
             application.session.save(false)?;
             start_next_tool(application);
         }
