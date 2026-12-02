@@ -4,6 +4,7 @@ use super::support::{
     RecordedProvider, create_home, read_bottom_line, read_screen, receive_request,
     run_test_application, send_recorded_response,
 };
+use crossterm::event::KeyCode;
 use shodan::settings::build_settings;
 
 #[tokio::test]
@@ -120,12 +121,15 @@ async fn user_resumes_session() {
     }));
     let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
     let mut application = run_test_application(settings);
-    application.send_message("first message");
+    let first_message = format!("{} first message", "long conversation ".repeat(150));
+    application.send_message(&first_message);
     let request = receive_request(&mut requests).await;
     send_recorded_response(&request).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
         .await;
+    application.send_message("last saved message");
+    let _request = receive_request(&mut requests).await;
     application.stop().await;
     super::support::wait_for_session_unlock(home.path()).await;
     let current_directory = std::env::current_dir().expect("the project directory is available");
@@ -150,15 +154,16 @@ async fn user_resumes_session() {
     )
     .expect("settings are valid");
     let mut application = run_test_application(settings);
-    application
-        .wait_for_screen(|screen| read_screen(screen).contains("first message"))
+    let screen = application
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("llama model"))
         .await;
+    assert!(read_screen(&screen).contains("last saved message"));
     application.send_message("second message");
     let request = receive_request(&mut requests).await;
     let messages = request.body["messages"]
         .as_array()
         .expect("messages are present");
-    assert_eq!(messages[1]["content"], "first message");
+    assert_eq!(messages[1]["content"], first_message);
     assert_eq!(
         messages.last().expect("the new message is present")["content"],
         "second message"
@@ -191,6 +196,12 @@ async fn user_selects_older_session() {
     .expect("settings are valid");
     let mut application = run_test_application(settings);
     application
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("llama model"))
+        .await;
+    for _ in 0..20 {
+        application.press_key(KeyCode::PageUp);
+    }
+    application
         .wait_for_screen(|screen| read_screen(screen).contains("first message"))
         .await;
     application.send_message("updated message");
@@ -207,6 +218,12 @@ async fn user_selects_older_session() {
     )
     .expect("settings are valid");
     let mut application = run_test_application(settings);
+    application
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("llama model"))
+        .await;
+    for _ in 0..20 {
+        application.press_key(KeyCode::PageUp);
+    }
     application
         .wait_for_screen(|screen| read_screen(screen).contains("first message"))
         .await;

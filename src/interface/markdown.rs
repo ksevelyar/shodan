@@ -41,12 +41,35 @@ fn highlight_code(content: &str, range: Range<usize>, language: &str, styles: &m
     }
 }
 
+fn highlight_list_marker(content: &str, range: Range<usize>, styles: &mut [Style]) {
+    let line = content[range.clone()]
+        .split('\n')
+        .next()
+        .unwrap_or_default();
+    let marker_start = line.len() - line.trim_start_matches([' ', '\t', '>']).len();
+    let marker = &line[marker_start..];
+    let marker_length = if marker.starts_with(['-', '*', '+']) {
+        1
+    } else {
+        let digits = marker.bytes().take_while(u8::is_ascii_digit).count();
+        if digits > 0 && matches!(marker.as_bytes().get(digits), Some(b'.' | b')')) {
+            digits + 1
+        } else {
+            0
+        }
+    };
+    for style in &mut styles[range.start + marker_start..range.start + marker_start + marker_length]
+    {
+        *style = style.fg(Color::from(Palette::Yellow));
+    }
+}
+
 pub(super) fn format_markdown(
     content: &str,
     base_style: Style,
     width: usize,
 ) -> Vec<Line<'static>> {
-    let heading_color = base_style.fg.unwrap_or(Color::from(Palette::Yellow));
+    let heading_color = Color::from(Palette::Yellow);
     let mut visible = vec![true; content.len()];
     let mut styles = vec![base_style; content.len()];
     let mut replacements = BTreeMap::new();
@@ -58,6 +81,7 @@ pub(super) fn format_markdown(
                     *style = style.fg(heading_color).add_modifier(Modifier::BOLD);
                 }
             }
+            Event::Start(Tag::Item) => highlight_list_marker(content, range, &mut styles),
             Event::Start(Tag::Strong) => {
                 for style in &mut styles[range.clone()] {
                     *style = style.add_modifier(Modifier::BOLD);

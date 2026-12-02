@@ -1,4 +1,5 @@
 use crossterm::event::KeyCode;
+use ratatui::style::{Color, Modifier};
 use shodan::settings::build_settings;
 use std::path::Path;
 
@@ -26,26 +27,63 @@ async fn user_starts_session_with_project_instructions() {
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
     }));
-    write_system_prompt(
-        home.path(),
-        "inspect",
-        0,
-        "read, grep",
-        "Inspect instructions",
+    let instructions = format!(
+        "Inspect **bold** instructions {}\n\nFinal line",
+        "with wrapped content ".repeat(7).trim_end()
     );
+    write_system_prompt(home.path(), "inspect", 0, "read, grep", &instructions);
     let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
-    application
-        .wait_for_screen(|screen| read_screen(screen).starts_with("inspect"))
+    let mut application = run_test_application_with_server(settings, 60, 40);
+    let screen = application
+        .wait_for_screen(|screen| read_screen(screen).contains("Inspect bold instructions"))
         .await;
+    let row_with = |text: &str| {
+        (0..screen.area.height)
+            .find(|&row| {
+                (0..screen.area.width)
+                    .map(|column| screen[(column, row)].symbol())
+                    .collect::<String>()
+                    .contains(text)
+            })
+            .expect("the system prompt line is visible")
+    };
+    let first_row = row_with("Inspect bold instructions");
+    let instruction_row = row_with("Final line");
+    let last_row = row_with("avoid broad searches");
+    assert!(instruction_row > first_row + 2);
+    for row in first_row - 1..=last_row + 1 {
+        for column in 0..screen.area.width {
+            assert_eq!(screen[(column, row)].bg, Color::Rgb(38, 34, 41));
+            if row == first_row - 1 || row == last_row + 1 {
+                assert_eq!(screen[(column, row)].symbol(), " ");
+            } else if screen[(column, row)].symbol() != " " {
+                assert_eq!(screen[(column, row)].fg, Color::Rgb(213, 170, 42));
+            }
+        }
+    }
+    assert!(screen[(8, first_row)].modifier.contains(Modifier::BOLD));
     application.send_message("Hello");
+    let screen = application
+        .wait_for_screen(|screen| read_history(screen).contains("Hello"))
+        .await;
+    let user_row = (0..screen.area.height)
+        .find(|&row| {
+            (0..screen.area.width)
+                .map(|column| screen[(column, row)].symbol())
+                .collect::<String>()
+                .starts_with("Hello")
+        })
+        .expect("the user message is visible");
+    for row in user_row - 1..=user_row + 1 {
+        for column in 0..screen.area.width {
+            assert_eq!(screen[(column, row)].bg, Color::Rgb(38, 34, 41));
+        }
+    }
+    assert_eq!(screen[(0, user_row)].fg, Color::Rgb(200, 195, 185));
     let request = receive_request(&mut requests).await;
     assert_eq!(
         request.body["messages"][0]["content"],
-        format!(
-            "Inspect instructions\n\n{}",
-            include_str!("../../AGENTS.md")
-        )
+        format!("{}\n\n{}", instructions, include_str!("../../AGENTS.md"))
     );
     let names: Vec<_> = request.body["tools"]
         .as_array()

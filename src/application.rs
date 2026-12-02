@@ -62,6 +62,7 @@ pub struct Application {
     pub(crate) mcp_servers: crate::mcp::Servers,
     configured_mcp_servers: std::collections::BTreeMap<String, crate::settings::McpServer>,
     record: bool,
+    resumed_session: bool,
 }
 
 impl Drop for Application {
@@ -77,6 +78,7 @@ pub async fn build(
     settings: ApplicationSettings,
 ) -> Result<(Application, Events), ApplicationError> {
     let record = settings.provider.record;
+    let resumed_session = settings.selected_session.is_some();
     let mut session = Session::build(
         settings.provider,
         settings.selected_session,
@@ -102,6 +104,7 @@ pub async fn build(
         mcp_servers: crate::mcp::Servers::default(),
         configured_mcp_servers: settings.mcp_servers,
         record,
+        resumed_session,
         mode: settings.mode,
         pending_authorization: None,
     };
@@ -211,6 +214,9 @@ where
         terminal_mode,
         application.clipboard_command.clone(),
     )?;
+    if application.resumed_session && !matches!(application.mode, Mode::OpenaiLogin) {
+        interface::scroll_to_bottom(&mut interface);
+    }
     let result = async {
         if matches!(application.mode, Mode::OpenaiLogin) {
             let (sender, input) = mpsc::unbounded_channel();
