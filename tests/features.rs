@@ -3,7 +3,7 @@ mod features {
     mod interface;
     mod llama;
     mod mcp;
-    mod openai;
+    mod providers;
     mod proxy;
     mod responses_recording;
     mod sessions;

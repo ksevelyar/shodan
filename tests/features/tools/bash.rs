@@ -404,6 +404,11 @@ async fn user_aborts_running_command() {
         .expect("the conversation is an array");
     assert!(messages.iter().any(|message| message["role"] == "user"
         && message["content"] == "Run the command sleep 30 using the bash tool."));
+    assert!(
+        messages
+            .iter()
+            .all(|message| message["tool_calls"].is_null())
+    );
     application
         .wait_for_screen(|screen| read_screen(screen).contains("Hello"))
         .await;

@@ -373,6 +373,79 @@ async fn user_sees_failed_request() {
         .await;
 }
 
+enum ResponseInterruption {
+    Abort,
+    Disconnect,
+}
+
+async fn interrupt_response_after_completed_tool(interruption: ResponseInterruption) {
+    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let home = super::support::create_openai_home(&address);
+    let settings =
+        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
+    let mut application = run_test_application(settings);
+    application.send_message("Read the greeting file");
+    let request = receive_request(&mut requests).await;
+    send_response_bytes(&request, include_str!("fixtures/openai/tool-call.txt")).await;
+    let request = receive_request(&mut requests).await;
+    let response = include_str!("fixtures/openai/chat.txt");
+    let end = response
+        .find("event: response.output_text.done")
+        .expect("the response has streamed text");
+    send_response_bytes(&request, &response[..end]).await;
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("Hello, world!"))
+        .await;
+    let notice = match interruption {
+        ResponseInterruption::Abort => {
+            application.press_key(KeyCode::Esc);
+            "Request was aborted"
+        }
+        ResponseInterruption::Disconnect => {
+            drop(request);
+            "Request failed"
+        }
+    };
+    let screen = application
+        .wait_for_screen(|screen| read_history(screen).contains(notice))
+        .await;
+    let history = read_history(&screen);
+    assert!(history.contains("greeting.txt"));
+    assert!(history.contains("Hello, Shodan!"));
+    assert!(history.contains("Hello, world!"));
+    application.send_message("Continue");
+    let request = receive_request(&mut requests).await;
+    let input = request.body["input"]
+        .as_array()
+        .expect("the conversation input is an array");
+    assert!(
+        input
+            .iter()
+            .any(|item| item["type"] == "function_call" && item["name"] == "read")
+    );
+    assert!(input.iter().any(|item| {
+        item["type"] == "function_call_output"
+            && item["output"]
+                .as_str()
+                .is_some_and(|output| output.contains("Hello, Shodan!"))
+    }));
+    assert!(!request.body["input"].to_string().contains("Hello, world!"));
+    send_response_bytes(&request, include_str!("fixtures/openai/continuation.txt")).await;
+    application
+        .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
+        .await;
+}
+
+#[tokio::test]
+async fn user_aborts_response_after_completed_tool() {
+    interrupt_response_after_completed_tool(ResponseInterruption::Abort).await;
+}
+
+#[tokio::test]
+async fn user_sees_failed_response_after_completed_tool() {
+    interrupt_response_after_completed_tool(ResponseInterruption::Disconnect).await;
+}
+
 #[tokio::test]
 async fn user_aborts_tool_call_response() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;

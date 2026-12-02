@@ -1,0 +1,59 @@
+# OpenAI error handling
+
+## Requirements
+
+* User sees OpenAI request errors with the provider's explanation when available.
+* Shodan retries OpenAI server-overload errors at most five times, after waiting 4, 6, 8, 10 and 12 seconds respectively.
+* Before each retry, user sees an application error containing the provider's message, Shodan's delay, the retry number and the provider's requested delay when available.
+* Shodan uses its own retry schedule when the provider requests a different delay.
+* Retry errors remain in conversation history, including after a session is restored, but are not included in messages sent to the provider.
+* Retries preserve completed model responses, tool calls and tool results in conversation history and in subsequent requests.
+* Partial output and thinking from failed attempts remain visible while a retry is pending. When a retry succeeds, they are removed, and the successful response appears after the retry errors.
+* Failed attempts do not run tool calls.
+* User can cancel a retry while waiting.
+* After five retries fail, user sees `Request failed after 5 retries` and the last provider error.
+* Quota and billing errors are shown without retrying.
+
+## User scenarios
+
+### 1. User recovers from OpenAI server overload
+
+* User sends a message to OpenAI.
+* OpenAI reports `server_is_overloaded` with the message `Our servers are currently overloaded. Please try again later.` and requests a 353-second delay.
+* User sees `Request failed: Our servers are currently overloaded. Please try again later. Retrying in 4 seconds (retry 1 of 5). Provider requested a 353-second delay.`
+* After 4 seconds, Shodan retries. OpenAI reports `server_is_overloaded` again.
+* User sees another retry error, this time for retry 2 of 5 after 6 seconds.
+* The second retry succeeds.
+* User sees both retry errors followed by the successful response.
+* User sends a follow-up message.
+* OpenAI receives the conversation without the retry errors and responds.
+
+### 2. User sees overload retries exhausted
+
+* User sends a message to OpenAI.
+* OpenAI reports `server_is_overloaded` on the initial request and on each of five retries.
+* User sees an error for each scheduled retry.
+* After the final failure, user sees `Request failed after 5 retries` and the last OpenAI error.
+* User sends another message and receives a response.
+
+### 3. User cancels an overload retry
+
+* User sends a message to OpenAI.
+* OpenAI reports `server_is_overloaded`, and user sees the scheduled retry error.
+* Before the wait ends, user presses Esc.
+* User sees `Request was aborted`.
+* User sends another message and receives a response.
+
+### 4. User sees an OpenAI quota error
+
+* User sends a message to OpenAI.
+* OpenAI reports an exhausted quota error.
+* User sees `Request failed` and the provider's explanation.
+* User sends another message after addressing the quota and receives a response.
+
+### 5. User sees an OpenAI billing error
+
+* User sends a message to OpenAI.
+* OpenAI reports that the account's billing limit has been reached.
+* User sees `Request failed` and the provider's explanation.
+* User sends another message after addressing billing and receives a response.
