@@ -11,7 +11,7 @@ A facade here is the interface available to other first-level modules, including
 - **Responsibility:** assemble application state and run the selected application mode.
 - **Jobs:** create a session and event channel, connect enabled MCP servers, start interactive or single-prompt execution, start login, interpret interface actions, and restore the terminal.
 - **Facade:** `build`, `run`, `handle_action`, `connect_mcp_servers`, `Application`, and `ApplicationError`; it also re-exports `Events`, `Interface`, and `TerminalMode`.
-- **Coupling:** owns a `Session`, request task, event sender, mode, tool queue, MCP server definitions, and named MCP connections. Calls `chats`, `events`, `interface`, `mcp`, `sessions`, and the nested `providers::openai` module. Other modules share its error type, while `chats` and `events` access application state.
+- **Coupling:** owns a `Session`, request task, event sender, mode, tool queue, MCP server definitions, and named MCP connections. Calls `chats`, `events`, `interface`, `mcp`, `providers`, and `sessions`. Other modules share its error type, while `chats` and `events` access application state.
 
 ### `chats`
 
@@ -52,8 +52,8 @@ A facade here is the interface available to other first-level modules, including
 
 - **Responsibility:** provider selection, connection, response streaming, and provider-specific integration.
 - **Jobs:** build clients, dispatch model requests, translate messages and streamed responses, record responses, and perform OpenAI authentication.
-- **Facade:** `build`, `stream_response`, `Provider`, `ProviderSettings`, `ProviderSelection`, `ProviderConnection`, `Provider::get_name`, `Provider::get_openai_authentication_address`, and `ProviderSelection::get_name`. Its `llama` and `openai` nested modules are also crate-visible; other first-level modules call their default-definition and login functions directly.
-- **Coupling:** consumes `Message`, model and tool types, emits `Event` through a channel, and uses `ApplicationError`. OpenAI login calls `settings` and `interface`. `settings` uses nested provider definitions, while `application` starts nested OpenAI login. Nested `llama` and `openai` implement their respective protocols.
+- **Facade:** `build`, `stream_response`, `perform_openai_login`, `ProviderError`, `Provider`, `ProviderSettings`, `ProviderSelection`, `ProviderConnection`, `Provider::get_name`, `Provider::get_openai_authentication_address`, and `ProviderSelection::get_name`. Its `llama` and `openai` nested modules are also crate-visible; other first-level modules call their default-definition and login functions directly.
+- **Coupling:** consumes `Message`, model and tool types and emits `Event` through a channel. OpenAI login calls `settings` and `interface`. `settings` uses nested provider definitions, while `application` starts OpenAI login through the facade. Nested `llama` and `openai` implement their respective protocols.
 
 ### `sessions`
 
@@ -117,7 +117,6 @@ flowchart LR
     interface --> providers
     interface --> sessions
     interface --> tools
-    providers --> application
     providers --> events
     providers --> interface
     providers --> models
@@ -152,7 +151,7 @@ flowchart LR
     application -->|run_single_prompt_loop, run_interactive_loop| events
     application -->|build_interface, restore_terminal, take_input, reset_view, prepend_response| interface
     application -->|Servers::connect| mcp
-    application -->|openai::perform_login, Provider::get_openai_authentication_address| providers
+    application -->|perform_openai_login, Provider::get_openai_authentication_address| providers
     application -->|Session::build, cycle_prompt, select_model, save| sessions
     events -->|handle_action, connect_mcp_servers| application
     events -->|apply_event| chats
@@ -224,7 +223,7 @@ These are observations and possible directions, not approved changes. Priorities
 
 ### 2. Provider internals crossed by other modules — high
 
-`application::run_interactive` calls `providers::openai::perform_login`, and `settings` calls default-definition functions in both nested provider modules. Adding or reorganizing a provider can require changes in callers that know its internal module structure. Investigate exposing the needed login and definition operations through the first-level `providers` interface.
+`settings` calls default-definition functions in both nested provider modules. Adding or reorganizing a provider can require changes in callers that know its internal module structure. Investigate exposing provider definitions through the first-level `providers` interface.
 
 ### 3. Cyclic responsibilities around startup and persistence — medium
 
@@ -240,4 +239,4 @@ These are observations and possible directions, not approved changes. Priorities
 
 ### 6. Error ownership crosses module boundaries — lower
 
-`providers`, `sessions`, `settings`, `interface`, and public tool helpers depend on `application::ApplicationError`. This makes the application module part of their error contracts even when they perform lower-level work. Investigate whether errors should remain centralized or move closer to their owning responsibilities, taking conversion and complexity costs into account.
+`sessions`, `settings`, `interface`, and public tool helpers depend on `application::ApplicationError`. This makes the application module part of their error contracts even when they perform lower-level work. Investigate whether errors should remain centralized or move closer to their owning responsibilities, taking conversion and complexity costs into account.

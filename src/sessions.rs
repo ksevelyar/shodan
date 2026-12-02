@@ -12,12 +12,15 @@ use crate::{
 pub(crate) enum Message {
     System(String),
     User(String),
-    Model {
+    ModelResponse {
         content: String,
         thinking: String,
         tool_calls: Vec<ToolCall>,
         provider_items: Vec<serde_json::Value>,
-        aborted: bool,
+    },
+    InterruptedModelResponse {
+        content: String,
+        thinking: String,
     },
     ToolResult {
         call_id: String,
@@ -196,11 +199,13 @@ impl Session {
         let selected_model_position = Self::select_model_position(&settings)?;
         let record = settings.record;
         let home_directory = settings.home_directory.clone();
-        let provider = providers::build(settings)?;
+        let provider = providers::build(settings)
+            .map_err(|error| ApplicationError::Provider(error.to_string()))?;
         let other_providers = other_provider_settings
             .into_iter()
             .map(providers::build)
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| ApplicationError::Provider(error.to_string()))?;
         let directory = storage::get_directory(&home_directory).map_err(|error| {
             ApplicationError::Configuration(format!("Failed to locate sessions: {error}"))
         })?;
@@ -350,6 +355,120 @@ impl Session {
             })
     }
 
+    pub(crate) fn append_model_message(&mut self) {
+        self.messages.push(Message::ModelResponse {
+            content: String::new(),
+            thinking: String::new(),
+            tool_calls: Vec::new(),
+            provider_items: Vec::new(),
+        });
+    }
+
+    fn remove_unfinished_tool_calls(&mut self) {
+        let Some(model_position) = self.messages[..self.request_start]
+            .iter()
+            .rposition(|message| matches!(message, Message::ModelResponse { tool_calls, .. } if !tool_calls.is_empty()))
+        else {
+            return;
+        };
+        let completed_calls: Vec<_> = self.messages[model_position + 1..]
+            .iter()
+            .filter_map(|message| match message {
+                Message::ToolResult { call_id, .. } => Some(call_id.clone()),
+                _ => None,
+            })
+            .collect();
+        if let Message::ModelResponse {
+            tool_calls,
+            provider_items,
+            ..
+        } = &mut self.messages[model_position]
+        {
+            tool_calls.retain(|call| completed_calls.contains(&call.id));
+            provider_items.retain(|item| {
+                item["type"] != "function_call"
+                    || item["call_id"].as_str().is_some_and(|identifier| {
+                        completed_calls.iter().any(|call| call == identifier)
+                    })
+            });
+        }
+    }
+
+    fn take_partial_response(&mut self) -> (String, String) {
+        self.remove_unfinished_tool_calls();
+        if self.messages.len() > self.request_start
+            && matches!(self.messages.last(), Some(Message::ModelResponse { .. }))
+        {
+            let Some(Message::ModelResponse {
+                thinking, content, ..
+            }) = self.messages.pop()
+            else {
+                unreachable!("the active response is a model message");
+            };
+            return (thinking, content);
+        }
+        (String::new(), String::new())
+    }
+
+    pub(crate) fn mark_response_failed(&mut self) {
+        let (thinking, content) = self.take_partial_response();
+        if !thinking.is_empty() || !content.is_empty() {
+            self.messages.push(Message::InterruptedModelResponse {
+                content,
+                thinking: thinking.trim_end_matches('\n').to_owned(),
+            });
+        }
+    }
+
+    pub(crate) fn schedule_retry(
+        &mut self,
+        explanation: &str,
+        delay: std::time::Duration,
+        retry_number: usize,
+        retry_limit: usize,
+    ) -> Result<(), ApplicationError> {
+        self.mark_response_failed();
+        self.messages.push(Message::ApplicationError(format!(
+            "Request failed: {explanation} Retrying in {} seconds (retry {retry_number} of {retry_limit}).",
+            delay.as_secs()
+        )));
+        self.save(false)?;
+        self.append_model_message();
+        Ok(())
+    }
+
+    pub(crate) fn finish_exhausted_request(
+        &mut self,
+        explanation: &str,
+        retries: usize,
+    ) -> Result<String, ApplicationError> {
+        self.mark_response_failed();
+        let message = format!("Request failed after {retries} retries: {explanation}");
+        self.messages
+            .push(Message::ApplicationError(message.clone()));
+        self.save(false)?;
+        Ok(message)
+    }
+
+    pub(crate) fn complete_response(&mut self) {
+        let current_request = self.messages.split_off(self.request_start);
+        self.messages.extend(
+            current_request
+                .into_iter()
+                .filter(|message| !matches!(message, Message::InterruptedModelResponse { .. })),
+        );
+    }
+
+    pub(crate) fn mark_response_aborted(&mut self) {
+        let (partial_thinking, partial_response) = self.take_partial_response();
+        self.messages.push(Message::InterruptedModelResponse {
+            content: partial_response,
+            thinking: partial_thinking.trim_end_matches('\n').to_owned(),
+        });
+        self.messages
+            .push(Message::ApplicationError("Request was aborted".to_owned()));
+    }
+
     pub(crate) fn clear_messages(&mut self) {
         self.messages = vec![Message::System(self.get_prompt().get_system_message())];
         self.request_start = 0;
@@ -373,9 +492,8 @@ impl Session {
             .iter()
             .rev()
             .find_map(|message| match message {
-                Message::Model {
+                Message::ModelResponse {
                     content,
-                    aborted: false,
                     tool_calls,
                     ..
                 } if tool_calls.is_empty() && !content.is_empty() => Some(content.clone()),

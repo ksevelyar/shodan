@@ -982,7 +982,13 @@ fn format_conversation_section(
     message: &Message,
     width: usize,
 ) -> Vec<Line<'static>> {
-    let markdown_message = user || matches!(message, Message::System(_) | Message::Model { .. });
+    let markdown_message = user
+        || matches!(
+            message,
+            Message::System(_)
+                | Message::ModelResponse { .. }
+                | Message::InterruptedModelResponse { .. }
+        );
     if markdown_message {
         let message_style = if user {
             style.fg(Color::from(Palette::Cyan))
@@ -1053,7 +1059,7 @@ fn format_messages(
     let mut lines = Vec::new();
     for message in messages {
         if let Message::ToolResult { call_id, .. } = message
-            && conversation.iter().any(|candidate| matches!(candidate, Message::Model { tool_calls, .. } if tool_calls.iter().any(|call| &call.id == call_id)))
+            && conversation.iter().any(|candidate| matches!(candidate, Message::ModelResponse { tool_calls, .. } if tool_calls.iter().any(|call| &call.id == call_id)))
         {
             continue;
         }
@@ -1075,19 +1081,17 @@ fn format_messages(
             lines.push(Line::default());
             continue;
         }
-        let (sections, user, aborted) = match message {
+        let (sections, user) = match message {
             Message::System(content) => (
                 vec![(content.trim_end_matches('\n').to_owned(), Style::default())],
                 false,
-                false,
             ),
-            Message::User(content) => (vec![(content.clone(), Style::default())], true, false),
+            Message::User(content) => (vec![(content.clone(), Style::default())], true),
             Message::FailedResponse(content) | Message::ApplicationError(content) => (
                 vec![(
                     content.clone(),
                     Style::default().fg(Color::from(Palette::Error)),
                 )],
-                false,
                 false,
             ),
             Message::ToolResult { result, .. } => {
@@ -1103,15 +1107,14 @@ fn format_messages(
                         ),
                     )],
                     false,
-                    false,
                 )
             }
-            Message::Model {
-                content,
-                thinking,
-                aborted,
-                ..
-            } => (format_model_message(content, thinking), false, *aborted),
+            Message::ModelResponse {
+                content, thinking, ..
+            }
+            | Message::InterruptedModelResponse { content, thinking } => {
+                (format_model_message(content, thinking), false)
+            }
         };
         for (position, (content, style)) in sections.into_iter().enumerate() {
             if position > 0 {
@@ -1121,21 +1124,15 @@ fn format_messages(
                 &content, style, user, message, width,
             ));
         }
-        if let Message::Model { tool_calls, .. } = message {
+        if let Message::ModelResponse { tool_calls, .. } = message {
             if !tool_calls.is_empty() && !lines.is_empty() {
                 lines.push(Line::default());
             }
             lines.extend(format_tool_calls(tool_calls, conversation, width));
         }
-        if aborted {
-            for line in textwrap::wrap("Request was aborted", width) {
-                lines.push(
-                    Line::from(line.into_owned())
-                        .style(Style::default().fg(Color::from(Palette::Error))),
-                );
-            }
-        }
-        if lines.last().is_some_and(|line| !line.spans.is_empty()) {
+        if !matches!(message, Message::InterruptedModelResponse { .. })
+            && lines.last().is_some_and(|line| !line.spans.is_empty())
+        {
             lines.push(Line::default());
         }
     }
@@ -1157,7 +1154,7 @@ impl FormattedMessages {
         self.messages.truncate(messages.len());
         for (position, message) in messages.iter().enumerate() {
             let tool_results = match message {
-                Message::Model { tool_calls, .. } => messages
+                Message::ModelResponse { tool_calls, .. } => messages
                     .iter()
                     .filter(|candidate| matches!(candidate, Message::ToolResult { call_id, .. } if tool_calls.iter().any(|call| &call.id == call_id)))
                     .cloned()

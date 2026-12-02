@@ -118,9 +118,15 @@ pub struct ApplicationSettings {
     pub(crate) system_prompts: SystemPrompts,
     pub(crate) selected_prompt: Option<String>,
     pub(crate) mcp_servers: BTreeMap<String, McpServer>,
+    pub(crate) retry_delays: Vec<std::time::Duration>,
 }
 
 impl ApplicationSettings {
+    pub fn with_retry_delays(mut self, delays: Vec<std::time::Duration>) -> Self {
+        self.retry_delays = delays;
+        self
+    }
+
     pub fn with_clipboard_command(mut self, command: Vec<String>) -> Self {
         self.clipboard_command = Some(command);
         self
@@ -255,6 +261,7 @@ pub fn build_settings(
         system_prompts,
         selected_prompt: arguments.system_prompt,
         mcp_servers: settings.mcp,
+        retry_delays: providers::default_retry_delays(),
     };
     Session::select_model_position(&application_settings.provider)?;
     Ok(application_settings)

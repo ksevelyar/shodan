@@ -35,7 +35,7 @@ impl fmt::Display for ApplicationError {
         let (category, message) = match self {
             Self::Arguments(message) => ("arguments", message),
             Self::Configuration(message) => ("configuration", message),
-            Self::Provider(message) => ("provider", message),
+            Self::Provider(message) => return formatter.write_str(message),
             Self::Recording(message) => ("recording", message),
             Self::Terminal(message) => ("terminal", message),
             Self::Output(message) => ("output", message),
@@ -52,6 +52,7 @@ pub struct Application {
     pub(crate) event_sender: EventSender,
     pub(crate) active_request: Option<tokio::task::JoinHandle<()>>,
     pub(crate) response_started: Option<Instant>,
+    pub(crate) retry_delays: Vec<std::time::Duration>,
     pending_model_selection: Option<(String, usize)>,
     pub(crate) pending_tool_calls: std::collections::VecDeque<crate::tools::ToolCall>,
     home_directory: std::path::PathBuf,
@@ -93,6 +94,7 @@ pub async fn build(
         event_sender,
         active_request: None,
         response_started: None,
+        retry_delays: settings.retry_delays,
         pending_model_selection: None,
         pending_tool_calls: std::collections::VecDeque::new(),
         home_directory: settings.home_directory,
@@ -224,7 +226,7 @@ where
                 .expect("OpenAI login selects the OpenAI provider")
                 .to_owned();
             application.active_request = Some(tokio::spawn(async move {
-                let result = providers::openai::perform_login(
+                let result = providers::perform_openai_login(
                     &home_directory,
                     input,
                     &event_sender,
@@ -235,7 +237,7 @@ where
                 .await;
                 let event = match result {
                     Ok(()) => events::Event::LoginSucceeded,
-                    Err(error) => events::Event::LoginFailed(error),
+                    Err(error) => events::Event::LoginFailed(error.to_string()),
                 };
                 let _ = event_sender.send(event);
             }));

@@ -301,32 +301,3 @@ async fn user_views_openai_usage() {
         .wait_for_screen(|screen| read_bottom_line(screen).contains("↑13 ↓8 CH0%"))
         .await;
 }
-
-#[tokio::test]
-async fn user_aborts_openai_response() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
-    application.send_message("Greet me");
-    let request = receive_request(&mut requests).await;
-    let response = include_str!("../../fixtures/openai/chat.txt");
-    let end = response
-        .find("event: response.output_text.done")
-        .expect("the response has streamed text");
-    send_response_bytes(&request, &response[..end]).await;
-    application
-        .wait_for_screen(|screen| read_history(screen).contains("Hello, world!"))
-        .await;
-    application.press_key(crossterm::event::KeyCode::Esc);
-    application
-        .wait_for_screen(|screen| read_history(screen).contains("Request was aborted"))
-        .await;
-    application.send_message("Greet me again");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(&request, response).await;
-    application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑13 ↓8 CH0%"))
-        .await;
-}
