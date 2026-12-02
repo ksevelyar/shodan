@@ -66,7 +66,9 @@ async fn user_chats_with_default_openai_model() {
         .collect();
     assert_eq!(
         tool_names,
-        ["bash", "edit", "find", "grep", "ls", "read", "write"]
+        [
+            "bash", "edit", "fetch", "find", "grep", "ls", "read", "write"
+        ]
     );
     assert_eq!(request.body["store"], false);
     assert_eq!(request.body["stream"], true);

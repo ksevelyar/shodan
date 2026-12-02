@@ -228,7 +228,7 @@ async fn user_starts_without_prompt_files() {
             .as_array()
             .expect("tools are present")
             .len(),
-        7
+        8
     );
 }
 
@@ -301,7 +301,7 @@ async fn user_enables_mcp_server_for_prompt() {
     application.press_key(KeyCode::Enter);
     let request = receive_request(&mut requests).await;
     let tools = request.body["tools"].as_array().expect("tools are present");
-    assert_eq!(tools.len(), 7);
+    assert_eq!(tools.len(), 8);
     assert!(tools.iter().all(|tool| {
         !tool["function"]["name"]
             .as_str()
@@ -637,7 +637,7 @@ async fn user_resumes_session_after_deleting_prompt() {
             .as_array()
             .expect("tools are present")
             .len(),
-        7
+        8
     );
 }
 

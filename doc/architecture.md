@@ -71,4 +71,4 @@ First-level modules communicate through each other's interfaces rather than depe
 ### `tools`
 
 - **Responsibility:** define and execute built-in tools and represent their calls and results.
-- **Facade:** `ToolCall`, `ToolOutput`, `ToolOutput::content`, `get_builtin_names`, `is_builtin`, `describe_tools`, `execute`, `run_bash_command`, `list_directory`, and `read_file`.
+- **Facade:** `ToolCall`, `ToolOutput`, `ToolOutput::content`, `Tools`, `Tools::execute`, `get_builtin_names`, `is_builtin`, `describe_tools`, `run_bash_command`, `list_directory`, and `read_file`.

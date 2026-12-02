@@ -1030,6 +1030,11 @@ fn format_tool_calls(
                 content
             } else if matches!(call.name.as_str(), "find" | "grep") {
                 format_search_call(call)
+            } else if call.name == "fetch" {
+                let url = serde_json::from_str::<serde_json::Value>(&call.arguments)
+                    .ok()
+                    .and_then(|arguments| arguments["url"].as_str().map(str::to_owned));
+                format!("fetch {}", url.as_deref().unwrap_or(&call.arguments))
             } else {
                 format!(
                     "{} {}",

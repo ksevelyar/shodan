@@ -118,6 +118,7 @@ pub struct ApplicationSettings {
     pub(crate) system_prompts: SystemPrompts,
     pub(crate) selected_prompt: Option<String>,
     pub(crate) mcp_servers: BTreeMap<String, McpServer>,
+    pub(crate) webpage_proxy: Option<reqwest::Url>,
     pub(crate) retry_delays: Vec<std::time::Duration>,
 }
 
@@ -261,6 +262,7 @@ pub fn build_settings(
         system_prompts,
         selected_prompt: arguments.system_prompt,
         mcp_servers: settings.mcp,
+        webpage_proxy: settings.proxy.map(|proxy| proxy.url),
         retry_delays: providers::default_retry_delays(),
     };
     Session::select_model_position(&application_settings.provider)?;

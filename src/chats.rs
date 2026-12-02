@@ -72,6 +72,7 @@ fn start_next_tool(application: &mut Application) {
     let event_sender = application.event_sender.clone();
     let allowed = application.session.get_prompt().tools.contains(&call.name);
     let selected_tool = application.mcp_servers.select_tool(&call.name);
+    let tools = application.tools.clone();
     application.active_request = Some(tokio::spawn(async move {
         let result = if let Some(tool) = selected_tool {
             match tool.call(&call.arguments).await {
@@ -82,7 +83,7 @@ fn start_next_tool(application: &mut Application) {
                 }
             }
         } else if allowed {
-            tools::execute(&call.name, &call.arguments).await
+            tools.execute(&call.name, &call.arguments).await
         } else {
             Err("Error: tool unavailable for selected system prompt".to_owned())
         };
