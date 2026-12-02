@@ -167,7 +167,7 @@ pub(crate) struct Session {
     pub messages: Vec<Message>,
     pub statistics: Statistics,
     pub turn: u64,
-    pub request_start: usize,
+    request_start: usize,
     selected_model_position: usize,
     prompt_position: usize,
     system_prompts: SystemPrompts,
@@ -363,9 +363,26 @@ impl Session {
         self.messages.push(Message::User(content));
         self.save(true)?;
         self.request_start = self.messages.len();
+        Ok(self.prepare_model_request())
+    }
+
+    pub(crate) fn prepare_model_request(&mut self) -> Vec<Message> {
         let messages = self.messages.clone();
         self.append_model_message();
-        Ok(messages)
+        messages
+    }
+
+    pub(crate) fn record_tool_result(
+        &mut self,
+        call_id: String,
+        result: Result<ToolOutput, String>,
+    ) -> Result<(), ApplicationError> {
+        self.messages.push(Message::ToolResult {
+            call_id,
+            result: result.map(Into::into),
+        });
+        self.request_start = self.messages.len();
+        self.save(false)
     }
 
     pub(crate) fn set_provider_items(&mut self, items: Vec<serde_json::Value>) {
@@ -374,7 +391,7 @@ impl Session {
         }
     }
 
-    pub(crate) fn append_model_message(&mut self) {
+    fn append_model_message(&mut self) {
         self.messages.push(Message::ModelResponse {
             content: String::new(),
             thinking: String::new(),
@@ -469,13 +486,32 @@ impl Session {
         Ok(message)
     }
 
-    pub(crate) fn complete_response(&mut self) {
+    pub(crate) fn complete_response(
+        &mut self,
+        prompt_tokens: u64,
+        completion_tokens: u64,
+        cached_tokens: u64,
+        response_time: Option<std::time::Duration>,
+    ) -> Option<Vec<ToolCall>> {
         let current_request = self.messages.split_off(self.request_start);
         self.messages.extend(
             current_request
                 .into_iter()
                 .filter(|message| !matches!(message, Message::InterruptedModelResponse { .. })),
         );
+        self.statistics.prompt_tokens += prompt_tokens;
+        self.statistics.cached_tokens += cached_tokens;
+        self.statistics.completion_tokens += completion_tokens;
+        let Some(Message::ModelResponse { tool_calls, .. }) = self.messages.last() else {
+            return None;
+        };
+        let tool_calls = tool_calls.clone();
+        if tool_calls.is_empty() {
+            self.statistics.response_time = response_time;
+        } else {
+            self.request_start = self.messages.len();
+        }
+        Some(tool_calls)
     }
 
     pub(crate) fn mark_response_aborted(&mut self) {

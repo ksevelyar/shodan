@@ -64,8 +64,7 @@ pub(crate) fn abort_response(application: &mut Application) -> Result<(), Applic
 
 fn start_next_tool(application: &mut Application) {
     let Some(call) = application.pending_tool_calls.pop_front() else {
-        let messages = application.session.messages.clone();
-        application.session.append_model_message();
+        let messages = application.session.prepare_model_request();
         start_response(application, messages);
         return;
     };
@@ -129,12 +128,7 @@ fn complete_tool(
     result: Result<tools::ToolOutput, String>,
 ) -> Result<(), ApplicationError> {
     application.active_request = None;
-    application.session.messages.push(Message::ToolResult {
-        call_id,
-        result: result.map(Into::into),
-    });
-    application.session.request_start = application.session.messages.len();
-    application.session.save(false)?;
+    application.session.record_tool_result(call_id, result)?;
     start_next_tool(application);
     Ok(())
 }
@@ -176,23 +170,22 @@ fn finish_response(
     cached_tokens: u64,
 ) -> Result<(), ApplicationError> {
     application.active_request = None;
-    application.session.complete_response();
-    application.session.statistics.prompt_tokens += prompt_tokens;
-    application.session.statistics.cached_tokens += cached_tokens;
-    application.session.statistics.completion_tokens += completion_tokens;
-    let Some(Message::ModelResponse { tool_calls, .. }) = application.session.messages.last()
-    else {
+    let response_time = application
+        .response_started
+        .map(|started| started.elapsed());
+    let Some(tool_calls) = application.session.complete_response(
+        prompt_tokens,
+        completion_tokens,
+        cached_tokens,
+        response_time,
+    ) else {
         return application.session.save(false);
     };
     if tool_calls.is_empty() {
-        application.session.statistics.response_time = application
-            .response_started
-            .take()
-            .map(|started| started.elapsed());
+        application.response_started = None;
         application.session.save(false)?;
     } else {
-        application.pending_tool_calls = VecDeque::from(tool_calls.clone());
-        application.session.request_start = application.session.messages.len();
+        application.pending_tool_calls = VecDeque::from(tool_calls);
         application.session.save(false)?;
         start_next_tool(application);
     }
