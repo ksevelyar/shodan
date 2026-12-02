@@ -15,12 +15,7 @@ pub(crate) fn send_message(
     application: &mut Application,
     content: String,
 ) -> Result<(), ApplicationError> {
-    application.session.turn = application.session.turn.wrapping_add(1);
-    application.session.messages.push(Message::User(content));
-    application.session.save(true)?;
-    application.session.request_start = application.session.messages.len();
-    let messages = application.session.messages.clone();
-    application.session.append_model_message();
+    let messages = application.session.prepare_user_request(content)?;
     application.response_started = Some(Instant::now());
     start_response(application, messages);
     Ok(())
@@ -105,14 +100,6 @@ fn finish_login(application: &mut Application) {
     application.pending_authorization = None;
     application.session.clear_messages();
     application.mode = crate::settings::Mode::Interactive;
-}
-
-fn save_provider_items(application: &mut Application, items: Vec<serde_json::Value>) {
-    if let Some(Message::ModelResponse { provider_items, .. }) =
-        application.session.messages.last_mut()
-    {
-        *provider_items = items;
-    }
 }
 
 fn handle_failed_request(
@@ -265,7 +252,7 @@ pub(crate) fn apply_event(
         Event::ProviderItemsReceived { turn, items }
             if turn == application.session.turn && application.response_started.is_some() =>
         {
-            save_provider_items(application, items);
+            application.session.set_provider_items(items);
         }
         Event::ResponseEnded {
             turn,

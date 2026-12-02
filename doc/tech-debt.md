@@ -52,8 +52,8 @@ A facade here is the interface available to other first-level modules, including
 
 - **Responsibility:** provider selection, connection, response streaming, and provider-specific integration.
 - **Jobs:** build clients, dispatch model requests, translate messages and streamed responses, record responses, and perform OpenAI authentication.
-- **Facade:** `build`, `stream_response`, `perform_openai_login`, `ProviderError`, `Provider`, `ProviderSettings`, `ProviderSelection`, `ProviderConnection`, `Provider::get_name`, `Provider::get_openai_authentication_address`, and `ProviderSelection::get_name`. Its `llama` and `openai` nested modules are also crate-visible; other first-level modules call their default-definition and login functions directly.
-- **Coupling:** consumes `Message`, model and tool types and emits `Event` through a channel. OpenAI login calls `settings` and `interface`. `settings` uses nested provider definitions, while `application` starts OpenAI login through the facade. Nested `llama` and `openai` implement their respective protocols.
+- **Facade:** `build`, `stream_response`, `perform_openai_login`, `ProviderError`, `Provider`, `ProviderSettings`, `ProviderSelection`, `ProviderConnection`, `Provider::get_name`, `Provider::get_openai_authentication_address`, and `ProviderSelection::get_name`. It also exposes default definitions for Llama and OpenAI.
+- **Coupling:** consumes `Message`, model and tool types and emits `Event` through a channel. OpenAI login calls `settings` and `interface`. `settings` uses provider definitions through the facade, while `application` starts OpenAI login through the facade. Nested `llama` and `openai` implement their respective protocols.
 
 ### `sessions`
 
@@ -67,7 +67,7 @@ A facade here is the interface available to other first-level modules, including
 - **Responsibility:** application configuration and startup selection.
 - **Jobs:** parse arguments, create and read configuration, load the prompt catalogue, validate proxy settings, select a provider and model, and maintain provider configuration and device identity.
 - **Facade:** `ApplicationSettings`, `Mode`, `McpServer`, `build_settings`, `load_settings`, `get_device_identifier`, `add_provider`, and `ApplicationSettings::with_clipboard_command`. `ProxySettings` and its methods support configuration inside the module.
-- **Coupling:** constructs provider settings using model and provider types, obtains defaults from nested provider modules, loads `system_prompts`, and calls `Session` to resolve saved selections and validate a model. OpenAI login calls settings functions. Configuration is stored in the user's home directory.
+- **Coupling:** constructs provider settings using model and provider types, obtains defaults through the provider facade, loads `system_prompts`, and calls `Session` to resolve saved selections and validate a model. OpenAI login calls settings functions. Configuration is stored in the user's home directory.
 
 ### `system_prompts`
 
@@ -141,7 +141,7 @@ flowchart LR
 
 ### Calls between module interfaces
 
-Each solid arrow is a direct call across a first-level boundary, labelled with the called functions or methods. A grouped label represents separate calls. Calls into nested provider modules are named explicitly because they bypass the first-level provider facade. Shared types and asynchronous event delivery are shown separately below.
+Each solid arrow is a direct call across a first-level boundary, labelled with the called functions or methods. A grouped label represents separate calls. Shared types and asynchronous event delivery are shown separately below.
 
 ```mermaid
 flowchart LR
@@ -169,7 +169,7 @@ flowchart LR
     settings -->|SystemPrompts::load, get_position| system_prompts
     system_prompts -->|is_builtin, get_builtin_names| tools
     settings -->|Session::select_saved_session, SelectedSession::get_selection, Session::select_model_position| sessions
-    settings -->|llama::get_default_definition, openai::get_default_definition, ProviderSelection::get_name| providers
+    settings -->|default_llama_definition, default_openai_definition, ProviderSelection::get_name| providers
     providers -->|get_device_identifier, add_provider| settings
     providers -->|copy_to_clipboard| interface
     providers -->|ThinkingLevel::as_provider_value| models
@@ -221,22 +221,18 @@ These are observations and possible directions, not approved changes. Priorities
 
 `Application` exposes crate-visible fields, and `Session` exposes mutable fields used directly by `application`, `chats`, and `events`. For example, `chats::send_message` updates turn state, messages, errors, and request state across both structures. Changes to response lifecycle invariants can therefore require coordinated edits across modules. Investigate concentrating each state transition behind the owning module's interface while preserving event and cancellation behavior.
 
-### 2. Provider internals crossed by other modules — high
-
-`settings` calls default-definition functions in both nested provider modules. Adding or reorganizing a provider can require changes in callers that know its internal module structure. Investigate exposing provider definitions through the first-level `providers` interface.
-
-### 3. Cyclic responsibilities around startup and persistence — medium
+### 2. Cyclic responsibilities around startup and persistence — medium
 
 `settings::build_settings` calls session selection methods, while `Session::build` constructs a provider and `sessions` depends on provider settings. `settings` loads `system_prompts`, which depends on MCP server definitions in `settings`. OpenAI login also calls `settings` to update provider configuration. These paths couple configuration, saved sessions, and provider setup in both directions, making their change boundaries harder to reason about. Investigate a clearer owner for startup selection and for provider configuration updates.
 
-### 4. Presentation coupled to conversation and session representation — medium
+### 3. Presentation coupled to conversation and session representation — medium
 
 `interface::draw` receives a `Session`, and rendering inspects messages, tool results, provider, and selected model details. Changes in those representations can require corresponding rendering changes. Investigate whether an explicit presentation contract would reduce coupling without duplicating state unnecessarily.
 
-### 5. Conversation orchestration spans several boundaries — medium
+### 4. Conversation orchestration spans several boundaries — medium
 
 `chats` manages response state, provider requests, built-in tool policy, MCP tool dispatch, and session persistence. Its model messages also retain provider-specific JSON items. These responsibilities make the conversation flow sensitive to changes in multiple integrations. Investigate separating orchestration from integration-specific translation and tool routing, guided by actual change needs. MCP connection setup is awaited in the event loop during prompt switching and login, so slow servers delay rendering and input.
 
-### 6. Error ownership crosses module boundaries — lower
+### 5. Error ownership crosses module boundaries — lower
 
 `sessions`, `settings`, `interface`, and public tool helpers depend on `application::ApplicationError`. This makes the application module part of their error contracts even when they perform lower-level work. Investigate whether errors should remain centralized or move closer to their owning responsibilities, taking conversion and complexity costs into account.
