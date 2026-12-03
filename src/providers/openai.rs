@@ -15,8 +15,6 @@ use axum::{
     routing::get,
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use eventsource_stream::Eventsource;
-use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
@@ -26,7 +24,6 @@ use crate::{
     events::{Event, EventSender},
     models::ThinkingLevel,
     sessions::Message,
-    tools::{ResultPart, ToolCall},
 };
 
 #[derive(Deserialize, Serialize)]
@@ -221,187 +218,11 @@ async fn refresh_access_token(
     Ok(credential.access)
 }
 
-fn build_input(messages: &[Message]) -> (String, Vec<Value>) {
-    let mut instructions = String::new();
-    let mut input = Vec::new();
-    for message in messages {
-        match message {
-            Message::System(content) => instructions.push_str(content),
-            Message::User(content) => input.push(json!({"role": "user", "content": content})),
-            Message::ModelResponse {
-                provider_items,
-                content,
-                tool_calls,
-                ..
-            } => {
-                if provider_items.is_empty() {
-                    if !content.is_empty() {
-                        input.push(json!({"role": "assistant", "content": content}));
-                    }
-                    for call in tool_calls {
-                        input.push(json!({"type": "function_call", "call_id": call.id, "name": call.name, "arguments": call.arguments}));
-                    }
-                } else {
-                    input.extend(provider_items.iter().cloned());
-                }
-            }
-            Message::ToolResult { call_id, result } => {
-                let output = match result {
-                    Ok(result)
-                        if result
-                            .parts
-                            .iter()
-                            .all(|part| matches!(part, ResultPart::Text(_))) =>
-                    {
-                        json!(result.display_text())
-                    }
-                    Ok(result) => {
-                        let mut parts = Vec::new();
-                        if !result.successful {
-                            parts.push(json!({"type": "input_text", "text": "Error: tool failed"}));
-                        }
-                        parts.extend(result.parts.iter().map(|part| match part {
-                            ResultPart::Text(text) => json!({"type": "input_text", "text": text}),
-                            ResultPart::Image(image) => json!({"type": "input_image", "detail": "auto", "image_url": image.url}),
-                        }));
-                        json!(parts)
-                    }
-                    Err(error) => json!(error),
-                };
-                input.push(
-                    json!({"type": "function_call_output", "call_id": call_id, "output": output}),
-                );
-            }
-            Message::InterruptedModelResponse { .. }
-            | Message::FailedResponse(_)
-            | Message::ApplicationError(_) => {}
-        }
-    }
-    (instructions, input)
-}
-
-fn describe_openai_tools(tools: &[Value]) -> Vec<Value> {
-    tools.iter().map(|tool| {
-        let function = &tool["function"];
-        json!({"type": "function", "name": function["name"], "description": function["description"], "parameters": function["parameters"], "strict": false})
-    }).collect()
-}
-
-#[derive(Deserialize)]
-struct ResponseUsage {
-    input_tokens: u64,
-    output_tokens: u64,
-    input_tokens_details: InputTokenDetails,
-}
-
-#[derive(Deserialize)]
-struct InputTokenDetails {
-    cached_tokens: u64,
-}
-
-#[derive(Deserialize)]
-struct CompletedResponse {
-    output: Vec<Value>,
-    usage: ResponseUsage,
-}
-
-#[derive(Deserialize)]
-struct FailedResponse {
-    error: Option<OpenaiError>,
-}
-
-#[derive(Deserialize)]
-struct OpenaiError {
-    message: Option<String>,
-    code: Option<String>,
-    headers: Option<std::collections::HashMap<String, String>>,
-}
-
-impl OpenaiError {
-    fn classify(self) -> super::ProviderError {
-        let mut message = self
-            .message
-            .unwrap_or_else(|| "OpenAI response did not complete".to_owned());
-        if let Some(delay) = self
-            .headers
-            .as_ref()
-            .and_then(|headers| headers.get("retry-after"))
-            .and_then(|delay| delay.parse::<u64>().ok())
-        {
-            message = format!("{message} Provider requested a {delay}-second delay.");
-        }
-        if self.code.as_deref() == Some("server_is_overloaded") {
-            ProviderError::RecoverableRequest(message)
-        } else {
-            ProviderError::NonRecoverableRequest(message)
-        }
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(tag = "type")]
-enum ResponseEvent {
-    #[serde(rename = "response.output_text.delta")]
-    OutputTextDelta { delta: String },
-    #[serde(rename = "response.reasoning_summary_part.added")]
-    ReasoningSummaryPartAdded,
-    #[serde(rename = "response.reasoning_summary_text.delta")]
-    ReasoningSummaryDelta { delta: String },
-    #[serde(rename = "response.completed")]
-    Completed { response: CompletedResponse },
-    #[serde(rename = "response.failed")]
-    Failed { response: FailedResponse },
-    #[serde(rename = "response.incomplete")]
-    Incomplete { response: FailedResponse },
-    #[serde(rename = "error")]
-    Error {
-        error: Option<OpenaiError>,
-        message: Option<String>,
-        code: Option<String>,
-        headers: Option<std::collections::HashMap<String, String>>,
-    },
-    #[serde(other)]
-    Other,
-}
-
 #[derive(Clone)]
 pub(crate) struct OpenaiProvider {
     pub address: String,
     pub authentication_address: String,
     pub home_directory: std::path::PathBuf,
-}
-
-async fn classify_error_response(
-    response: reqwest::Response,
-    recording: Option<super::Recording>,
-) -> Result<ProviderError, ProviderError> {
-    let status = response.status();
-    let detail = if status == reqwest::StatusCode::UNAUTHORIZED {
-        ". Run shodan login openai"
-    } else {
-        ""
-    };
-    let mut chunks = super::ProviderConnection::record_stream(response, recording);
-    let mut body = Vec::new();
-    while let Some(chunk) = chunks.next().await {
-        body.extend_from_slice(chunk?.as_ref());
-    }
-    let explanation = serde_json::from_slice::<FailedResponse>(&body)
-        .ok()
-        .and_then(|response| response.error);
-    let Some(mut explanation) = explanation else {
-        return Ok(ProviderError::NonRecoverableRequest(format!(
-            "OpenAI returned {status}{detail}"
-        )));
-    };
-    if !detail.is_empty() {
-        explanation.message = Some(format!(
-            "{}{}",
-            explanation.message.unwrap_or_default(),
-            detail
-        ));
-    }
-    Ok(explanation.classify())
 }
 
 pub(crate) async fn stream_response(
@@ -419,140 +240,20 @@ pub(crate) async fn stream_response(
         &provider.home_directory,
     )
     .await?;
-    let (instructions, input) = build_input(messages);
-    let mut request = json!({"model": model, "instructions": instructions, "input": input,
-            "tools": describe_openai_tools(&connection.tools), "store": false, "stream": true,
-            "include": ["reasoning.encrypted_content"]});
-    if let Some(thinking_level) = thinking_level {
-        request["reasoning"] =
-            json!({"effort": thinking_level.as_provider_value(), "summary": "auto"});
-    }
-    let path = "/v1/responses";
-    let (body, recording) = connection.record_request(path, &request)?;
-    let response = connection
-        .send(
-            connection
-                .client
-                .post(format!("{}{path}", provider.address))
-                .bearer_auth(token)
-                .header(reqwest::header::CONTENT_TYPE, "application/json")
-                .header("session_id", &connection.session_identifier)
-                .body(body),
-        )
-        .await?;
-    if !response.status().is_success() {
-        return Err(classify_error_response(response, recording).await?);
-    }
-    let mut events = super::ProviderConnection::record_stream(response, recording).eventsource();
-    let mut has_thinking = false;
-    let mut new_thinking_part = false;
-    while let Some(event) = events.next().await {
-        let event = event.map_err(|error| match error {
-            eventsource_stream::EventStreamError::Transport(error) => error,
-            error => ProviderError::NonRecoverableRequest(format!(
-                "Invalid OpenAI event stream: {error}"
-            )),
-        })?;
-        let event: ResponseEvent = serde_json::from_str(&event.data).map_err(|error| {
-            ProviderError::NonRecoverableRequest(format!("Invalid OpenAI response: {error}"))
-        })?;
-        match event {
-            ResponseEvent::OutputTextDelta { delta } => {
-                let _ = event_sender.send(Event::MessageDelta {
-                    turn,
-                    content: delta,
-                });
-            }
-            ResponseEvent::ReasoningSummaryPartAdded => {
-                new_thinking_part = has_thinking;
-            }
-            ResponseEvent::ReasoningSummaryDelta { delta } => {
-                if !delta.is_empty() {
-                    let content = if new_thinking_part {
-                        format!("\n\n{delta}")
-                    } else {
-                        delta
-                    };
-                    has_thinking = true;
-                    new_thinking_part = false;
-                    let _ = event_sender.send(Event::ThinkingDelta { turn, content });
-                }
-            }
-            ResponseEvent::Completed { response } => {
-                return finish_response(response, turn, event_sender);
-            }
-            ResponseEvent::Failed { response } | ResponseEvent::Incomplete { response } => {
-                let error = response.error.unwrap_or(OpenaiError {
-                    message: None,
-                    code: None,
-                    headers: None,
-                });
-                return Err(error.classify());
-            }
-            ResponseEvent::Error {
-                error,
-                message,
-                code,
-                headers,
-            } => {
-                let error = error.unwrap_or(OpenaiError {
-                    message,
-                    code,
-                    headers,
-                });
-                return Err(error.classify());
-            }
-            ResponseEvent::Other => {}
-        }
-    }
-    Err(ProviderError::NonRecoverableRequest(
-        "OpenAI response stream ended before completion".to_owned(),
-    ))
-}
-
-fn finish_response(
-    response: CompletedResponse,
-    turn: u64,
-    event_sender: &EventSender,
-) -> Result<(), ProviderError> {
-    let calls = response
-        .output
-        .iter()
-        .filter(|item| item["type"] == "function_call")
-        .map(|item| {
-            let get_field = |name: &str| {
-                item[name]
-                    .as_str()
-                    .filter(|field| !field.is_empty())
-                    .map(str::to_owned)
-                    .ok_or_else(|| {
-                        ProviderError::NonRecoverableRequest(format!(
-                            "Incomplete OpenAI tool call: {name}"
-                        ))
-                    })
-            };
-            Ok(ToolCall {
-                id: get_field("call_id")?,
-                name: get_field("name")?,
-                arguments: get_field("arguments")?,
-            })
-        })
-        .collect::<Result<Vec<_>, ProviderError>>()?;
-    for call in calls {
-        let _ = event_sender.send(Event::ToolCallReceived { turn, call });
-    }
-    let _ = event_sender.send(Event::ProviderItemsReceived {
+    super::responses::stream_responses(
+        connection,
+        super::responses::ResponseTarget {
+            address: &provider.address,
+            token: &token,
+            provider: super::responses::ResponsesProvider::Openai,
+        },
+        model,
+        thinking_level,
+        messages,
         turn,
-        items: response.output,
-    });
-    let _ = event_sender.send(Event::ResponseEnded {
-        turn,
-        usage_available: true,
-        prompt_tokens: response.usage.input_tokens,
-        completion_tokens: response.usage.output_tokens,
-        cached_tokens: response.usage.input_tokens_details.cached_tokens,
-    });
-    Ok(())
+        event_sender,
+    )
+    .await
 }
 
 pub(crate) fn get_default_definition() -> Value {

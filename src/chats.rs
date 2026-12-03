@@ -95,22 +95,6 @@ fn start_next_tool(application: &mut Application) {
     }));
 }
 
-fn finish_login(application: &mut Application) {
-    application.active_request = None;
-    application.pending_authorization = None;
-    application.session.clear_messages();
-    application.mode = crate::settings::Mode::Interactive;
-}
-
-fn fail_login(application: &mut Application, error: String) {
-    application.active_request = None;
-    application.pending_authorization = None;
-    application
-        .session
-        .messages
-        .push(Message::ApplicationError(error));
-}
-
 fn handle_failed_request(
     application: &mut Application,
     error: ApplicationError,
@@ -179,9 +163,12 @@ fn finish_response(
     completion_tokens: u64,
     cached_tokens: u64,
     usage_available: bool,
+    cost: Option<f64>,
 ) -> Result<(), ApplicationError> {
+    if let Some(cost) = cost {
+        application.session.statistics.record_cost(cost);
+    }
     application.active_request = None;
-    crate::application::refresh_context_budget(application);
     let response_time = application
         .response_started
         .map(|started| started.elapsed());
@@ -220,33 +207,25 @@ fn schedule_retry(
         .schedule_retry(explanation, delay, retry_number, retry_limit)
 }
 
+fn record_cost(application: &mut Application, cost: f64) -> Result<(), ApplicationError> {
+    application.session.statistics.record_cost(cost);
+    application.session.save(false)
+}
+
 pub(crate) fn apply_event(
     application: &mut Application,
     event: Event,
 ) -> Result<(), ApplicationError> {
     match event {
-        Event::ContextBudgetReceived { generation, budget }
-            if generation == application.context_budget_generation =>
-        {
-            application.session.context_budget = budget;
-        }
-        Event::McpRecordingFailed(message) => return Err(ApplicationError::Recording(message)),
-        Event::LoginMessage(message) => application
-            .session
-            .messages
-            .push(Message::FailedResponse(message)),
-        Event::LoginSucceeded => finish_login(application),
-        Event::LoginFailed(error) => fail_login(application, error),
         Event::MessageDelta { turn, content }
             if turn == application.session.turn && application.response_started.is_some() =>
         {
-            let Some(Message::ModelResponse {
+            if let Some(Message::ModelResponse {
                 content: message, ..
             }) = application.session.messages.last_mut()
-            else {
-                return Ok(());
-            };
-            message.push_str(&content);
+            {
+                message.push_str(&content);
+            }
         }
         Event::ThinkingDelta { turn, content }
             if turn == application.session.turn && application.response_started.is_some() =>
@@ -279,6 +258,7 @@ pub(crate) fn apply_event(
             completion_tokens,
             cached_tokens,
             usage_available,
+            cost,
         } if turn == application.session.turn && application.response_started.is_some() => {
             finish_response(
                 application,
@@ -286,7 +266,13 @@ pub(crate) fn apply_event(
                 completion_tokens,
                 cached_tokens,
                 usage_available,
+                cost,
             )?;
+        }
+        Event::CostReceived { turn, cost }
+            if turn == application.session.turn && application.response_started.is_some() =>
+        {
+            record_cost(application, cost)?;
         }
         Event::ToolCompleted {
             turn,
@@ -323,5 +309,5 @@ pub(crate) fn apply_event(
         }
         _ => {}
     }
-    crate::application::apply_pending_model_selection(application)
+    Ok(())
 }

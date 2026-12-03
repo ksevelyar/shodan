@@ -54,7 +54,6 @@ pub struct Application {
     pub(crate) response_started: Option<Instant>,
     pub(crate) retry_delays: Vec<std::time::Duration>,
     pending_model_selection: Option<(String, usize)>,
-    pub(crate) context_budget_generation: u64,
     pub(crate) pending_tool_calls: std::collections::VecDeque<crate::tools::ToolCall>,
     home_directory: std::path::PathBuf,
     pub(crate) mode: Mode,
@@ -100,7 +99,6 @@ pub async fn build(
         response_started: None,
         retry_delays: settings.retry_delays,
         pending_model_selection: None,
-        context_budget_generation: 0,
         pending_tool_calls: std::collections::VecDeque::new(),
         home_directory: settings.home_directory,
         clipboard_command: settings.clipboard_command,
@@ -112,7 +110,9 @@ pub async fn build(
         mode: settings.mode,
         pending_authorization: None,
     };
-    refresh_context_budget(&mut application);
+    application
+        .session
+        .refresh_context_budget(&application.event_sender);
     Ok((application, background_events))
 }
 
@@ -328,16 +328,46 @@ where
     Ok(false)
 }
 
-pub(crate) fn refresh_context_budget(application: &mut Application) {
-    application.context_budget_generation = application.context_budget_generation.wrapping_add(1);
-    let generation = application.context_budget_generation;
-    let provider = application.session.provider.clone();
-    let model = application.session.get_selected_model().name.clone();
-    let sender = application.event_sender.clone();
-    tokio::spawn(async move {
-        let budget = provider.context_budget(&model).await;
-        let _ = sender.send(crate::events::Event::ContextBudgetReceived { generation, budget });
-    });
+pub(crate) fn apply_event(
+    application: &mut Application,
+    event: events::Event,
+) -> Result<(), ApplicationError> {
+    match event {
+        events::Event::ContextBudgetReceived { generation, budget } => {
+            application
+                .session
+                .update_context_budget(generation, budget);
+        }
+        events::Event::McpRecordingFailed(message) => {
+            return Err(ApplicationError::Recording(message));
+        }
+        events::Event::LoginMessage(message) => {
+            application
+                .session
+                .messages
+                .push(crate::sessions::Message::FailedResponse(message));
+        }
+        events::Event::LoginSucceeded => finish_login(application),
+        events::Event::LoginFailed(error) => fail_login(application, error),
+        event => chats::apply_event(application, event)?,
+    }
+    apply_pending_model_selection(application)
+}
+
+fn finish_login(application: &mut Application) {
+    application.active_request = None;
+    application.pending_authorization = None;
+    application.session.clear_messages();
+    application.mode = Mode::Interactive;
+}
+
+fn fail_login(application: &mut Application, error: String) {
+    application.active_request = None;
+    application.pending_authorization = None;
+    application
+        .session
+        .messages
+        .push(crate::sessions::Message::ApplicationError(error));
 }
 
 pub(crate) fn apply_pending_model_selection(
@@ -347,8 +377,9 @@ pub(crate) fn apply_pending_model_selection(
         && let Some(selection) = application.pending_model_selection.take()
     {
         application.session.select_model(&selection);
-        application.session.context_budget = None;
-        refresh_context_budget(application);
+        application
+            .session
+            .refresh_context_budget(&application.event_sender);
         application.session.save(false)?;
     }
     Ok(())

@@ -44,6 +44,11 @@ pub enum Event {
         completion_tokens: u64,
         cached_tokens: u64,
         usage_available: bool,
+        cost: Option<f64>,
+    },
+    CostReceived {
+        turn: u64,
+        cost: f64,
     },
     ToolCompleted {
         turn: u64,
@@ -92,7 +97,7 @@ pub(crate) async fn run_single_prompt_loop(
             panic!("active request was cancelled unexpectedly: {error}");
         }
         while let Ok(event) = background_events.try_recv() {
-            chats::apply_event(application, event)?;
+            crate::application::apply_event(application, event)?;
             if application
                 .active_request
                 .as_ref()
@@ -144,7 +149,7 @@ where
                 let login_succeeded = matches!(event, Event::LoginSucceeded);
                 let response_failed = matches!(event, Event::ProviderFailed { .. } | Event::RetryExhausted { .. } | Event::RequestFailed { .. });
                 let response_was_active = application.response_started.is_some();
-                chats::apply_event(application, event)?;
+                crate::application::apply_event(application, event)?;
                 if response_was_active && application.response_started.is_none() {
                     if response_failed {
                         interface::restore_queued_input(interface);
