@@ -659,7 +659,11 @@ fn get_selected_text(selection: &ScreenSelection) -> String {
     if current_row.is_some() {
         lines.push(line);
     }
-    lines.join("\n")
+    lines
+        .iter()
+        .map(|line| line.trim_end_matches(' '))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 pub(crate) fn is_selection_dragging<BackendType: Backend, EventSource>(

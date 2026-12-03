@@ -1,0 +1,142 @@
+# Configuration
+
+Shodan reads `~/.shodan/settings.json` and creates a default configuration on first startup. Existing settings are preserved. The following example illustrates the configuration structure; choose models available to you:
+
+```json
+{
+  "default_provider": "openai",
+  "providers": {
+    "openai": {
+      "default_model": "gpt-6.1-terra",
+      "models": [
+        { "name": "gpt-6.1-terra", "slot": 1, "thinking_level": "high" },
+        { "name": "gpt-6-luna", "slot": 2, "thinking_level": "max" }
+      ]
+    },
+    "llama": {
+      "address": "http://127.0.0.1:8080",
+      "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+      "models": [
+        { "name": "Inkling-2-Mini-UD-IQ3_XXS", "slot": 3, "thinking_level": "low" }
+      ]
+    },
+    "openrouter": {
+      "default_model": "z-ai/glm-5.3-flash",
+      "models": [
+        { "name": "z-ai/glm-5.3-flash", "thinking_level": "low" }
+      ]
+    }
+  },
+  "proxy": {
+    "url": "socks5h://127.0.0.1:2081",
+    "providers": ["openai", "openrouter"]
+  },
+  "mcp": {
+    "blender": { "command": ["blender-mcp-server"] }
+  }
+}
+```
+
+## Providers
+`default_provider` selects the provider used for new sessions. Each configured provider has a `default_model` and an ordered `models` list. A model can specify a `thinking_level` (`minimal`, `low`, `medium`, `high`, `xhigh`, or `max`) and a `slot` from 0 to 9. Slots must be unique across providers. Press Ctrl+Space to cycle through the current provider's models, or Ctrl+0 through Ctrl+9 to select a model by slot.
+
+### OpenAI
+
+Run `shodan login openai` to sign in with a ChatGPT subscription. First login adds OpenAI to the configuration if needed without changing the default provider. Subsequent logins preserve the existing provider configuration. Credentials are stored in `~/.shodan/openai.json`.
+
+### llama.cpp
+Set `address` to the URL of the llama server and configure the models it serves. The example uses a local server at `http://127.0.0.1:8080`.
+
+### OpenRouter
+Configure OpenRouter model slugs as model names and set the API key in the environment:
+
+```sh
+export OPENROUTER_API_KEY='your-api-key'
+shodan --provider openrouter --model z-ai/glm-5.3-flash --prompt 'Say hello.'
+```
+
+## Proxy
+Set `proxy.url` to a SOCKS5 URL and list the providers that should use it in `proxy.providers`. Other providers connect directly. The initial configuration uses `socks5h://127.0.0.1:2081` for OpenAI and OpenRouter; adjust it to your proxy. An existing configuration without `proxy` connects directly.
+
+## MCP
+Add named MCP servers under `mcp`. Each server's `command` is a list containing the executable and its arguments. Enable the server by name in a system prompt's `mcp_servers` list; defining a server alone does not enable its tools.
+
+## Statistics
+The bottom status panel shows statistics for the current session. Session statistics and the latest response time are restored when a session is resumed.
+
+### Response time `⏱ 16s`
+The elapsed time appears while waiting for a response. After completion, it shows the latest response time.
+
+### Input tokens `↑44k`
+
+The total input tokens sent during the session, excluding cached tokens.
+
+### Output tokens `↓13k`
+The total output tokens received during the session.
+
+### Cache hits `CH98%`
+The overall cache-hit percentage for the session: total cached input tokens divided by total input tokens across responses, rounded to the nearest whole percentage.
+
+### Context usage `CX3%/66k`
+When available, the latest response's input and output tokens as a percentage of the selected model's context budget, followed by the budget. For example, `CX3%/66k` shows 3% of a 66k token budget.
+
+### Cost `$0.003`
+The total charge reported for the session, in dollars rounded to three decimal places.
+
+## System prompts
+Create Markdown files in `~/.shodan/system-prompts`. Each file's name is its prompt name. The YAML metadata block specifies a unique `order`, built-in `tools`, and configured `mcp_servers`; the Markdown body contains the instructions.
+
+For example, `edit.md`:
+
+```markdown
+---
+order: 0
+tools: [edit, bash, ls, read, grep, find, write, fetch]
+mcp_servers: []
+---
+
+Use Nix to run missing dependencies: nix run nixpkgs#python3
+
+Keep responses concise and use at most one numbered list.
+
+If codebase changes are needed, research the relevant source code and documentation, then provide a concrete, idiomatic, and actionable numbered plan.
+```
+
+`read.md`:
+
+```markdown
+---
+order: 1
+tools: [ls, read, grep, find, fetch]
+mcp_servers: []
+---
+You are in read-only exploration mode. Do not modify files or run commands that change the environment.
+
+Use Nix to run missing dependencies: nix run nixpkgs#python3
+
+Ask clarifying questions when requirements are unclear.
+
+Keep responses concise and use at most one numbered list.
+
+If codebase changes are needed, research the relevant source code and documentation, then provide a concrete, idiomatic, and actionable numbered plan.
+```
+
+and `blender.md`, using the Blender MCP server configured above:
+
+```markdown
+---
+order: 3
+tools: [edit, bash, ls, read, grep, find, write]
+mcp_servers: [blender]
+---
+You are a Blender assistant. Inspect the scene before making changes and use the Blender tools to carry out the user's request. Preserve existing work unless the user asks to change it. Consider the intended use when creating assets, and ask for clarification when important requirements are missing. Report what you changed and where you saved any files.
+```
+
+The lowest-order prompt is selected for a new session by default. You can also select one with `--system-prompt <name>`. Shodan appends the current project's `AGENTS.md` to nonblank prompts. The built-in `blank` prompt has empty instructions, all built-in tools, and no MCP servers; it follows the file-based prompts in the switching order.
+
+A prompt's tools stay fixed during a session. Switching prompts starts a new session rather than changing tools in an existing conversation, avoiding cache invalidation from changing its tool definitions mid-session. The new session builds its own cache.
+
+To carry work into another prompt:
+1. Ask Shodan to write a handoff and wait for its response.
+2. Press Tab while idle to select the next prompt and start a new session. Shodan prepends the last completed response to the input, ahead of any existing draft. Press Tab again if you need another prompt.
+3. Press Ctrl+E to edit the input in the editor named by `$EDITOR`, then save and exit the editor. Press Enter to send the handoff in the new session.

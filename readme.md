@@ -3,31 +3,18 @@
 ![](doc/shodan-1.png)
 ![](doc/shodan-2.png)
 
-Shodan is a console agent inspired by pi.
+Shodan is a console agent built around switchable system prompts and efficient token use.
 
-## Features
-* Switch between system prompts instead of using skills: read, edit, review, and blank.
-* Transparency: The full system prompt, including `AGENTS.md`, is shown as the first message.
+[System prompts](doc/configuration.md#system-prompts) live in `~/.shodan/system-prompts`. Each prompt defines its own instructions, built-in tools, and MCP servers. To switch prompts, ask the model for a handoff, then press Tab. Shodan starts a new session with the next prompt and copies the model’s last response into the input. Press Ctrl+E to edit the handoff in the editor specified by `$EDITOR`.
 
-## OpenRouter
+For example, a `blender.md` prompt can enable the Blender MCP server and include Blender-specific instructions. The Blender MCP server alone can add 10 tool descriptions to each request. Keeping them in a dedicated prompt avoids sending them in other sessions.
 
-Add an `openrouter` provider to `~/.shodan/settings.json` with the model slugs you want to use:
+A `read.md` prompt can provide read-only instructions and a smaller set of tools for exploring a project.
 
-```json
-"openrouter": {
-  "default_model": "z-ai/glm-5.3-flash",
-  "models": [{"name": "z-ai/glm-5.3-flash", "thinking_level": "low"}]
-}
-```
-
-Place this entry inside `providers`. To use the configured proxy, also add `openrouter` to `proxy.providers`.
-
-```sh
-export OPENROUTER_API_KEY='your-api-key'
-cargo run -- --provider openrouter --model z-ai/glm-5.3-flash --prompt 'Say hello.'
-```
+For transparency, Shodan displays the combined system prompt as the first message in the conversation.
 
 ## Documentation
+* [Configuration](doc/configuration.md)
 * [Architecture](doc/architecture.md)
 * [Contributing](doc/contributing.md)
 * [Features](doc/features/)

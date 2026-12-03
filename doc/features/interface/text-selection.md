@@ -6,6 +6,7 @@
 * User can scroll conversation history while keeping a selection.
 * User can extend a conversation selection by dragging to the edge of the conversation.
 * Shodan copies selected text to the clipboard when the user releases the mouse.
+* Copied lines have trailing spaces removed while preserving indentation and line breaks.
 * User can configure a clipboard command in `~/.shodan/settings.json` as a list containing the program and its arguments.
 * Shodan sends copied text to the command on standard input.
 * The selection remains highlighted when the clipboard is unavailable.
@@ -57,3 +58,9 @@
 * User configures a clipboard command.
 * User selects text and releases the mouse.
 * The command receives the selected text.
+
+### 9. User copies multiple lines
+
+* User selects multiple lines of text, including indented text and trailing spaces.
+* User pastes the selection.
+* The pasted text retains its indentation and line breaks without trailing spaces.
