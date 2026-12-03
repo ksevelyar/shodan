@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, ops::Range, sync::OnceLock};
 
-use pulldown_cmark::{CodeBlockKind, Event, Parser, Tag, TagEnd};
+use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 use ratatui::{
     style::{Color, Modifier, Style},
     text::{Line, Span},
@@ -64,11 +64,139 @@ fn highlight_list_marker(content: &str, range: Range<usize>, styles: &mut [Style
     }
 }
 
+fn format_table(rows: &[Vec<&str>], base_style: Style, width: usize) -> Vec<Line<'static>> {
+    let column_count = rows.first().map_or(0, Vec::len);
+    if column_count == 0 {
+        return Vec::new();
+    }
+    let cell_style = Style {
+        bg: None,
+        ..base_style
+    };
+    let mut column_widths = vec![1; column_count];
+    for row in rows {
+        for (column, cell) in row.iter().enumerate().take(column_count) {
+            let lines = format_plain_markdown(cell.trim(), cell_style, usize::MAX);
+            let cell_width = lines.iter().map(Line::width).max().unwrap_or_default();
+            column_widths[column] = column_widths[column].max(cell_width);
+        }
+    }
+    let spacing = 2 * column_count.saturating_sub(1);
+    if width < column_count + spacing {
+        return rows
+            .iter()
+            .flat_map(|row| row.iter())
+            .flat_map(|cell| format_markdown(cell.trim(), base_style, width.max(1)))
+            .collect();
+    }
+    while column_widths.iter().sum::<usize>() + spacing > width {
+        let widest = column_widths
+            .iter_mut()
+            .max()
+            .expect("a table has at least one column");
+        *widest -= 1;
+    }
+    let mut result = Vec::new();
+    for (row_index, row) in rows.iter().enumerate() {
+        let cells: Vec<_> = column_widths
+            .iter()
+            .enumerate()
+            .map(|(column, &column_width)| {
+                format_plain_markdown(
+                    row.get(column).copied().unwrap_or_default().trim(),
+                    cell_style,
+                    column_width,
+                )
+            })
+            .collect();
+        let height = cells.iter().map(Vec::len).max().unwrap_or_default();
+        for line_index in 0..height {
+            let mut spans = Vec::new();
+            for (column, cell) in cells.iter().enumerate() {
+                let line = cell.get(line_index);
+                if let Some(line) = line {
+                    spans.extend(line.spans.clone());
+                }
+                if column + 1 < column_count {
+                    let cell_width = line.map_or(0, Line::width);
+                    spans.push(Span::styled(
+                        " ".repeat(column_widths[column].saturating_sub(cell_width) + 2),
+                        base_style,
+                    ));
+                }
+            }
+            result.push(Line::from(spans).style(base_style));
+        }
+        if row_index == 0 {
+            let separator = column_widths
+                .iter()
+                .map(|&column_width| "─".repeat(column_width))
+                .collect::<Vec<_>>()
+                .join("  ");
+            result.push(Line::styled(separator, base_style));
+        }
+    }
+    result
+}
+
 pub(super) fn format_markdown(
     content: &str,
     base_style: Style,
     width: usize,
 ) -> Vec<Line<'static>> {
+    let mut tables = Vec::new();
+    let mut table = None;
+    for (event, range) in Parser::new_ext(content, Options::ENABLE_TABLES).into_offset_iter() {
+        match event {
+            Event::Start(Tag::Table(_)) => table = Some((range, Vec::<Vec<&str>>::new())),
+            Event::Start(Tag::TableHead | Tag::TableRow) => {
+                if let Some((_, rows)) = &mut table {
+                    rows.push(Vec::new());
+                }
+            }
+            Event::Start(Tag::TableCell) => {
+                if let Some((_, rows)) = &mut table
+                    && let Some(row) = rows.last_mut()
+                {
+                    row.push(&content[range]);
+                }
+            }
+            Event::End(TagEnd::Table) => {
+                if let Some(value) = table.take() {
+                    tables.push(value);
+                }
+            }
+            _ => {}
+        }
+    }
+    if tables.is_empty() {
+        return format_plain_markdown(content, base_style, width);
+    }
+    let mut lines = Vec::new();
+    let mut position = 0;
+    for (range, rows) in tables {
+        if position < range.start {
+            let preceding = &content[position..range.start];
+            let mut preceding_lines = format_plain_markdown(preceding, base_style, width);
+            if preceding.ends_with('\n') {
+                preceding_lines.pop();
+            }
+            lines.extend(preceding_lines);
+        }
+        lines.extend(format_table(&rows, base_style, width));
+        position = range.end;
+    }
+    if position < content.len() {
+        lines.extend(format_plain_markdown(
+            &content[position..],
+            base_style,
+            width,
+        ));
+    }
+    lines
+}
+
+fn format_plain_markdown(content: &str, base_style: Style, width: usize) -> Vec<Line<'static>> {
     let heading_color = Color::from(Palette::Yellow);
     let mut visible = vec![true; content.len()];
     let mut styles = vec![base_style; content.len()];
