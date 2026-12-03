@@ -433,11 +433,18 @@ pub(crate) fn finish_login<BackendType: Backend, EventSource>(
     interface.state.scroll_from_bottom = 0;
 }
 
-pub(crate) fn prepend_response<BackendType: Backend, EventSource>(
+pub(crate) fn prepend_text<BackendType: Backend, EventSource>(
     interface: &mut Interface<BackendType, EventSource>,
-    response: &str,
+    text: &str,
 ) {
-    interface.state.input.prepend_response(response);
+    interface.state.input.prepend_text(text);
+}
+
+pub(crate) fn show_error<BackendType: Backend, EventSource>(
+    interface: &mut Interface<BackendType, EventSource>,
+    error: String,
+) {
+    interface.state.error = Some(error);
 }
 
 #[derive(Clone, Copy)]
@@ -445,6 +452,7 @@ pub(crate) enum Action {
     Exit,
     Submit,
     EditInput,
+    PrepareHandoff,
     Abort,
     SwitchPrompt,
     SwitchModel,
@@ -552,6 +560,9 @@ fn handle_key(state: &mut InterfaceState, key: KeyEvent, messages: &[Message]) -
         KeyCode::Enter => return Some(Action::Submit),
         KeyCode::Char('e') if key.modifiers == KeyModifiers::CONTROL => {
             return Some(Action::EditInput);
+        }
+        KeyCode::Char('s') if key.modifiers == KeyModifiers::CONTROL => {
+            return Some(Action::PrepareHandoff);
         }
         KeyCode::Char(' ') if key.modifiers == KeyModifiers::CONTROL => {
             return Some(Action::SwitchModel);

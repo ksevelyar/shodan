@@ -1,6 +1,7 @@
 pub mod application;
 mod chats;
 mod events;
+mod handoff;
 pub mod interface;
 mod mcp;
 mod models;

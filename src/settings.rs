@@ -461,6 +461,7 @@ impl Settings {
 fn create_configuration(home_directory: &Path) -> io::Result<()> {
     let directory = home_directory.join(".shodan");
     fs::create_dir_all(&directory)?;
+    crate::handoff::create(home_directory)?;
     let path = directory.join("settings.json");
     let configuration = json!({
         "default_provider": "llama",

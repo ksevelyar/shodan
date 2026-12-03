@@ -1,5 +1,6 @@
 mod features {
     mod chat;
+    mod handoff;
     mod interface;
     mod llama;
     mod mcp;

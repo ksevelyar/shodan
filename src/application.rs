@@ -274,6 +274,20 @@ where
     match action {
         Some(interface::Action::Exit) => return Ok(true),
         Some(interface::Action::EditInput) => interface::edit_input(interface).await?,
+        Some(interface::Action::PrepareHandoff) => {
+            match crate::handoff::read(&application.home_directory) {
+                Ok(request) => {
+                    let request = request.trim_end();
+                    if !request.is_empty() {
+                        interface::prepend_text(interface, request);
+                    }
+                }
+                Err(error) => interface::show_error(
+                    interface,
+                    format!("Failed to read handoff request: {error}"),
+                ),
+            }
+        }
         Some(interface::Action::Abort) => {
             chats::abort_response(application)?;
             interface::restore_queued_input(interface);
@@ -302,7 +316,7 @@ where
             let response = application.session.cycle_prompt().await?;
             interface::reset_view(interface, true);
             if let Some(response) = response {
-                interface::prepend_response(interface, &response);
+                interface::prepend_text(interface, &response);
             }
             application.mcp_servers = crate::mcp::Servers::default();
             connect_mcp_servers(application).await?;

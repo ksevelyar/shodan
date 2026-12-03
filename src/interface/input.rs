@@ -88,15 +88,15 @@ impl Input {
 
     pub(crate) fn restore_queued_message(&mut self) {
         if let Some(message) = self.queued_message.take() {
-            self.prepend_response(&message);
+            self.prepend_text(&message);
         }
     }
 
-    pub(crate) fn prepend_response(&mut self, response: &str) {
+    pub(crate) fn prepend_text(&mut self, text: &str) {
         let prefix = if self.text.is_empty() {
-            response.to_owned()
+            text.to_owned()
         } else {
-            format!("{response}\n")
+            format!("{text}\n")
         };
         self.text.insert_str(0, &prefix);
         self.cursor += prefix.len();

@@ -137,6 +137,6 @@ The lowest-order prompt is selected for a new session by default. You can also s
 A prompt's tools stay fixed during a session. Switching prompts starts a new session rather than changing tools in an existing conversation, avoiding cache invalidation from changing its tool definitions mid-session. The new session builds its own cache.
 
 To carry work into another prompt:
-1. Ask Shodan to write a handoff and wait for its response.
+1. Press Ctrl+S to prepend the handoff request from `~/.shodan/handoff.md` to the input. Edit it if needed, press Enter, and wait for the response. You can customize the request by editing that file.
 2. Press Tab while idle to select the next prompt and start a new session. Shodan prepends the last completed response to the input, ahead of any existing draft. Press Tab again if you need another prompt.
 3. Press Ctrl+E to edit the input in the editor named by `$EDITOR`, then save and exit the editor. Press Enter to send the handoff in the new session.
