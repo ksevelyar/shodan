@@ -134,7 +134,7 @@ async fn user_switches_system_prompts() {
     let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
     let mut application = run_test_application(settings);
     application
-        .wait_for_screen(|screen| read_screen(screen).starts_with("inspect"))
+        .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ inspect "))
         .await;
     application.send_message("Hello");
     let request = receive_request(&mut requests).await;
@@ -151,7 +151,7 @@ async fn user_switches_system_prompts() {
     application.enter_text("Draft");
     application.press_key(KeyCode::Tab);
     let screen = application
-        .wait_for_screen(|screen| read_screen(screen).starts_with("change"))
+        .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ change "))
         .await;
     assert!(!read_history(&screen).contains("Hello"));
     application.press_key(KeyCode::Enter);
@@ -170,11 +170,11 @@ async fn user_switches_system_prompts() {
         .await;
     application.press_key(KeyCode::Tab);
     application
-        .wait_for_screen(|screen| read_screen(screen).starts_with("blank"))
+        .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ blank "))
         .await;
     application.press_key(KeyCode::Tab);
     application
-        .wait_for_screen(|screen| read_screen(screen).starts_with("inspect"))
+        .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ inspect "))
         .await;
 }
 
@@ -201,10 +201,10 @@ async fn user_presses_tab_during_response() {
     let screen = application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
         .await;
-    assert!(read_screen(&screen).starts_with("inspect"));
+    assert!(read_screen(&screen).starts_with("╰─ inspect "));
     application.press_key(KeyCode::Tab);
     application
-        .wait_for_screen(|screen| read_screen(screen).starts_with("change"))
+        .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ change "))
         .await;
 }
 
@@ -218,7 +218,7 @@ async fn user_starts_without_prompt_files() {
     let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
     let mut application = run_test_application(settings);
     application
-        .wait_for_screen(|screen| read_screen(screen).starts_with("blank"))
+        .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ blank "))
         .await;
     application.send_message("Hello");
     let request = receive_request(&mut requests).await;
@@ -296,7 +296,7 @@ async fn user_enables_mcp_server_for_prompt() {
         .await;
     application.press_key(KeyCode::Tab);
     application
-        .wait_for_screen(|screen| read_screen(screen).starts_with("blank"))
+        .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ blank "))
         .await;
     application.press_key(KeyCode::Enter);
     let request = receive_request(&mut requests).await;
@@ -585,7 +585,7 @@ async fn user_resumes_session_after_changing_prompt() {
         .expect("session can be resumed");
     let mut application = run_test_application(settings);
     application
-        .wait_for_screen(|screen| read_screen(screen).starts_with("inspect"))
+        .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ inspect "))
         .await;
     application.send_message("Continue");
     let request = receive_request(&mut requests).await;
@@ -624,7 +624,7 @@ async fn user_resumes_session_after_deleting_prompt() {
         .expect("session can be resumed");
     let mut application = run_test_application(settings);
     application
-        .wait_for_screen(|screen| read_screen(screen).starts_with("blank"))
+        .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ blank "))
         .await;
     application.send_message("Continue");
     let request = receive_request(&mut requests).await;

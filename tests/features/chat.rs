@@ -54,9 +54,9 @@ async fn user_copies_selected_text_with_configured_clipboard_command() {
     application
         .wait_for_screen(|screen| read_screen(screen).contains("clipboard text"))
         .await;
-    application.scroll_mouse(MouseEventKind::Down(MouseButton::Left), 0, 21);
-    application.scroll_mouse(MouseEventKind::Drag(MouseButton::Left), 8, 21);
-    application.scroll_mouse(MouseEventKind::Up(MouseButton::Left), 8, 21);
+    application.scroll_mouse(MouseEventKind::Down(MouseButton::Left), 1, 21);
+    application.scroll_mouse(MouseEventKind::Drag(MouseButton::Left), 9, 21);
+    application.scroll_mouse(MouseEventKind::Up(MouseButton::Left), 9, 21);
     let clipboard_timeout = Duration::from_secs(5);
     tokio::time::timeout(clipboard_timeout, async {
         loop {
@@ -897,7 +897,7 @@ async fn user_composes_message() {
         .wait_for_screen(|screen| read_screen(screen).contains("Hello"))
         .await;
     for row in [screen.area.height - 4, screen.area.height - 2] {
-        for column in 0..screen.area.width {
+        for column in 1..screen.area.width - 1 {
             let cell = &screen[(column, row)];
             assert_eq!(cell.symbol(), "─");
             assert_eq!(cell.fg, Color::Rgb(94, 107, 133));

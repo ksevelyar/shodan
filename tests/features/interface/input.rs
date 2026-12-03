@@ -8,6 +8,30 @@ use super::super::support::{
 };
 
 #[tokio::test]
+async fn user_sees_prompt_heading_and_rounded_input() {
+    let (server_address, _requests) = RecordedProvider::new().start().await;
+    let home = create_home(serde_json::json!({
+        "default_provider": "llama",
+        "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}
+    }));
+    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
+    let mut application = run_test_application_with_size(settings, 30, 20);
+    application.enter_text("hello");
+    application
+        .wait_for_screen(|screen| {
+            screen[(0, 0)].symbol() == "╰"
+                && screen[(29, 0)].symbol() == "╯"
+                && (1..29).any(|column| screen[(column, 0)].symbol() != "─")
+                && screen[(0, 16)].symbol() == "╭"
+                && screen[(29, 16)].symbol() == "╮"
+                && screen[(1, 17)].symbol() == "h"
+                && screen[(0, 18)].symbol() == "╰"
+                && screen[(29, 18)].symbol() == "╯"
+        })
+        .await;
+}
+
+#[tokio::test]
 async fn user_queues_multiple_messages_during_response() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;
     let home = create_home(serde_json::json!({
@@ -472,7 +496,7 @@ async fn user_edits_wrapped_message_with_vertical_arrow_keys() {
     application.enter_text("Y");
     application.press_key(KeyCode::Enter);
     let request = receive_request(&mut requests).await;
-    let expected = format!("aaaX{}bbbY", "a".repeat(27));
+    let expected = format!("aaaaaX{}bbbY", "a".repeat(25));
     assert_eq!(request.body["messages"][1]["content"], expected);
 }
 
@@ -556,18 +580,18 @@ async fn user_grows_and_shrinks_message_input() {
     );
     let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
     let mut application = run_test_application_with_size(settings, 30, 20);
-    application.enter_text(&"a".repeat(31));
+    application.enter_text(&"a".repeat(29));
     application
         .wait_for_screen(|screen| {
-            screen[(0, 15)].symbol() == "─"
-                && screen[(0, 16)].symbol() == "a"
-                && screen[(0, 17)].symbol() == "a"
+            screen[(0, 15)].symbol() == "╭"
+                && screen[(1, 16)].symbol() == "a"
+                && screen[(1, 17)].symbol() == "a"
         })
         .await;
     application.press_key(KeyCode::Backspace);
     application
         .wait_for_screen(|screen| {
-            screen[(0, 16)].symbol() == "─" && screen[(0, 17)].symbol() == "a"
+            screen[(0, 16)].symbol() == "╭" && screen[(1, 17)].symbol() == "a"
         })
         .await;
 }
@@ -600,7 +624,7 @@ async fn user_edits_input_beyond_height_limit() {
     application.paste_text(&message);
     application
         .wait_for_screen(|screen| {
-            screen[(0, 7)].symbol() == "─" && read_screen(screen).contains("line 12")
+            screen[(0, 7)].symbol() == "╭" && read_screen(screen).contains("line 12")
         })
         .await;
     for _ in 0..message.chars().count() {

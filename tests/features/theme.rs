@@ -68,7 +68,8 @@ async fn user_composes_message() {
     let screen = application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("llama model"))
         .await;
-    assert_eq!(screen[(0, 0)].fg, Color::Rgb(129, 124, 134));
+    assert_eq!(screen[(0, 0)].fg, Color::Rgb(94, 107, 133));
+    assert_eq!(screen[(3, 0)].fg, Color::Rgb(129, 124, 134));
     assert_eq!(screen[(0, 0)].bg, Color::Rgb(27, 22, 31));
     assert_eq!(
         screen[(0, screen.area.height - 1)].fg,
@@ -78,7 +79,7 @@ async fn user_composes_message() {
         screen[(0, screen.area.height - 1)].bg,
         Color::Rgb(27, 22, 31)
     );
-    assert_eq!(screen[(0, 1)].symbol(), "─");
+    assert_eq!(screen[(0, 1)].symbol(), " ");
     assert_eq!(screen[(0, 2)].bg, Color::Rgb(38, 34, 41));
     let bottom_row = screen.area.height - 1;
     application.scroll_mouse(MouseEventKind::Down(MouseButton::Left), 0, bottom_row);

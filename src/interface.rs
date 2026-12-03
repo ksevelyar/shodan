@@ -28,7 +28,7 @@ use ratatui::{
     layout::{Constraint, Layout, Rect},
     style::{Color, Style},
     text::{Line, Span},
-    widgets::{Block, Paragraph},
+    widgets::{Block, BorderType, Borders, Paragraph},
 };
 use syntect::{easy::HighlightLines, parsing::SyntaxSet};
 use theme::{Palette, get_syntax_theme};
@@ -539,10 +539,11 @@ pub(crate) fn handle_input<BackendType: Backend, EventSource>(
 }
 
 fn handle_key(state: &mut InterfaceState, key: KeyEvent, messages: &[Message]) -> Option<Action> {
-    if state
-        .input
-        .handle_key(key, usize::from(state.screen_area.width), messages)
-    {
+    if state.input.handle_key(
+        key,
+        usize::from(state.screen_area.width.saturating_sub(2)),
+        messages,
+    ) {
         return None;
     }
     match key.code {
@@ -1333,6 +1334,30 @@ impl FormattedMessages {
     }
 }
 
+fn draw_prompt_heading(frame: &mut Frame<'_>, heading: Rect, name: &str) {
+    frame.render_widget(
+        Paragraph::new("─".repeat(usize::from(heading.width)))
+            .style(Style::default().fg(Color::from(Palette::MutedText))),
+        heading,
+    );
+    if heading.width >= 2 {
+        frame.render_widget(
+            Paragraph::new("╰").style(Style::default().fg(Color::from(Palette::MutedText))),
+            Rect::new(heading.x, heading.y, 1, heading.height),
+        );
+        frame.render_widget(
+            Paragraph::new("╯").style(Style::default().fg(Color::from(Palette::MutedText))),
+            Rect::new(heading.right() - 1, heading.y, 1, heading.height),
+        );
+        let title_area = Rect::new(heading.x + 1, heading.y, heading.width - 2, heading.height);
+        frame.render_widget(
+            Paragraph::new(format!("─ {name} "))
+                .style(Style::default().fg(Color::from(Palette::PanelText))),
+            title_area,
+        );
+    }
+}
+
 fn draw_interface(
     frame: &mut Frame<'_>,
     state: &mut InterfaceState,
@@ -1360,11 +1385,7 @@ fn draw_interface(
         Constraint::Min(0),
     ])
     .split(frame.area());
-    frame.render_widget(
-        Paragraph::new(session.get_prompt().name.as_str())
-            .style(Style::default().fg(Color::from(Palette::PanelText))),
-        panels[0],
-    );
+    draw_prompt_heading(frame, panels[0], &session.get_prompt().name);
     let areas = Layout::vertical([
         Constraint::Min(0),
         Constraint::Length(1),
@@ -1408,14 +1429,19 @@ fn draw_interface(
         .cloned()
         .collect::<Vec<_>>();
     frame.render_widget(Paragraph::new(visible), areas[0]);
-    for area in [panels[1], areas[1], areas[3]] {
-        let line = "─".repeat(usize::from(area.width));
-        frame.render_widget(
-            Paragraph::new(line).style(Style::default().fg(Color::from(Palette::MutedText))),
-            area,
-        );
-    }
-    state.input.draw(frame, areas[2]);
+    let input_area = Rect::new(
+        areas[1].x,
+        areas[1].y,
+        areas[1].width,
+        areas[1].height + areas[2].height + areas[3].height,
+    );
+    let input_border = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(Color::from(Palette::MutedText)));
+    let input_content = input_border.inner(input_area);
+    frame.render_widget(input_border, input_area);
+    state.input.draw(frame, input_content);
     if let Some(error) = &state.error {
         frame.render_widget(
             Paragraph::new(error.as_str()).style(Style::default().fg(Color::from(Palette::Error))),

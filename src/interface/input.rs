@@ -239,8 +239,8 @@ impl Input {
     }
 
     pub(crate) fn get_height(&self, width: u16, terminal_height: u16) -> u16 {
-        let line_count =
-            u16::try_from(self.get_lines(usize::from(width)).len()).unwrap_or(u16::MAX);
+        let line_count = u16::try_from(self.get_lines(usize::from(width.saturating_sub(2))).len())
+            .unwrap_or(u16::MAX);
         line_count.min((terminal_height / 2).max(1))
     }
 

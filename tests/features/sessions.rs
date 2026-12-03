@@ -249,7 +249,8 @@ async fn user_resumes_project_session_with_its_prompt_model_and_tool_results() {
     application.press_control_key(' ');
     application
         .wait_for_screen(|screen| {
-            read_screen(screen).starts_with("blank") && read_bottom_line(screen).contains("another")
+            read_screen(screen).starts_with("╰─ blank ")
+                && read_bottom_line(screen).contains("another")
         })
         .await;
     application.send_message("Read tests/features/fixtures/tools/user_reads_file/greeting.txt using the read tool and show its exact contents.");
@@ -302,7 +303,8 @@ async fn user_resumes_project_session_with_its_prompt_model_and_tool_results() {
     let mut application = run_test_application(settings);
     application
         .wait_for_screen(|screen| {
-            read_screen(screen).starts_with("blank") && read_bottom_line(screen).contains("another")
+            read_screen(screen).starts_with("╰─ blank ")
+                && read_bottom_line(screen).contains("another")
         })
         .await;
     application.send_message("Continue");
