@@ -148,8 +148,14 @@ struct ProviderSelection {
     default_model: String,
 }
 
+pub enum CommandLine {
+    Help,
+    Version,
+    Run(Arguments),
+}
+
 #[derive(Default)]
-struct Arguments {
+pub struct Arguments {
     provider: Option<String>,
     model: Option<String>,
     record: bool,
@@ -176,8 +182,19 @@ pub fn build_settings(
     home_directory: PathBuf,
     arguments: impl IntoIterator<Item = String>,
 ) -> Result<ApplicationSettings, ApplicationError> {
-    let arguments = parse_arguments(arguments)
-        .map_err(|error| ApplicationError::Arguments(format!("Invalid arguments: {error}")))?;
+    let CommandLine::Run(arguments) = parse_command_line(arguments)? else {
+        return Err(ApplicationError::Arguments(
+            "help and version do not start the application".to_owned(),
+        ));
+    };
+    build_settings_from_arguments(home_directory, arguments)
+}
+
+#[doc = "# Errors\nReturns an error if arguments or configuration are invalid."]
+pub fn build_settings_from_arguments(
+    home_directory: PathBuf,
+    arguments: Arguments,
+) -> Result<ApplicationSettings, ApplicationError> {
     validate_arguments(&arguments)?;
     let settings = load_settings(&home_directory).map_err(|error| {
         ApplicationError::Configuration(format!("Failed to load configuration: {error}"))
@@ -278,11 +295,21 @@ pub fn build_settings(
     Ok(application_settings)
 }
 
-fn parse_arguments(arguments: impl IntoIterator<Item = String>) -> io::Result<Arguments> {
+#[doc = "# Errors\nReturns an error if arguments are invalid."]
+pub fn parse_command_line(
+    arguments: impl IntoIterator<Item = String>,
+) -> Result<CommandLine, ApplicationError> {
+    parse_arguments(arguments)
+        .map_err(|error| ApplicationError::Arguments(format!("Invalid arguments: {error}")))
+}
+
+fn parse_arguments(arguments: impl IntoIterator<Item = String>) -> io::Result<CommandLine> {
     let mut parsed = Arguments::default();
     let mut arguments = arguments.into_iter();
     while let Some(argument) = arguments.next() {
         match argument.as_str() {
+            "-h" | "--help" => return Ok(CommandLine::Help),
+            "-v" | "--version" => return Ok(CommandLine::Version),
             "login" => {
                 let provider = arguments.next().ok_or_else(|| {
                     io::Error::new(io::ErrorKind::InvalidInput, "login requires a provider")
@@ -338,7 +365,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = String>) -> io::Result<Ar
             }
         }
     }
-    Ok(parsed)
+    Ok(CommandLine::Run(parsed))
 }
 
 impl Settings {
