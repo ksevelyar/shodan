@@ -13,8 +13,16 @@ A `read.md` prompt can provide read-only instructions and a smaller set of tools
 
 For transparency, Shodan displays the combined system prompt as the first message in the conversation.
 
+## Token-efficient tools
+
+Shodan's built-in tools also help limit the amount of text sent to the model:
+
+* `fetch` converts HTML to Markdown, omitting page elements such as scripts and styles while keeping links inline. This can substantially reduce the tokens needed to read a page compared with its raw HTML body.
+* `grep` limits long matching lines to an excerpt around the match. This keeps searches through files with very long lines, such as test fixtures, from filling the context with irrelevant text.
+
 ## Documentation
 * [Configuration](doc/configuration.md)
-* [Architecture](doc/architecture.md)
+* [Command line](doc/command-line.md)
 * [Contributing](doc/contributing.md)
+* [Architecture](doc/architecture.md)
 * [Features](doc/features/)
