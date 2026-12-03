@@ -222,6 +222,7 @@ async fn read_provider_events(
             let _ = event_sender.send(Event::ResponseEnded {
                 turn,
                 usage_available,
+                cost: None,
                 prompt_tokens: usage.prompt_tokens,
                 completion_tokens: usage.completion_tokens,
                 cached_tokens: usage.prompt_tokens_details.cached_tokens,

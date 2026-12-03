@@ -9,6 +9,8 @@
 * The rightmost element displays the selected model's thinking level when defined.
 * Cache hits are displayed as a percentage rounded to the nearest whole number.
 * When available, `CX` displays the latest response's input and output tokens as a percentage of the selected model's context budget, rounded to the nearest whole number, followed by the abbreviated budget.
+* OpenRouter charges are accumulated for the session and displayed after `CX` in dollars rounded to three decimal places.
+* When a response does not report a charge, the session's reported total remains unchanged.
 * Session statistics and the latest response time are restored with the session.
 * A new session starts with empty statistics.
 

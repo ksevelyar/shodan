@@ -1,0 +1,56 @@
+data: {"type":"response.created","response":{"id":"gen-1796293162-49PPfe646hJOphs1gVoG","object":"response","created_at":1796293162,"model":"z-ai/glm-5.3-flash","status":"in_progress","completed_at":null,"output":[],"error":null,"incomplete_details":null,"access_programs":null,"tools":[],"tool_choice":"auto","parallel_tool_calls":true,"max_output_tokens":64,"temperature":1,"top_p":1,"presence_penalty":0,"frequency_penalty":0,"top_logprobs":0,"max_tool_calls":null,"metadata":{},"background":false,"previous_response_id":null,"service_tier":"auto","truncation":"disabled","store":false,"instructions":null,"text":{"format":{"type":"text"}},"reasoning":null,"safety_identifier":null,"prompt_cache_key":null,"prompt_cache_options":null,"usage":null},"sequence_number":0}
+
+data: {"type":"response.in_progress","response":{"id":"gen-1796293162-49PPfe646hJOphs1gVoG","object":"response","created_at":1796293162,"model":"z-ai/glm-5.3-flash","status":"in_progress","completed_at":null,"output":[],"error":null,"incomplete_details":null,"access_programs":null,"tools":[],"tool_choice":"auto","parallel_tool_calls":true,"max_output_tokens":64,"temperature":1,"top_p":1,"presence_penalty":0,"frequency_penalty":0,"top_logprobs":0,"max_tool_calls":null,"metadata":{},"background":false,"previous_response_id":null,"service_tier":"auto","truncation":"disabled","store":false,"instructions":null,"text":{"format":{"type":"text"}},"reasoning":null,"safety_identifier":null,"prompt_cache_key":null,"prompt_cache_options":null,"usage":null},"sequence_number":1}
+
+data: {"type":"response.output_item.added","output_index":0,"item":{"id":"rs_tmp_04wlqjz4zble","type":"reasoning","status":"in_progress","summary":[]},"sequence_number":2}
+
+data: {"type":"response.content_part.added","output_index":0,"item_id":"rs_tmp_04wlqjz4zble","content_index":0,"part":{"type":"reasoning_text","text":""},"sequence_number":3}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_04wlqjz4zble","content_index":0,"delta":"The","sequence_number":4}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_04wlqjz4zble","content_index":0,"delta":" user wants a detailed explanation of Rust ownership","sequence_number":5}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_04wlqjz4zble","content_index":0,"delta":" with many examples. This is a technical","sequence_number":6}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_04wlqjz4zble","content_index":0,"delta":" educational request about","sequence_number":7}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_04wlqjz4zble","content_index":0,"delta":" Rust's","sequence_number":8}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_04wlqjz4zble","content_index":0,"delta":" most","sequence_number":9}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_04wlqjz4zble","content_index":0,"delta":" distinctive","sequence_number":10}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_04wlqjz4zble","content_index":0,"delta":" feature","sequence_number":11}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_04wlqjz4zble","content_index":0,"delta":". Let me think about what a comprehensive","sequence_number":12}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_04wlqjz4zble","content_index":0,"delta":",","sequence_number":13}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_04wlqjz4zble","content_index":0,"delta":" well-organized explanation should cover:\n\n","sequence_number":14}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_04wlqjz4zble","content_index":0,"delta":"1. **What is","sequence_number":15}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_04wlqjz4zble","content_index":0,"delta":" ownership?** - The","sequence_number":16}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_04wlqjz4zble","content_index":0,"delta":" core concept,","sequence_number":17}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_04wlqjz4zble","content_index":0,"delta":" why it exists","sequence_number":18}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_04wlqjz4zble","content_index":0,"delta":" (memory","sequence_number":19}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_04wlqjz4zble","content_index":0,"delta":" safety","sequence_number":20}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_04wlqjz4zble","content_index":0,"delta":" without garbage","sequence_number":21}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_04wlqjz4zble","content_index":0,"delta":" collection)\n","sequence_number":22}
+
+data: {"type":"response.reasoning_text.done","output_index":0,"item_id":"rs_tmp_04wlqjz4zble","content_index":0,"text":"The user wants a detailed explanation of Rust ownership with many examples. This is a technical educational request about Rust's most distinctive feature. Let me think about what a comprehensive, well-organized explanation should cover:\n\n1. **What is ownership?** - The core concept, why it exists (memory safety without garbage collection)\n","sequence_number":23}
+
+data: {"type":"response.content_part.done","output_index":0,"item_id":"rs_tmp_04wlqjz4zble","content_index":0,"part":{"type":"reasoning_text","text":"The user wants a detailed explanation of Rust ownership with many examples. This is a technical educational request about Rust's most distinctive feature. Let me think about what a comprehensive, well-organized explanation should cover:\n\n1. **What is ownership?** - The core concept, why it exists (memory safety without garbage collection)\n"},"sequence_number":24}
+
+data: {"type":"response.output_item.done","output_index":0,"item":{"id":"rs_tmp_04wlqjz4zble","type":"reasoning","status":"completed","content":[{"type":"reasoning_text","text":"The user wants a detailed explanation of Rust ownership with many examples. This is a technical educational request about Rust's most distinctive feature. Let me think about what a comprehensive, well-organized explanation should cover:\n\n1. **What is ownership?** - The core concept, why it exists (memory safety without garbage collection)\n"}],"summary":[],"format":"unknown"},"sequence_number":25}
+
+data: {"type":"response.incomplete","response":{"id":"gen-1796293162-49PPfe646hJOphs1gVoG","object":"response","created_at":1796293162,"model":"z-ai/glm-5.3-flash","status":"incomplete","completed_at":1796293165,"output":[{"id":"rs_tmp_04wlqjz4zble","type":"reasoning","status":"completed","content":[{"type":"reasoning_text","text":"The user wants a detailed explanation of Rust ownership with many examples. This is a technical educational request about Rust's most distinctive feature. Let me think about what a comprehensive, well-organized explanation should cover:\n\n1. **What is ownership?** - The core concept, why it exists (memory safety without garbage collection)\n"}],"summary":[],"format":"unknown"}],"error":null,"incomplete_details":{"reason":"max_output_tokens"},"access_programs":null,"tools":[],"tool_choice":"auto","parallel_tool_calls":true,"max_output_tokens":64,"temperature":1,"top_p":1,"presence_penalty":0,"frequency_penalty":0,"top_logprobs":0,"max_tool_calls":null,"metadata":{},"background":false,"previous_response_id":null,"service_tier":"default","truncation":"disabled","store":false,"instructions":null,"text":{"format":{"type":"text"}},"reasoning":{"effort":"max"},"safety_identifier":null,"prompt_cache_key":null,"prompt_cache_options":null,"usage":{"input_tokens":23,"input_tokens_details":{"cached_tokens":0},"output_tokens":64,"output_tokens_details":{"reasoning_tokens":64},"total_tokens":87,"cost":0.00002836,"is_byok":false,"cost_details":{"upstream_inference_cost":0.00002836,"upstream_inference_input_cost":0.00000276,"upstream_inference_output_cost":0.0000256}}},"sequence_number":26}
+
+data: [DONE]
+

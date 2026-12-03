@@ -1,5 +1,6 @@
 mod llama;
 mod openai;
+mod responses;
 
 pub(crate) use llama::get_default_definition as default_llama_definition;
 pub(crate) use openai::get_default_definition as default_openai_definition;
@@ -134,6 +135,18 @@ async fn stream_response_attempt(
             )
             .await
         }
+        ProviderKind::Openrouter { address } => {
+            responses::stream_openrouter_response(
+                &provider.connection,
+                address,
+                model,
+                thinking_level,
+                messages,
+                turn,
+                event_sender,
+            )
+            .await
+        }
         ProviderKind::Openai(openai) => {
             openai::stream_response(
                 &provider.connection,
@@ -175,6 +188,9 @@ pub(crate) enum ProviderSelection {
         address: String,
         authentication_address: String,
     },
+    Openrouter {
+        address: String,
+    },
 }
 
 impl ProviderSelection {
@@ -182,6 +198,7 @@ impl ProviderSelection {
         match self {
             Self::Llama { .. } => "llama",
             Self::Openai { .. } => "openai",
+            Self::Openrouter { .. } => "openrouter",
         }
     }
 }
@@ -217,40 +234,61 @@ pub(crate) struct Provider {
 enum ProviderKind {
     Llama { address: String },
     Openai(openai::OpenaiProvider),
+    Openrouter { address: String },
+}
+
+pub(crate) async fn fetch_model_context_budget(provider: &Provider, model: &str) -> Option<u64> {
+    match &provider.kind {
+        ProviderKind::Openai(_) => Some(openai::CONTEXT_BUDGET),
+        ProviderKind::Openrouter { address } => {
+            let response = provider
+                .connection
+                .client
+                .get(format!("{address}/v1/models"))
+                .send()
+                .await
+                .ok()?
+                .error_for_status()
+                .ok()?;
+            let metadata: serde_json::Value = response.json().await.ok()?;
+            metadata
+                .get("data")?
+                .as_array()?
+                .iter()
+                .find(|entry| entry.get("id").and_then(serde_json::Value::as_str) == Some(model))?
+                .get("context_length")?
+                .as_u64()
+                .filter(|budget| *budget > 0)
+        }
+        ProviderKind::Llama { address } => {
+            let mut url = reqwest::Url::parse(&format!("{address}/props")).ok()?;
+            url.query_pairs_mut()
+                .append_pair("model", model)
+                .append_pair("autoload", "false");
+            let response = provider
+                .connection
+                .client
+                .get(url)
+                .send()
+                .await
+                .ok()?
+                .error_for_status()
+                .ok()?;
+            let metadata: serde_json::Value = response.json().await.ok()?;
+            metadata
+                .get("default_generation_settings")?
+                .get("n_ctx")?
+                .as_u64()
+                .filter(|budget| *budget > 0)
+        }
+    }
 }
 
 impl Provider {
-    pub(crate) async fn context_budget(&self, model: &str) -> Option<u64> {
-        match &self.kind {
-            ProviderKind::Openai(_) => Some(openai::CONTEXT_BUDGET),
-            ProviderKind::Llama { address } => {
-                let mut url = reqwest::Url::parse(&format!("{address}/props")).ok()?;
-                url.query_pairs_mut()
-                    .append_pair("model", model)
-                    .append_pair("autoload", "false");
-                let response = self
-                    .connection
-                    .client
-                    .get(url)
-                    .send()
-                    .await
-                    .ok()?
-                    .error_for_status()
-                    .ok()?;
-                let metadata: serde_json::Value = response.json().await.ok()?;
-                metadata
-                    .get("default_generation_settings")?
-                    .get("n_ctx")?
-                    .as_u64()
-                    .filter(|budget| *budget > 0)
-            }
-        }
-    }
-
     pub(crate) fn get_openai_authentication_address(&self) -> Option<&str> {
         match &self.kind {
             ProviderKind::Openai(provider) => Some(&provider.authentication_address),
-            ProviderKind::Llama { .. } => None,
+            ProviderKind::Llama { .. } | ProviderKind::Openrouter { .. } => None,
         }
     }
 
@@ -258,6 +296,7 @@ impl Provider {
         match self.kind {
             ProviderKind::Llama { .. } => "llama",
             ProviderKind::Openai(_) => "openai",
+            ProviderKind::Openrouter { .. } => "openrouter",
         }
     }
 }
@@ -273,6 +312,7 @@ pub(crate) fn build(settings: ProviderSettings) -> Result<Provider, ProviderErro
     };
     let kind = match settings.selection {
         ProviderSelection::Llama { address } => ProviderKind::Llama { address },
+        ProviderSelection::Openrouter { address } => ProviderKind::Openrouter { address },
         ProviderSelection::Openai {
             address,
             authentication_address,

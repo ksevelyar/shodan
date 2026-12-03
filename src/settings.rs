@@ -85,6 +85,14 @@ struct OpenaiConfiguration {
 struct ProvidersConfiguration {
     llama: Option<LlamaConfiguration>,
     openai: Option<OpenaiConfiguration>,
+    openrouter: Option<OpenrouterConfiguration>,
+}
+
+#[derive(Deserialize)]
+struct OpenrouterConfiguration {
+    address: Option<String>,
+    #[serde(flatten)]
+    models: ModelConfiguration,
 }
 
 #[derive(Clone, Deserialize)]
@@ -209,13 +217,14 @@ pub fn build_settings(
         Mode::Interactive
     };
     let mut other_providers = Vec::new();
-    for provider_name in ["llama", "openai"] {
+    for provider_name in ["llama", "openai", "openrouter"] {
         if provider_name == selection.kind.get_name() {
             continue;
         }
         let configured = match provider_name {
             "llama" => settings.providers.llama.is_some(),
             "openai" => settings.providers.openai.is_some(),
+            "openrouter" => settings.providers.openrouter.is_some(),
             _ => false,
         };
         if configured {
@@ -390,6 +399,23 @@ impl Settings {
                     &configuration.models,
                 )
             }
+            "openrouter" => {
+                let configuration = self.providers.openrouter.as_ref().ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        format!("provider not configured: {provider}"),
+                    )
+                })?;
+                (
+                    ProviderChoice::Openrouter {
+                        address: configuration
+                            .address
+                            .clone()
+                            .unwrap_or_else(|| "https://openrouter.ai/api".to_owned()),
+                    },
+                    &configuration.models,
+                )
+            }
             _ => {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
@@ -411,7 +437,7 @@ fn create_configuration(home_directory: &Path) -> io::Result<()> {
     let path = directory.join("settings.json");
     let configuration = json!({
         "default_provider": "llama",
-        "proxy": {"url": "socks5h://127.0.0.1:2081", "providers": ["openai"]},
+        "proxy": {"url": "socks5h://127.0.0.1:2081", "providers": ["openai", "openrouter"]},
         "providers": {"llama": providers::default_llama_definition()}
     });
     match OpenOptions::new().write(true).create_new(true).open(path) {
@@ -443,7 +469,7 @@ fn invalid_configuration(path: &Path, detail: &str) -> io::Error {
 }
 
 fn validate_model_slot_types(path: &Path, configuration: &Value) -> io::Result<()> {
-    for provider in ["llama", "openai"] {
+    for provider in ["llama", "openai", "openrouter"] {
         let Some(models) = configuration["providers"][provider]["models"].as_array() else {
             continue;
         };
@@ -490,6 +516,14 @@ pub(crate) fn load_settings(home_directory: &Path) -> io::Result<Settings> {
             settings
                 .providers
                 .openai
+                .as_ref()
+                .map(|configuration| &configuration.models),
+        ),
+        (
+            "openrouter",
+            settings
+                .providers
+                .openrouter
                 .as_ref()
                 .map(|configuration| &configuration.models),
         ),

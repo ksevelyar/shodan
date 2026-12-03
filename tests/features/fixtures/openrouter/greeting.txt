@@ -1,0 +1,56 @@
+data: {"type":"response.created","response":{"id":"gen-1796255428-lcjdKxfsgH8jRZGT3Ojl","object":"response","created_at":1796255428,"model":"z-ai/glm-5.3-flash","status":"in_progress","completed_at":null,"output":[],"error":null,"incomplete_details":null,"access_programs":null,"tools":[],"tool_choice":"auto","parallel_tool_calls":true,"max_output_tokens":null,"temperature":1,"top_p":1,"presence_penalty":0,"frequency_penalty":0,"top_logprobs":0,"max_tool_calls":null,"metadata":{},"background":false,"previous_response_id":null,"service_tier":"auto","truncation":"disabled","store":false,"instructions":null,"text":{"format":{"type":"text"}},"reasoning":null,"safety_identifier":null,"prompt_cache_key":null,"prompt_cache_options":null,"usage":null},"sequence_number":0}
+
+data: {"type":"response.in_progress","response":{"id":"gen-1796255428-lcjdKxfsgH8jRZGT3Ojl","object":"response","created_at":1796255428,"model":"z-ai/glm-5.3-flash","status":"in_progress","completed_at":null,"output":[],"error":null,"incomplete_details":null,"access_programs":null,"tools":[],"tool_choice":"auto","parallel_tool_calls":true,"max_output_tokens":null,"temperature":1,"top_p":1,"presence_penalty":0,"frequency_penalty":0,"top_logprobs":0,"max_tool_calls":null,"metadata":{},"background":false,"previous_response_id":null,"service_tier":"auto","truncation":"disabled","store":false,"instructions":null,"text":{"format":{"type":"text"}},"reasoning":null,"safety_identifier":null,"prompt_cache_key":null,"prompt_cache_options":null,"usage":null},"sequence_number":1}
+
+data: {"type":"response.output_item.added","output_index":0,"item":{"id":"rs_tmp_1jp3rtm740t","type":"reasoning","status":"in_progress","summary":[]},"sequence_number":2}
+
+data: {"type":"response.content_part.added","output_index":0,"item_id":"rs_tmp_1jp3rtm740t","content_index":0,"part":{"type":"reasoning_text","text":""},"sequence_number":3}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_1jp3rtm740t","content_index":0,"delta":"The","sequence_number":4}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_1jp3rtm740t","content_index":0,"delta":" user is just","sequence_number":5}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_1jp3rtm740t","content_index":0,"delta":" asking me to say hello","sequence_number":6}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_1jp3rtm740t","content_index":0,"delta":". This is a simple,","sequence_number":7}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_1jp3rtm740t","content_index":0,"delta":" friendly greeting","sequence_number":8}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_1jp3rtm740t","content_index":0,"delta":" request. I should respond","sequence_number":9}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_1jp3rtm740t","content_index":0,"delta":" with a warm","sequence_number":10}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_1jp3rtm740t","content_index":0,"delta":",","sequence_number":11}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_1jp3rtm740t","content_index":0,"delta":" simple hello. No need for anything","sequence_number":12}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_1jp3rtm740t","content_index":0,"delta":" elaborate here—just a friendly greeting back","sequence_number":13}
+
+data: {"type":"response.reasoning_text.delta","output_index":0,"item_id":"rs_tmp_1jp3rtm740t","content_index":0,"delta":".","sequence_number":14}
+
+data: {"type":"response.reasoning_text.done","output_index":0,"item_id":"rs_tmp_1jp3rtm740t","content_index":0,"text":"The user is just asking me to say hello. This is a simple, friendly greeting request. I should respond with a warm, simple hello. No need for anything elaborate here—just a friendly greeting back.","sequence_number":15}
+
+data: {"type":"response.content_part.done","output_index":0,"item_id":"rs_tmp_1jp3rtm740t","content_index":0,"part":{"type":"reasoning_text","text":"The user is just asking me to say hello. This is a simple, friendly greeting request. I should respond with a warm, simple hello. No need for anything elaborate here—just a friendly greeting back."},"sequence_number":16}
+
+data: {"type":"response.output_item.done","output_index":0,"item":{"id":"rs_tmp_1jp3rtm740t","type":"reasoning","status":"completed","content":[{"type":"reasoning_text","text":"The user is just asking me to say hello. This is a simple, friendly greeting request. I should respond with a warm, simple hello. No need for anything elaborate here—just a friendly greeting back."}],"summary":[],"format":"unknown"},"sequence_number":17}
+
+data: {"type":"response.output_item.added","output_index":1,"item":{"id":"msg_tmp_rz0qk7et7yb","type":"message","status":"in_progress","role":"assistant","content":[]},"sequence_number":18}
+
+data: {"type":"response.content_part.added","output_index":1,"item_id":"msg_tmp_rz0qk7et7yb","content_index":0,"part":{"type":"output_text","text":"","annotations":[],"logprobs":[]},"sequence_number":19}
+
+data: {"type":"response.output_text.delta","output_index":1,"item_id":"msg_tmp_rz0qk7et7yb","content_index":0,"delta":"Hello! ","logprobs":[],"sequence_number":20}
+
+data: {"type":"response.output_text.delta","output_index":1,"item_id":"msg_tmp_rz0qk7et7yb","content_index":0,"delta":"👋 How can I help you today","logprobs":[],"sequence_number":21}
+
+data: {"type":"response.output_text.delta","output_index":1,"item_id":"msg_tmp_rz0qk7et7yb","content_index":0,"delta":"?","logprobs":[],"sequence_number":22}
+
+data: {"type":"response.output_text.done","output_index":1,"item_id":"msg_tmp_rz0qk7et7yb","content_index":0,"text":"Hello! 👋 How can I help you today?","logprobs":[],"sequence_number":23}
+
+data: {"type":"response.content_part.done","output_index":1,"item_id":"msg_tmp_rz0qk7et7yb","content_index":0,"part":{"type":"output_text","text":"Hello! 👋 How can I help you today?","annotations":[],"logprobs":[]},"sequence_number":24}
+
+data: {"type":"response.output_item.done","output_index":1,"item":{"id":"msg_tmp_rz0qk7et7yb","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"Hello! 👋 How can I help you today?","annotations":[],"logprobs":[]}]},"sequence_number":25}
+
+data: {"type":"response.completed","response":{"id":"gen-1796255428-lcjdKxfsgH8jRZGT3Ojl","object":"response","created_at":1796255428,"model":"z-ai/glm-5.3-flash","status":"completed","completed_at":1796255429,"output":[{"id":"rs_tmp_1jp3rtm740t","type":"reasoning","status":"completed","content":[{"type":"reasoning_text","text":"The user is just asking me to say hello. This is a simple, friendly greeting request. I should respond with a warm, simple hello. No need for anything elaborate here—just a friendly greeting back."}],"summary":[],"format":"unknown"},{"id":"msg_tmp_rz0qk7et7yb","type":"message","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Hello! 👋 How can I help you today?","annotations":[],"logprobs":[]}]}],"error":null,"incomplete_details":null,"access_programs":null,"tools":[],"tool_choice":"auto","parallel_tool_calls":true,"max_output_tokens":null,"temperature":1,"top_p":1,"presence_penalty":0,"frequency_penalty":0,"top_logprobs":0,"max_tool_calls":null,"metadata":{},"background":false,"previous_response_id":null,"service_tier":"default","truncation":"disabled","store":false,"instructions":null,"text":{"format":{"type":"text"}},"reasoning":{"effort":"max"},"safety_identifier":null,"prompt_cache_key":null,"prompt_cache_options":null,"usage":{"input_tokens":15,"input_tokens_details":{"cached_tokens":0},"output_tokens":55,"output_tokens_details":{"reasoning_tokens":43},"total_tokens":70,"cost":0.0000238,"is_byok":false,"cost_details":{"upstream_inference_cost":0.0000238,"upstream_inference_input_cost":0.0000018,"upstream_inference_output_cost":0.000022}}},"sequence_number":26}
+
+data: [DONE]
+

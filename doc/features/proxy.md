@@ -3,7 +3,7 @@
 ## Requirements
 
 * User can configure a SOCKS5 proxy and select which providers use it in `~/.shodan/settings.json`.
-* The initial configuration routes OpenAI through `socks5h://127.0.0.1:2081`.
+* The initial configuration routes OpenAI and OpenRouter through `socks5h://127.0.0.1:2081`.
 * Providers not selected for the proxy connect directly.
 * An existing configuration without a proxy uses direct connections.
 * Shodan preserves proxy settings when the user logs in.
@@ -14,7 +14,7 @@
 ### 1. User starts with the default proxy
 
 * User starts Shodan for the first time.
-* The provider configuration routes OpenAI through `socks5h://127.0.0.1:2081`.
+* The provider configuration routes OpenAI and OpenRouter through `socks5h://127.0.0.1:2081`.
 * The provider configuration leaves llama using a direct connection.
 
 ### 2. User connects to a local server while OpenAI uses a proxy

@@ -1472,7 +1472,10 @@ fn draw_status(
             let rounded_budget = budget.saturating_add(500) / 1000;
             format!(" CX{percentage}%/{rounded_budget}k")
         });
-    let left = format!("{left}{context}");
+    let cost = statistics
+        .cost
+        .map_or_else(String::new, |cost| format!(" ${cost:.3}"));
+    let left = format!("{left}{context}{cost}");
     let model = session.get_selected_model();
     let thinking_level = model.thinking_level.map_or_else(String::new, |level| {
         format!(" {}", level.as_provider_value())

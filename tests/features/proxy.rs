@@ -25,7 +25,10 @@ async fn user_starts_with_default_proxy() {
     )
     .expect("the provider configuration is JSON");
     assert_eq!(configuration["proxy"]["url"], "socks5h://127.0.0.1:2081");
-    assert_eq!(configuration["proxy"]["providers"], json!(["openai"]));
+    assert_eq!(
+        configuration["proxy"]["providers"],
+        json!(["openai", "openrouter"])
+    );
     drop(application);
     std::fs::remove_dir_all(home_directory).expect("the home directory can be removed");
 }

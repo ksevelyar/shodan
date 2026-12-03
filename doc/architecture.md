@@ -13,13 +13,13 @@ First-level modules communicate through each other's interfaces rather than depe
 
 ### `application`
 
-- **Responsibility:** assemble application state, connect MCP servers, run the selected mode, interpret actions, and restore the terminal.
-- **Facade:** `build`, `run`, `handle_action`, `connect_mcp_servers`, `apply_pending_model_selection`, `Application`, and `ApplicationError`; it also re-exports `Events`, `Interface`, and `TerminalMode`.
+- **Responsibility:** assemble application state, connect MCP servers, run the selected mode, interpret actions and application events, and restore the terminal.
+- **Facade:** `build`, `run`, `handle_action`, `apply_event`, `connect_mcp_servers`, `apply_pending_model_selection`, `Application`, and `ApplicationError`; it also re-exports `Events`, `Interface`, and `TerminalMode`.
 - **Issues:** `chats` directly changes response task state. `ApplicationError` is also used by lower-level modules, coupling their error contracts to the application.
 
 ### `chats`
 
-- **Responsibility:** submit and abort responses, apply background events, sequence tool calls, and coordinate persistence.
+- **Responsibility:** submit and abort responses, apply chat events, sequence tool calls, and coordinate persistence.
 - **Facade:** `send_message`, `abort_response`, and `apply_event`.
 - **Issues:** response transitions span `Application` and `Session`: `chats` changes task state, increments the session turn on abort, and directly updates streamed messages. It also coordinates provider requests, built-in tools, and MCP tools, making the flow sensitive to changes in multiple integrations.
 
@@ -49,7 +49,7 @@ First-level modules communicate through each other's interfaces rather than depe
 
 - **Responsibility:** build providers, stream responses, translate protocol data, record responses, and perform OpenAI authentication.
 - **Facade:** `build`, `stream_response`, `perform_openai_login`, `default_llama_definition`, `default_openai_definition`, `ProviderError`, `Provider`, `ProviderSettings`, `ProviderSelection`, `ProviderConnection`, `Provider::get_name`, `Provider::get_openai_authentication_address`, and `ProviderSelection::get_name`.
-- **Issues:** OpenAI output items are stored in session messages and reused in later requests, while `sessions` inspects their JSON to remove unfinished tool calls. Provider-specific interpretation spans both modules; changes must preserve saved sessions and cancellation behavior.
+- **Issues:** Responses API output items are stored in session messages and reused in later requests, while `sessions` inspects their JSON to remove unfinished tool calls. Provider-specific interpretation spans both modules; changes must preserve session continuation and cancellation behavior.
 
 ### `sessions`
 

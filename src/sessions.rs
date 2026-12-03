@@ -160,6 +160,15 @@ pub(crate) struct Statistics {
     pub completion_tokens: u64,
     pub response_time: Option<std::time::Duration>,
     pub context_usage: Option<u64>,
+    pub cost: Option<f64>,
+}
+
+impl Statistics {
+    pub(crate) fn record_cost(&mut self, cost: f64) {
+        if cost.is_finite() && cost >= 0.0 {
+            *self.cost.get_or_insert(0.0) += cost;
+        }
+    }
 }
 
 pub(crate) struct Session {
@@ -168,6 +177,7 @@ pub(crate) struct Session {
     pub messages: Vec<Message>,
     pub statistics: Statistics,
     pub context_budget: Option<u64>,
+    context_budget_generation: u64,
     pub turn: u64,
     request_start: usize,
     selected_model_position: usize,
@@ -226,6 +236,7 @@ impl Session {
             messages: Vec::new(),
             statistics: Statistics::default(),
             context_budget: None,
+            context_budget_generation: 0,
             turn: 0,
             request_start: 0,
             selected_model_position,
@@ -269,6 +280,26 @@ impl Session {
             session.clear_messages();
         }
         Ok(session)
+    }
+
+    pub(crate) fn refresh_context_budget(&mut self, event_sender: &crate::events::EventSender) {
+        self.context_budget_generation = self.context_budget_generation.wrapping_add(1);
+        self.context_budget = None;
+        let generation = self.context_budget_generation;
+        let provider = self.provider.clone();
+        let model = self.get_selected_model().name.clone();
+        let event_sender = event_sender.clone();
+        tokio::spawn(async move {
+            let budget = providers::fetch_model_context_budget(&provider, &model).await;
+            let _ = event_sender
+                .send(crate::events::Event::ContextBudgetReceived { generation, budget });
+        });
+    }
+
+    pub(crate) fn update_context_budget(&mut self, generation: u64, budget: Option<u64>) {
+        if generation == self.context_budget_generation {
+            self.context_budget = budget;
+        }
     }
 
     pub(crate) fn get_identifier(&self) -> &str {
