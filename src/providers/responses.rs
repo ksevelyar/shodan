@@ -131,7 +131,12 @@ struct IncompleteDetails {
 }
 
 impl FailedResponse {
-    fn classify(self) -> ProviderError {
+    fn classify(self, provider: ResponsesProvider) -> ProviderError {
+        let cost = if matches!(provider, ResponsesProvider::Openrouter) {
+            self.usage.as_ref().and_then(|usage| usage.cost)
+        } else {
+            None
+        };
         let mut error = self.error.unwrap_or(ResponseError {
             message: None,
             code: None,
@@ -143,7 +148,7 @@ impl FailedResponse {
                 .and_then(|details| details.reason)
                 .map(|reason| format!("Provider response incomplete: {reason}"));
         }
-        error.classify()
+        error.classify(cost)
     }
 }
 
@@ -155,7 +160,7 @@ struct ResponseError {
 }
 
 impl ResponseError {
-    fn classify(self) -> super::ProviderError {
+    fn classify(self, cost: Option<f64>) -> super::ProviderError {
         let mut message = self
             .message
             .unwrap_or_else(|| "Provider response did not complete".to_owned());
@@ -168,9 +173,9 @@ impl ResponseError {
             message = format!("{message} Provider requested a {delay}-second delay.");
         }
         if self.code.as_ref().and_then(Value::as_str) == Some("server_is_overloaded") {
-            ProviderError::RecoverableRequest(message)
+            ProviderError::RecoverableRequest { message, cost }
         } else {
-            ProviderError::NonRecoverableRequest(message)
+            ProviderError::NonRecoverableRequest { message, cost }
         }
     }
 }
@@ -231,10 +236,10 @@ async fn classify_error_response(
         .ok()
         .and_then(|response| response.error);
     let Some(mut explanation) = explanation else {
-        return Ok(ProviderError::NonRecoverableRequest(format!(
-            "{} returned {status}{detail}",
-            provider.name()
-        )));
+        return Ok(ProviderError::NonRecoverableRequest {
+            message: format!("{} returned {status}{detail}", provider.name()),
+            cost: None,
+        });
     };
     if !detail.is_empty() {
         explanation.message = Some(format!(
@@ -243,11 +248,14 @@ async fn classify_error_response(
             detail
         ));
     }
-    let error = explanation.classify();
+    let error = explanation.classify(None);
     if matches!(provider, ResponsesProvider::Openrouter)
         && (status == reqwest::StatusCode::TOO_MANY_REQUESTS || status.is_server_error())
     {
-        Ok(ProviderError::RecoverableRequest(error.to_string()))
+        Ok(ProviderError::RecoverableRequest {
+            message: error.to_string(),
+            cost: None,
+        })
     } else {
         Ok(error)
     }
@@ -265,10 +273,9 @@ pub(crate) async fn stream_openrouter_response(
     let token = std::env::var("OPENROUTER_API_KEY")
         .ok()
         .filter(|key| !key.trim().is_empty())
-        .ok_or_else(|| {
-            ProviderError::NonRecoverableRequest(
-                "Set OPENROUTER_API_KEY to use OpenRouter".to_owned(),
-            )
+        .ok_or_else(|| ProviderError::NonRecoverableRequest {
+            message: "Set OPENROUTER_API_KEY to use OpenRouter".to_owned(),
+            cost: None,
         })?;
     stream_responses(
         connection,
@@ -348,14 +355,16 @@ pub(super) async fn stream_responses(
     while let Some(event) = events.next().await {
         let event = event.map_err(|error| match error {
             eventsource_stream::EventStreamError::Transport(error) => error,
-            error => ProviderError::NonRecoverableRequest(format!(
-                "Invalid {provider_name} event stream: {error}"
-            )),
+            error => ProviderError::NonRecoverableRequest {
+                message: format!("Invalid {provider_name} event stream: {error}"),
+                cost: None,
+            },
         })?;
         let event: ResponseEvent = serde_json::from_str(&event.data).map_err(|error| {
-            ProviderError::NonRecoverableRequest(format!(
-                "Invalid {provider_name} response: {error}"
-            ))
+            ProviderError::NonRecoverableRequest {
+                message: format!("Invalid {provider_name} response: {error}"),
+                cost: None,
+            }
         })?;
         match event {
             ResponseEvent::OutputTextDelta { delta } => {
@@ -383,12 +392,7 @@ pub(super) async fn stream_responses(
                 return finish_response(response, turn, event_sender, provider);
             }
             ResponseEvent::Failed { response } | ResponseEvent::Incomplete { response } => {
-                if matches!(provider, ResponsesProvider::Openrouter)
-                    && let Some(cost) = response.usage.as_ref().and_then(|usage| usage.cost)
-                {
-                    let _ = event_sender.send(Event::CostReceived { turn, cost });
-                }
-                return Err(response.classify());
+                return Err(response.classify(provider));
             }
             ResponseEvent::Error {
                 error,
@@ -401,14 +405,15 @@ pub(super) async fn stream_responses(
                     code,
                     headers,
                 });
-                return Err(error.classify());
+                return Err(error.classify(None));
             }
             ResponseEvent::Other => {}
         }
     }
-    Err(ProviderError::NonRecoverableRequest(format!(
-        "{provider_name} response stream ended before completion"
-    )))
+    Err(ProviderError::NonRecoverableRequest {
+        message: format!("{provider_name} response stream ended before completion"),
+        cost: None,
+    })
 }
 
 fn finish_response(
@@ -427,11 +432,9 @@ fn finish_response(
                     .as_str()
                     .filter(|field| !field.is_empty())
                     .map(str::to_owned)
-                    .ok_or_else(|| {
-                        ProviderError::NonRecoverableRequest(format!(
-                            "Incomplete {} tool call: {name}",
-                            provider.name()
-                        ))
+                    .ok_or_else(|| ProviderError::NonRecoverableRequest {
+                        message: format!("Incomplete {} tool call: {name}", provider.name()),
+                        cost: None,
                     })
             };
             Ok(ToolCall {

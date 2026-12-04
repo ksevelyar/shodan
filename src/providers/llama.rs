@@ -165,7 +165,10 @@ async fn post_messages(
     if let Err(error) = response.error_for_status_ref() {
         let message = format!("Provider returned an error: {error}");
         ProviderConnection::record_error_response(response, recording).await?;
-        return Err(ProviderError::NonRecoverableRequest(message));
+        return Err(ProviderError::NonRecoverableRequest {
+            message,
+            cost: None,
+        });
     }
 
     Ok(ProviderConnection::record_stream(response, recording)
@@ -173,9 +176,10 @@ async fn post_messages(
         .map(|event| {
             event.map_err(|error| match error {
                 eventsource_stream::EventStreamError::Transport(error) => error,
-                error => ProviderError::NonRecoverableRequest(format!(
-                    "Invalid provider event stream: {error}"
-                )),
+                error => ProviderError::NonRecoverableRequest {
+                    message: format!("Invalid provider event stream: {error}"),
+                    cost: None,
+                },
             })
         }))
 }
@@ -193,20 +197,23 @@ async fn read_provider_events(
         let event = event?;
         if event.data == "[DONE]" {
             if tool_calls.is_empty() && finish_reason.as_deref() == Some("tool_calls") {
-                return Err(ProviderError::NonRecoverableRequest(
-                    "model response ended without the requested tool calls".to_owned(),
-                ));
+                return Err(ProviderError::NonRecoverableRequest {
+                    message: "model response ended without the requested tool calls".to_owned(),
+                    cost: None,
+                });
             }
             if !tool_calls.is_empty() && finish_reason.as_deref() != Some("tool_calls") {
-                return Err(ProviderError::NonRecoverableRequest(
-                    "model response ended with incomplete tool calls".to_owned(),
-                ));
+                return Err(ProviderError::NonRecoverableRequest {
+                    message: "model response ended with incomplete tool calls".to_owned(),
+                    cost: None,
+                });
             }
             for call in tool_calls.into_values() {
                 if call.id.is_empty() || call.name.is_empty() || call.arguments.is_empty() {
-                    return Err(ProviderError::NonRecoverableRequest(
-                        "model response contained an incomplete tool call".to_owned(),
-                    ));
+                    return Err(ProviderError::NonRecoverableRequest {
+                        message: "model response contained an incomplete tool call".to_owned(),
+                        cost: None,
+                    });
                 }
                 let _ = event_sender.send(Event::ToolCallReceived {
                     turn,
@@ -230,7 +237,10 @@ async fn read_provider_events(
             return Ok(());
         }
         let chunk: ResponseChunk = serde_json::from_str(&event.data).map_err(|error| {
-            ProviderError::NonRecoverableRequest(format!("Invalid provider response: {error}"))
+            ProviderError::NonRecoverableRequest {
+                message: format!("Invalid provider response: {error}"),
+                cost: None,
+            }
         })?;
 
         if let Some(received_usage) = chunk.usage {
@@ -263,7 +273,8 @@ async fn read_provider_events(
             }
         }
     }
-    Err(ProviderError::NonRecoverableRequest(
-        "response stream ended before completion".to_owned(),
-    ))
+    Err(ProviderError::NonRecoverableRequest {
+        message: "response stream ended before completion".to_owned(),
+        cost: None,
+    })
 }

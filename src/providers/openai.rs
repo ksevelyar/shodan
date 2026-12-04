@@ -45,25 +45,26 @@ struct Credential {
 fn get_current_time() -> Result<u64, ProviderError> {
     let duration = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_err(|error| {
-            ProviderError::NonRecoverableRequest(format!("Cannot read system time: {error}"))
+        .map_err(|error| ProviderError::NonRecoverableRequest {
+            message: format!("Cannot read system time: {error}"),
+            cost: None,
         })?;
-    u64::try_from(duration.as_millis()).map_err(|error| {
-        ProviderError::NonRecoverableRequest(format!("Invalid system time: {error}"))
+    u64::try_from(duration.as_millis()).map_err(|error| ProviderError::NonRecoverableRequest {
+        message: format!("Invalid system time: {error}"),
+        cost: None,
     })
 }
 
 fn read_credential(path: &Path) -> Result<Credential, ProviderError> {
-    let contents = fs::read(path).map_err(|_| {
-        ProviderError::NonRecoverableRequest(
-            "Cannot read OpenAI credentials. Run shodan login openai".to_owned(),
-        )
+    let contents = fs::read(path).map_err(|_| ProviderError::NonRecoverableRequest {
+        message: "Cannot read OpenAI credentials. Run shodan login openai".to_owned(),
+        cost: None,
     })?;
-    let credential: Credential = serde_json::from_slice(&contents).map_err(|_| {
-        ProviderError::NonRecoverableRequest(
-            "Invalid OpenAI credentials. Run shodan login openai".to_owned(),
-        )
-    })?;
+    let credential: Credential =
+        serde_json::from_slice(&contents).map_err(|_| ProviderError::NonRecoverableRequest {
+            message: "Invalid OpenAI credentials. Run shodan login openai".to_owned(),
+            cost: None,
+        })?;
     if credential.kind != "oauth"
         || credential.access.is_empty()
         || credential.refresh.is_empty()
@@ -73,9 +74,10 @@ fn read_credential(path: &Path) -> Result<Credential, ProviderError> {
             .iter()
             .any(|scope| scope == "chatgpt.tokens.use.direct")
     {
-        return Err(ProviderError::NonRecoverableRequest(
-            "Invalid OpenAI credentials. Run shodan login openai".to_owned(),
-        ));
+        return Err(ProviderError::NonRecoverableRequest {
+            message: "Invalid OpenAI credentials. Run shodan login openai".to_owned(),
+            cost: None,
+        });
     }
     Ok(credential)
 }
@@ -121,8 +123,9 @@ async fn get_access_token(
         refresh_access_token(&connection, &authentication_address, &home_directory).await
     })
     .await
-    .map_err(|error| {
-        ProviderError::NonRecoverableRequest(format!("OpenAI credential task failed: {error}"))
+    .map_err(|error| ProviderError::NonRecoverableRequest {
+        message: format!("OpenAI credential task failed: {error}"),
+        cost: None,
     })?
 }
 
@@ -146,11 +149,13 @@ async fn refresh_access_token(
         Ok::<_, io::Error>(file)
     })
     .await
-    .map_err(|error| {
-        ProviderError::NonRecoverableRequest(format!("Cannot lock OpenAI credentials: {error}"))
+    .map_err(|error| ProviderError::NonRecoverableRequest {
+        message: format!("Cannot lock OpenAI credentials: {error}"),
+        cost: None,
     })?
-    .map_err(|error| {
-        ProviderError::NonRecoverableRequest(format!("Cannot lock OpenAI credentials: {error}"))
+    .map_err(|error| ProviderError::NonRecoverableRequest {
+        message: format!("Cannot lock OpenAI credentials: {error}"),
+        cost: None,
     })?;
     let mut credential = read_credential(&path)?;
     if credential.expires <= get_current_time()? {
@@ -177,21 +182,28 @@ async fn refresh_access_token(
             )
             .await?;
         if !response.status().is_success() {
-            return Err(ProviderError::NonRecoverableRequest(format!(
-                "OpenAI credential refresh failed ({}). Run shodan login openai",
-                response.status()
-            )));
+            return Err(ProviderError::NonRecoverableRequest {
+                message: format!(
+                    "OpenAI credential refresh failed ({}). Run shodan login openai",
+                    response.status()
+                ),
+                cost: None,
+            });
         }
-        let token: TokenResponse = response.json().await.map_err(|_| {
-            ProviderError::NonRecoverableRequest(
-                "Invalid OpenAI refresh response. Run shodan login openai".to_owned(),
-            )
-        })?;
+        let token: TokenResponse =
+            response
+                .json()
+                .await
+                .map_err(|_| ProviderError::NonRecoverableRequest {
+                    message: "Invalid OpenAI refresh response. Run shodan login openai".to_owned(),
+                    cost: None,
+                })?;
         if token.access_token.is_empty() || token.refresh_token.is_empty() || token.expires_in == 0
         {
-            return Err(ProviderError::NonRecoverableRequest(
-                "Invalid OpenAI refresh response. Run shodan login openai".to_owned(),
-            ));
+            return Err(ProviderError::NonRecoverableRequest {
+                message: "Invalid OpenAI refresh response. Run shodan login openai".to_owned(),
+                cost: None,
+            });
         }
         credential.access.clone_from(&token.access_token);
         credential.refresh.clone_from(&token.refresh_token);
@@ -200,18 +212,20 @@ async fn refresh_access_token(
             .saturating_add(token.expires_in.saturating_mul(1000))
             .saturating_sub(180_000);
         write_credential(&path, &credential).map_err(|error| {
-            ProviderError::NonRecoverableRequest(format!(
-                "Cannot save refreshed OpenAI credentials: {error}"
-            ))
+            ProviderError::NonRecoverableRequest {
+                message: format!("Cannot save refreshed OpenAI credentials: {error}"),
+                cost: None,
+            }
         })?;
         if !credential
             .scopes
             .iter()
             .any(|scope| scope == "chatgpt.tokens.use.direct")
         {
-            return Err(ProviderError::NonRecoverableRequest(
-                "OpenAI plan permission is missing. Run shodan login openai".to_owned(),
-            ));
+            return Err(ProviderError::NonRecoverableRequest {
+                message: "OpenAI plan permission is missing. Run shodan login openai".to_owned(),
+                cost: None,
+            });
         }
     }
     drop(lock);

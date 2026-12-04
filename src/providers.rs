@@ -17,16 +17,16 @@ use crate::events::{Event, EventSender};
 
 #[derive(Debug)]
 pub enum ProviderError {
-    RecoverableRequest(String),
-    NonRecoverableRequest(String),
+    RecoverableRequest { message: String, cost: Option<f64> },
+    NonRecoverableRequest { message: String, cost: Option<f64> },
     Recording(String),
 }
 
 impl std::fmt::Display for ProviderError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::RecoverableRequest(message)
-            | Self::NonRecoverableRequest(message)
+            Self::RecoverableRequest { message, .. }
+            | Self::NonRecoverableRequest { message, .. }
             | Self::Recording(message) => formatter.write_str(message),
         }
     }
@@ -51,7 +51,10 @@ pub(crate) async fn perform_openai_login(
         clipboard_command,
     )
     .await
-    .map_err(ProviderError::NonRecoverableRequest)
+    .map_err(|message| ProviderError::NonRecoverableRequest {
+        message,
+        cost: None,
+    })
 }
 
 pub(crate) fn default_retry_delays() -> Vec<std::time::Duration> {
@@ -82,12 +85,16 @@ pub(crate) async fn stream_response(
         .await;
         match result {
             Ok(()) => return,
-            Err(ProviderError::RecoverableRequest(explanation)) => {
+            Err(ProviderError::RecoverableRequest {
+                message: explanation,
+                cost,
+            }) => {
                 let Some(&delay) = retry_delays.get(retries) else {
                     let _ = event_sender.send(Event::RetryExhausted {
                         turn,
                         explanation,
                         retries,
+                        cost,
                     });
                     return;
                 };
@@ -98,6 +105,7 @@ pub(crate) async fn stream_response(
                     delay,
                     retry_number: retries,
                     retry_limit: retry_delays.len(),
+                    cost,
                 };
                 if event_sender.send(event).is_err() {
                     return;
@@ -105,7 +113,7 @@ pub(crate) async fn stream_response(
                 tokio::time::sleep(delay).await;
             }
             Err(
-                error @ (ProviderError::NonRecoverableRequest(_) | ProviderError::Recording(_)),
+                error @ (ProviderError::NonRecoverableRequest { .. } | ProviderError::Recording(_)),
             ) => {
                 let _ = event_sender.send(Event::ProviderFailed { turn, error });
                 return;
@@ -166,17 +174,19 @@ fn build_client(proxy: Option<&reqwest::Url>) -> Result<reqwest::Client, Provide
     let mut builder = reqwest::Client::builder().no_proxy();
     if let Some(proxy) = proxy {
         let proxy = reqwest::Proxy::all(proxy.clone()).map_err(|error| {
-            ProviderError::NonRecoverableRequest(format!(
-                "Failed to initialize provider client: {error}"
-            ))
+            ProviderError::NonRecoverableRequest {
+                message: format!("Failed to initialize provider client: {error}"),
+                cost: None,
+            }
         })?;
         builder = builder.proxy(proxy);
     }
-    builder.build().map_err(|error| {
-        ProviderError::NonRecoverableRequest(format!(
-            "Failed to initialize provider client: {error}"
-        ))
-    })
+    builder
+        .build()
+        .map_err(|error| ProviderError::NonRecoverableRequest {
+            message: format!("Failed to initialize provider client: {error}"),
+            cost: None,
+        })
 }
 
 #[derive(Clone)]
@@ -478,7 +488,10 @@ impl ProviderConnection {
             } else {
                 "Provider request failed"
             };
-            ProviderError::NonRecoverableRequest(format!("{message}: {error}"))
+            ProviderError::NonRecoverableRequest {
+                message: format!("{message}: {error}"),
+                cost: None,
+            }
         })
     }
 
@@ -487,11 +500,11 @@ impl ProviderConnection {
         path: &str,
         request: &serde_json::Value,
     ) -> Result<(Vec<u8>, Option<Recording>), ProviderError> {
-        let body = serde_json::to_vec(request).map_err(|error| {
-            ProviderError::NonRecoverableRequest(format!(
-                "Cannot serialize provider request: {error}"
-            ))
-        })?;
+        let body =
+            serde_json::to_vec(request).map_err(|error| ProviderError::NonRecoverableRequest {
+                message: format!("Cannot serialize provider request: {error}"),
+                cost: None,
+            })?;
         let Some(recording) = &self.recording else {
             return Ok((body, None));
         };
@@ -567,10 +580,9 @@ impl ProviderConnection {
         mut recording: Option<Recording>,
     ) -> impl Stream<Item = Result<impl AsRef<[u8]> + use<>, ProviderError>> + use<> {
         response.bytes_stream().map(move |chunk| {
-            let chunk = chunk.map_err(|error| {
-                ProviderError::NonRecoverableRequest(format!(
-                    "Failed to read provider response: {error}"
-                ))
+            let chunk = chunk.map_err(|error| ProviderError::NonRecoverableRequest {
+                message: format!("Failed to read provider response: {error}"),
+                cost: None,
             })?;
             if let Some(recording) = &mut recording {
                 recording.write_all(&chunk)?;

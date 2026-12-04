@@ -46,10 +46,6 @@ pub enum Event {
         usage_available: bool,
         cost: Option<f64>,
     },
-    CostReceived {
-        turn: u64,
-        cost: f64,
-    },
     ToolCompleted {
         turn: u64,
         call_id: String,
@@ -65,11 +61,13 @@ pub enum Event {
         delay: Duration,
         retry_number: usize,
         retry_limit: usize,
+        cost: Option<f64>,
     },
     RetryExhausted {
         turn: u64,
         explanation: String,
         retries: usize,
+        cost: Option<f64>,
     },
     RequestFailed {
         turn: u64,
