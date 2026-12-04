@@ -168,6 +168,17 @@ async fn user_aborts_running_command() {
         .await;
     assert!(!read_history(&screen).contains("Request was aborted"));
     wait_for_tool_process_death("sleep 31").await;
+    application.stop().await;
+    super::super::super::support::wait_for_session_unlock(home.path()).await;
+    let settings = build_settings(
+        home.path().to_owned(),
+        ["--session", "0"].map(str::to_owned),
+    )
+    .expect("the saved session can be selected");
+    let mut application = run_test_application(settings);
+    application
+        .wait_for_screen(|screen| read_history(screen).contains(interruption))
+        .await;
     application.send_message("Continue");
     let request = receive_request(&mut requests).await;
     let input = request.body["input"]

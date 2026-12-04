@@ -1,5 +1,7 @@
 mod storage;
 
+use storage::{AbortOutcome, PartialResponse, ResponseStatistics, SessionRecord};
+
 use crate::{
     application::ApplicationError,
     providers::ModelSelection,
@@ -181,18 +183,18 @@ pub(crate) struct Session {
     storage_path: std::path::PathBuf,
     lock_file: std::fs::File,
     saved: bool,
-    saved_selection: Option<ModelSelection>,
 }
 
 pub(crate) struct SelectedSession {
     path: std::path::PathBuf,
     lock_file: std::fs::File,
-    snapshot: storage::SessionSnapshot,
+    records: Vec<SessionRecord>,
+    selection: ModelSelection,
 }
 
 impl SelectedSession {
     pub(crate) fn get_selection(&self) -> (&str, &str) {
-        (&self.snapshot.provider, &self.snapshot.model)
+        (&self.selection.provider, &self.selection.model)
     }
 }
 
@@ -208,18 +210,14 @@ impl Session {
             ApplicationError::Configuration(format!("Failed to locate sessions: {error}"))
         })?;
         let saved = selected_session.is_some();
-        let (session_path, lock_file, snapshot) = if let Some(selected) = selected_session {
-            (selected.path, selected.lock_file, Some(selected.snapshot))
+        let (session_path, lock_file, records) = if let Some(selected) = selected_session {
+            (selected.path, selected.lock_file, Some(selected.records))
         } else {
             let (path, lock_file) = storage::create_session(&directory).await.map_err(|error| {
                 ApplicationError::Configuration(format!("Failed to create session: {error}"))
             })?;
             (path, lock_file, None)
         };
-        let saved_selection = snapshot.as_ref().map(|snapshot| ModelSelection {
-            provider: snapshot.provider.clone(),
-            model: snapshot.model.clone(),
-        });
         let mut session = Self {
             selection,
             messages: Vec::new(),
@@ -234,15 +232,11 @@ impl Session {
             storage_path: session_path,
             lock_file,
             saved,
-            saved_selection,
         };
-        if let Some(snapshot) = snapshot {
-            session.prompt_position = session
-                .system_prompts
-                .get_position(&snapshot.system_prompt)
-                .unwrap_or_else(|| session.system_prompts.get_blank_position());
-            session.messages = snapshot.messages;
-            session.statistics = snapshot.statistics;
+        if let Some(records) = records {
+            for record in records {
+                session.replay(record);
+            }
         } else {
             session.clear_messages();
         }
@@ -260,28 +254,24 @@ impl Session {
         std::path::Path::new("recordings").join(self.get_identifier())
     }
 
-    pub(crate) fn save(&mut self, create: bool) -> Result<(), ApplicationError> {
-        if !self.saved && !create {
-            return Ok(());
-        }
-        let selection = self
-            .saved_selection
-            .as_ref()
-            .expect("a saved session has a submitted model selection");
-        let snapshot = storage::SessionSnapshot {
-            system_prompt: self.get_prompt().name.clone(),
-            model: selection.model.clone(),
-            provider: selection.provider.clone(),
-            messages: self.messages.clone(),
-            statistics: self.statistics.clone(),
-        };
-        storage::write_session(&self.storage_path, &snapshot).map_err(|error| {
+    fn save(&self, record: &SessionRecord) -> Result<(), ApplicationError> {
+        storage::write_session(&self.storage_path, record).map_err(|error| {
             ApplicationError::Output(format!(
                 "Failed to save session {}: {error}",
                 self.storage_path.display()
             ))
-        })?;
-        self.saved = true;
+        })
+    }
+
+    pub(crate) fn record_application_error(
+        &mut self,
+        message: String,
+    ) -> Result<(), ApplicationError> {
+        let record = SessionRecord::ApplicationError { message };
+        if self.saved {
+            self.save(&record)?;
+        }
+        self.replay(record);
         Ok(())
     }
 
@@ -298,16 +288,30 @@ impl Session {
         let lock_file = storage::lock_session(&path).map_err(|error| {
             ApplicationError::Configuration(format!("Failed to lock session: {error}"))
         })?;
-        let snapshot = storage::read_session(&path).map_err(|error| {
+        let records = storage::read_session(&path).map_err(|error| {
             ApplicationError::Configuration(format!(
                 "Failed to read session {}: {error}",
                 path.display()
             ))
         })?;
+        let selection = records
+            .iter()
+            .rev()
+            .find_map(|record| match record {
+                SessionRecord::UserMessage {
+                    provider, model, ..
+                } => Some(ModelSelection {
+                    provider: provider.clone(),
+                    model: model.clone(),
+                }),
+                _ => None,
+            })
+            .expect("a validated session has a user message");
         Ok(SelectedSession {
             path,
             lock_file,
-            snapshot,
+            records,
+            selection,
         })
     }
 
@@ -316,10 +320,30 @@ impl Session {
         content: String,
     ) -> Result<Vec<Message>, ApplicationError> {
         self.turn = self.turn.wrapping_add(1);
-        self.saved_selection = Some(self.selection.clone());
-        self.messages.push(Message::User(content));
-        self.save(true)?;
-        self.request_start = self.messages.len();
+        if !self.saved {
+            let Some(Message::System(content)) = self.messages.first() else {
+                unreachable!("a new session has a system message");
+            };
+            self.save(&SessionRecord::SystemMessage {
+                system_prompt_name: self.get_prompt().name.clone(),
+                content: content.clone(),
+            })?;
+            for message in &self.messages[1..] {
+                if let Message::ApplicationError(message) = message {
+                    self.save(&SessionRecord::ApplicationError {
+                        message: message.clone(),
+                    })?;
+                }
+            }
+            self.saved = true;
+        }
+        let record = SessionRecord::UserMessage {
+            content,
+            provider: self.selection.provider.clone(),
+            model: self.selection.model.clone(),
+        };
+        self.save(&record)?;
+        self.replay(record);
         Ok(self.prepare_model_request())
     }
 
@@ -334,12 +358,13 @@ impl Session {
         call_id: String,
         result: Result<ToolOutput, String>,
     ) -> Result<(), ApplicationError> {
-        self.messages.push(Message::ToolResult {
+        let record = SessionRecord::ToolResult {
             call_id,
             result: result.map(Into::into),
-        });
-        self.request_start = self.messages.len();
-        self.save(false)
+        };
+        self.save(&record)?;
+        self.replay(record);
+        Ok(())
     }
 
     pub(crate) fn set_provider_items(&mut self, items: Vec<serde_json::Value>) {
@@ -372,14 +397,41 @@ impl Session {
         (String::new(), String::new())
     }
 
-    pub(crate) fn mark_response_failed(&mut self) {
+    fn take_failed_response(&mut self) -> Option<PartialResponse> {
         let (thinking, content) = self.take_partial_response();
-        if !thinking.is_empty() || !content.is_empty() {
-            self.messages.push(Message::InterruptedModelResponse {
+        if thinking.is_empty() && content.is_empty() {
+            None
+        } else {
+            Some(PartialResponse {
                 content,
                 thinking: thinking.trim_end_matches('\n').to_owned(),
+            })
+        }
+    }
+
+    fn append_partial_response(&mut self, partial_response: Option<PartialResponse>) {
+        if let Some(partial_response) = partial_response {
+            self.messages.push(Message::InterruptedModelResponse {
+                content: partial_response.content,
+                thinking: partial_response.thinking,
             });
         }
+    }
+
+    pub(crate) fn fail_response(
+        &mut self,
+        error: Option<String>,
+        cost: Option<f64>,
+    ) -> Result<(), ApplicationError> {
+        let partial_response = self.take_failed_response();
+        let record = SessionRecord::Failure {
+            partial_response,
+            error,
+            cost: cost.filter(|value| value.is_finite() && *value >= 0.0),
+        };
+        self.save(&record)?;
+        self.replay(record);
+        Ok(())
     }
 
     pub(crate) fn schedule_retry(
@@ -388,13 +440,18 @@ impl Session {
         delay: std::time::Duration,
         retry_number: usize,
         retry_limit: usize,
+        cost: Option<f64>,
     ) -> Result<(), ApplicationError> {
-        self.mark_response_failed();
-        self.messages.push(Message::ApplicationError(format!(
-            "Request failed: {explanation} Retrying in {} seconds (retry {retry_number} of {retry_limit}).",
-            delay.as_secs()
-        )));
-        self.save(false)?;
+        let record = SessionRecord::Retry {
+            partial_response: self.take_failed_response(),
+            error: format!(
+                "Request failed: {explanation} Retrying in {} seconds (retry {retry_number} of {retry_limit}).",
+                delay.as_secs()
+            ),
+            cost: cost.filter(|value| value.is_finite() && *value >= 0.0),
+        };
+        self.save(&record)?;
+        self.replay(record);
         self.append_model_message();
         Ok(())
     }
@@ -403,12 +460,10 @@ impl Session {
         &mut self,
         explanation: &str,
         retries: usize,
+        cost: Option<f64>,
     ) -> Result<String, ApplicationError> {
-        self.mark_response_failed();
         let message = format!("Request failed after {retries} retries: {explanation}");
-        self.messages
-            .push(Message::ApplicationError(message.clone()));
-        self.save(false)?;
+        self.fail_response(Some(message.clone()), cost)?;
         Ok(message)
     }
 
@@ -417,31 +472,155 @@ impl Session {
         prompt_tokens: u64,
         completion_tokens: u64,
         cached_tokens: u64,
+        usage_available: bool,
         response_time: Option<std::time::Duration>,
-    ) -> Option<Vec<ToolCall>> {
-        let current_request = self.messages.split_off(self.request_start);
-        self.messages.extend(
-            current_request
-                .into_iter()
-                .filter(|message| !matches!(message, Message::InterruptedModelResponse { .. })),
-        );
-        self.statistics.context_usage = Some(prompt_tokens.saturating_add(completion_tokens));
-        self.statistics.prompt_tokens += prompt_tokens;
-        self.statistics.cached_tokens += cached_tokens;
-        self.statistics.completion_tokens += completion_tokens;
-        let Some(Message::ModelResponse { tool_calls, .. }) = self.messages.last() else {
-            return None;
-        };
-        let tool_calls = tool_calls.clone();
-        if tool_calls.is_empty() {
-            self.statistics.response_time = response_time;
-        } else {
-            self.request_start = self.messages.len();
+        cost: Option<f64>,
+    ) -> Result<Option<Vec<ToolCall>>, ApplicationError> {
+        if !matches!(self.messages.last(), Some(Message::ModelResponse { .. })) {
+            return Ok(None);
         }
-        Some(tool_calls)
+        let Some(Message::ModelResponse {
+            content,
+            thinking,
+            tool_calls,
+            provider_items,
+        }) = self.messages.pop()
+        else {
+            return Ok(None);
+        };
+        let calls = tool_calls.clone();
+        let record = SessionRecord::Response {
+            content,
+            thinking,
+            tool_calls,
+            provider_items,
+            statistics: ResponseStatistics {
+                prompt_tokens,
+                completion_tokens,
+                cached_tokens,
+                usage_available,
+                response_time,
+                cost: cost.filter(|value| value.is_finite() && *value >= 0.0),
+            },
+        };
+        self.save(&record)?;
+        self.replay(record);
+        Ok(Some(calls))
     }
 
-    pub(crate) fn mark_response_aborted(&mut self) {
+    fn replay(&mut self, record: SessionRecord) {
+        match record {
+            SessionRecord::SystemMessage {
+                system_prompt_name,
+                content,
+            } => {
+                self.prompt_position = self
+                    .system_prompts
+                    .get_position(&system_prompt_name)
+                    .unwrap_or_else(|| self.system_prompts.get_blank_position());
+                self.messages.push(Message::System(content));
+            }
+            SessionRecord::UserMessage { content, .. } => {
+                self.messages.push(Message::User(content));
+                self.request_start = self.messages.len();
+            }
+            SessionRecord::Response {
+                content,
+                thinking,
+                tool_calls,
+                provider_items,
+                statistics,
+            } => {
+                let current_request = self.messages.split_off(self.request_start);
+                self.messages
+                    .extend(current_request.into_iter().filter(|message| {
+                        !matches!(message, Message::InterruptedModelResponse { .. })
+                    }));
+                let has_tools = !tool_calls.is_empty();
+                self.record_response_statistics(&statistics, has_tools);
+                self.messages.push(Message::ModelResponse {
+                    content,
+                    thinking,
+                    tool_calls,
+                    provider_items,
+                });
+                if has_tools {
+                    self.request_start = self.messages.len();
+                }
+            }
+            SessionRecord::Retry {
+                partial_response,
+                error,
+                cost,
+            } => {
+                self.append_partial_response(partial_response);
+                self.messages.push(Message::ApplicationError(error));
+                if let Some(cost) = cost {
+                    self.statistics.record_cost(cost);
+                }
+            }
+            SessionRecord::Failure {
+                partial_response,
+                error,
+                cost,
+            } => {
+                self.append_partial_response(partial_response);
+                if let Some(error) = error {
+                    self.messages.push(Message::ApplicationError(error));
+                }
+                if let Some(cost) = cost {
+                    self.statistics.record_cost(cost);
+                }
+            }
+            SessionRecord::ToolResult { call_id, result } => {
+                self.messages.push(Message::ToolResult { call_id, result });
+                self.request_start = self.messages.len();
+            }
+            SessionRecord::Abort { outcome } => match outcome {
+                AbortOutcome::Response { partial_response } => {
+                    self.append_partial_response(Some(partial_response));
+                    self.messages
+                        .push(Message::ApplicationError("Request was aborted".to_owned()));
+                }
+                AbortOutcome::Tools {
+                    interrupted_call_ids,
+                } => {
+                    self.messages
+                        .extend(interrupted_call_ids.into_iter().map(|call_id| {
+                            Message::ToolResult {
+                                call_id,
+                                result: Err(
+                                    "The tool call was interrupted. Side effects are unknown."
+                                        .to_owned(),
+                                ),
+                            }
+                        }));
+                }
+            },
+            SessionRecord::ApplicationError { message } => {
+                self.messages.push(Message::ApplicationError(message));
+            }
+        }
+    }
+
+    fn record_response_statistics(&mut self, statistics: &ResponseStatistics, has_tools: bool) {
+        self.statistics.prompt_tokens += statistics.prompt_tokens;
+        self.statistics.cached_tokens += statistics.cached_tokens;
+        self.statistics.completion_tokens += statistics.completion_tokens;
+        self.statistics.context_usage = statistics.usage_available.then(|| {
+            statistics
+                .prompt_tokens
+                .saturating_add(statistics.completion_tokens)
+        });
+        if let Some(cost) = statistics.cost {
+            self.statistics.record_cost(cost);
+        }
+        if !has_tools {
+            self.statistics.response_time = statistics.response_time;
+        }
+    }
+
+    pub(crate) fn mark_response_aborted(&mut self) -> Result<(), ApplicationError> {
         if self.messages.len() == self.request_start {
             let interrupted_calls = self
                 .messages
@@ -462,28 +641,28 @@ impl Session {
                         .collect::<Vec<_>>()
                 });
             if !interrupted_calls.is_empty() {
-                self.messages
-                    .extend(
-                        interrupted_calls
-                            .into_iter()
-                            .map(|call_id| Message::ToolResult {
-                                call_id,
-                                result: Err(
-                                    "The tool call was interrupted. Side effects are unknown."
-                                        .to_owned(),
-                                ),
-                            }),
-                    );
-                return;
+                let record = SessionRecord::Abort {
+                    outcome: AbortOutcome::Tools {
+                        interrupted_call_ids: interrupted_calls,
+                    },
+                };
+                self.save(&record)?;
+                self.replay(record);
+                return Ok(());
             }
         }
         let (partial_thinking, partial_response) = self.take_partial_response();
-        self.messages.push(Message::InterruptedModelResponse {
-            content: partial_response,
-            thinking: partial_thinking.trim_end_matches('\n').to_owned(),
-        });
-        self.messages
-            .push(Message::ApplicationError("Request was aborted".to_owned()));
+        let record = SessionRecord::Abort {
+            outcome: AbortOutcome::Response {
+                partial_response: PartialResponse {
+                    content: partial_response,
+                    thinking: partial_thinking.trim_end_matches('\n').to_owned(),
+                },
+            },
+        };
+        self.save(&record)?;
+        self.replay(record);
+        Ok(())
     }
 
     pub(crate) fn clear_messages(&mut self) {
@@ -520,7 +699,6 @@ impl Session {
         self.storage_path = storage_path;
         self.lock_file = lock_file;
         self.saved = false;
-        self.saved_selection = None;
         self.statistics = Statistics::default();
         self.clear_messages();
         Ok(last_response)

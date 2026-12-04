@@ -6,7 +6,9 @@
 * Shodan mirrors the working directory path beneath `~/.shodan/sessions/`.
 * Each session has a UTC timestamp identifier with millisecond precision.
 * Sending the first user message creates the session file.
+* A session file is an append-only log.
 * Shodan saves user messages, completed model messages, tool results, and application errors as they occur.
+* User can resume a session after an incomplete final save and continue from the last complete saved activity.
 * User sees application errors in the conversation and the model does not receive them.
 * Shodan saves the selected system prompt with the session.
 * When user sends a message, Shodan saves the selected provider and model with the session.
@@ -75,3 +77,20 @@
 * Another Shodan process attempts to resume the active session.
 * User sees an error that the session is locked.
 * User exits the first process and resumes the session successfully.
+
+### 7. User recovers a session after an incomplete save
+
+* User sends a message and receives a response.
+* The final save is interrupted before it completes.
+* User resumes the session and sees the last complete saved conversation.
+* User sends another message and receives a response.
+* User resumes the session again and continues the conversation.
+
+### 8. User resumes a session with interrupted retries
+
+* User has an earlier failed request with partial output and a retry error.
+* A later request succeeds after a retry with partial output.
+* Another request is interrupted while a retry is pending.
+* User resumes the session and sees the earlier partial output, retry errors, completed response, and pending partial output.
+* The partial output from the successful retry is absent.
+* User sends another message and the model receives the completed conversation.

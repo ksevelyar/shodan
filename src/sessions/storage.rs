@@ -6,16 +6,70 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use super::{Message, Statistics};
+use super::{ToolCall, ToolResult};
 
 #[derive(Serialize, Deserialize)]
-pub(super) struct SessionSnapshot {
-    pub system_prompt: String,
-    pub model: String,
-    pub provider: String,
-    pub messages: Vec<Message>,
-    #[serde(default)]
-    pub statistics: Statistics,
+#[serde(rename_all = "snake_case")]
+pub(super) enum SessionRecord {
+    SystemMessage {
+        system_prompt_name: String,
+        content: String,
+    },
+    UserMessage {
+        content: String,
+        provider: String,
+        model: String,
+    },
+    Response {
+        content: String,
+        thinking: String,
+        tool_calls: Vec<ToolCall>,
+        provider_items: Vec<serde_json::Value>,
+        statistics: ResponseStatistics,
+    },
+    Retry {
+        partial_response: Option<PartialResponse>,
+        error: String,
+        cost: Option<f64>,
+    },
+    Failure {
+        partial_response: Option<PartialResponse>,
+        error: Option<String>,
+        cost: Option<f64>,
+    },
+    ToolResult {
+        call_id: String,
+        result: Result<ToolResult, String>,
+    },
+    Abort {
+        outcome: AbortOutcome,
+    },
+    ApplicationError {
+        message: String,
+    },
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct PartialResponse {
+    pub content: String,
+    pub thinking: String,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct ResponseStatistics {
+    pub prompt_tokens: u64,
+    pub cached_tokens: u64,
+    pub completion_tokens: u64,
+    pub usage_available: bool,
+    pub response_time: Option<std::time::Duration>,
+    pub cost: Option<f64>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum AbortOutcome {
+    Response { partial_response: PartialResponse },
+    Tools { interrupted_call_ids: Vec<String> },
 }
 
 pub(super) fn get_directory(home_directory: &Path) -> io::Result<PathBuf> {
@@ -63,26 +117,74 @@ pub(super) fn select_session(directory: &Path, number: usize) -> io::Result<Path
         })
 }
 
-pub(super) fn read_session(path: &Path) -> io::Result<SessionSnapshot> {
-    let contents = fs::read_to_string(path)?;
-    let last = contents
-        .lines()
-        .last()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "session is empty"))?;
-    serde_json::from_str(last).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+pub(super) fn read_session(path: &Path) -> io::Result<Vec<SessionRecord>> {
+    let contents = fs::read(path)?;
+    let complete_length = contents
+        .iter()
+        .rposition(|byte| *byte == b'\n')
+        .map_or(0, |position| position + 1);
+    if complete_length == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "session is empty",
+        ));
+    }
+    let records = contents[..complete_length - 1]
+        .split(|byte| *byte == b'\n')
+        .map(|line| {
+            serde_json::from_slice(line)
+                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+        })
+        .collect::<io::Result<Vec<SessionRecord>>>()?;
+    if !matches!(records.first(), Some(SessionRecord::SystemMessage { .. })) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "session has no system message",
+        ));
+    }
+    let mut has_user_message = false;
+    for record in &records[1..] {
+        match record {
+            SessionRecord::SystemMessage { .. } => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "session has multiple system messages",
+                ));
+            }
+            SessionRecord::UserMessage { .. } => has_user_message = true,
+            SessionRecord::ApplicationError { .. } => {}
+            _ if !has_user_message => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "session activity precedes its first user message",
+                ));
+            }
+            _ => {}
+        }
+    }
+    if !has_user_message {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "session has no user message",
+        ));
+    }
+    if complete_length != contents.len() {
+        fs::OpenOptions::new()
+            .write(true)
+            .open(path)?
+            .set_len(complete_length as u64)?;
+    }
+    Ok(records)
 }
 
-pub(super) fn write_session(path: &Path, snapshot: &SessionSnapshot) -> io::Result<()> {
-    let directory = path.parent().ok_or_else(|| {
-        io::Error::new(io::ErrorKind::InvalidInput, "session path has no directory")
-    })?;
-    fs::create_dir_all(directory)?;
+pub(super) fn write_session(path: &Path, record: &SessionRecord) -> io::Result<()> {
+    let mut contents = serde_json::to_vec(record)?;
+    contents.push(b'\n');
     let mut file = fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(path)?;
-    serde_json::to_writer(&mut file, snapshot)?;
-    writeln!(file)
+    file.write_all(&contents)
 }
 
 fn is_session_identifier(identifier: &str) -> bool {

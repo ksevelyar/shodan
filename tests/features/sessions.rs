@@ -170,6 +170,161 @@ async fn user_resumes_session() {
     );
 }
 
+fn saved_session_path(home_directory: &std::path::Path) -> std::path::PathBuf {
+    let current_directory = std::env::current_dir().expect("the project directory is available");
+    let directory = home_directory.join(".shodan/sessions").join(
+        current_directory
+            .strip_prefix("/")
+            .expect("the project directory is absolute"),
+    );
+    std::fs::read_dir(directory)
+        .expect("the session directory exists")
+        .map(|entry| entry.expect("the session entry is readable").path())
+        .find(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "jsonl")
+        })
+        .expect("the session file exists")
+}
+
+#[tokio::test]
+async fn user_recovers_session_after_incomplete_save() {
+    use std::io::Write;
+
+    let (address, mut requests) = RecordedProvider::new().start().await;
+    let home = create_home(serde_json::json!({
+        "default_provider": "llama",
+        "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
+    }));
+    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
+    let mut application = run_test_application(settings);
+    application.send_message("first message");
+    let request = receive_request(&mut requests).await;
+    send_recorded_response(&request).await;
+    application
+        .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
+        .await;
+    application.stop().await;
+    super::support::wait_for_session_unlock(home.path()).await;
+    let path = saved_session_path(home.path());
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&path)
+        .expect("the session file is writable");
+    write!(file, "{{\"user_message\":{{\"content\":\"incomplete")
+        .expect("the interrupted write is simulated");
+    drop(file);
+    let settings = build_settings(
+        home.path().to_owned(),
+        vec!["--session".to_owned(), "0".to_owned()],
+    )
+    .expect("the session can be recovered");
+    let mut application = run_test_application(settings);
+    application.send_message("second message");
+    let request = receive_request(&mut requests).await;
+    let messages = request.body["messages"]
+        .as_array()
+        .expect("messages are present");
+    assert!(
+        messages
+            .iter()
+            .any(|message| message["content"] == "first message")
+    );
+    assert!(
+        messages
+            .iter()
+            .any(|message| message["content"] == "second message")
+    );
+    send_recorded_response(&request).await;
+    application
+        .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
+        .await;
+    application.stop().await;
+    super::support::wait_for_session_unlock(home.path()).await;
+    let settings = build_settings(
+        home.path().to_owned(),
+        vec!["--session".to_owned(), "0".to_owned()],
+    )
+    .expect("the continued session can be resumed");
+    let application = run_test_application(settings);
+    application.send_message("third message");
+    let request = receive_request(&mut requests).await;
+    let messages = request.body["messages"]
+        .as_array()
+        .expect("messages are present");
+    assert!(
+        messages
+            .iter()
+            .any(|message| message["content"] == "first message")
+    );
+    assert!(
+        messages
+            .iter()
+            .any(|message| message["content"] == "second message")
+    );
+    assert!(
+        messages
+            .iter()
+            .any(|message| message["content"] == "third message")
+    );
+}
+
+#[tokio::test]
+async fn user_resumes_session_with_interrupted_retries() {
+    use super::support::{read_history, run_test_application_with_size};
+    use std::io::Write;
+
+    let (address, mut requests) = RecordedProvider::new().start().await;
+    let home = create_home(serde_json::json!({
+        "default_provider": "llama",
+        "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
+    }));
+    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
+    let application = run_test_application(settings);
+    application.send_message("first request");
+    let _request = receive_request(&mut requests).await;
+    application.stop().await;
+    super::support::wait_for_session_unlock(home.path()).await;
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(saved_session_path(home.path()))
+        .expect("the session is writable");
+    for record in [
+        serde_json::json!({"retry": {"partial_response": {"content": "earlier partial", "thinking": ""}, "error": "earlier retry error", "cost": null}}),
+        serde_json::json!({"failure": {"partial_response": null, "error": "earlier failure", "cost": null}}),
+        serde_json::json!({"user_message": {"content": "second request", "provider": "llama", "model": "model"}}),
+        serde_json::json!({"retry": {"partial_response": {"content": "discarded partial", "thinking": ""}, "error": "successful retry error", "cost": null}}),
+        serde_json::json!({"response": {"content": "completed response", "thinking": "", "tool_calls": [], "provider_items": [], "statistics": {"prompt_tokens": 1, "cached_tokens": 0, "completion_tokens": 1, "usage_available": true, "response_time": null, "cost": null}}}),
+        serde_json::json!({"user_message": {"content": "third request", "provider": "llama", "model": "model"}}),
+        serde_json::json!({"retry": {"partial_response": {"content": "pending partial", "thinking": ""}, "error": "pending retry error", "cost": null}}),
+    ] {
+        writeln!(file, "{record}").expect("the session transition is written");
+    }
+    drop(file);
+    let settings = build_settings(
+        home.path().to_owned(),
+        ["--session", "0"].map(str::to_owned),
+    )
+    .expect("the session can be resumed");
+    let mut application = run_test_application_with_size(settings, 160, 80);
+    let screen = application
+        .wait_for_screen(|screen| read_history(screen).contains("pending retry error"))
+        .await;
+    let history = read_history(&screen);
+    assert!(history.contains("earlier partial"));
+    assert!(history.contains("earlier retry error"));
+    assert!(history.contains("successful retry error"));
+    assert!(history.contains("completed response"));
+    assert!(history.contains("pending partial"));
+    assert!(!history.contains("discarded partial"));
+    application.send_message("continue");
+    let request = receive_request(&mut requests).await;
+    let messages = request.body["messages"].to_string();
+    assert!(messages.contains("completed response"));
+    assert!(!messages.contains("pending partial"));
+    assert!(!messages.contains("retry error"));
+}
+
 #[tokio::test]
 async fn user_selects_older_session() {
     let (address, mut requests) = RecordedProvider::new().start().await;

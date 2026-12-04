@@ -170,6 +170,11 @@ fn validate_arguments(arguments: &Arguments) -> Result<(), ApplicationError> {
     if arguments.session_number.is_some() && arguments.system_prompt.is_some() {
         return Err(ApplicationError::Arguments("--system-prompt cannot be combined with --session because overriding a saved session's prompt could invalidate its cache".to_owned()));
     }
+    if arguments.login && arguments.session_number.is_some() {
+        return Err(ApplicationError::Arguments(
+            "login cannot be combined with --session".to_owned(),
+        ));
+    }
     if arguments.login && arguments.prompt.is_some() {
         return Err(ApplicationError::Arguments(
             "login cannot be combined with --prompt".to_owned(),
