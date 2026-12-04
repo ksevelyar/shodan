@@ -121,3 +121,38 @@ pub fn read_tool_history(screen: &ratatui::buffer::Buffer) -> String {
         .collect::<Vec<_>>()
         .join("\n")
 }
+
+async fn is_process_running(command_pattern: &str) -> bool {
+    tokio::process::Command::new("pgrep")
+        .arg("-f")
+        .arg(command_pattern)
+        .output()
+        .await
+        .expect("the process list can be queried")
+        .status
+        .success()
+}
+
+pub async fn wait_for_tool_process_start(command_pattern: &str) {
+    let start_timeout = std::time::Duration::from_secs(5);
+    let deadline = tokio::time::Instant::now() + start_timeout;
+    while tokio::time::Instant::now() < deadline {
+        if is_process_running(command_pattern).await {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("the command never started running: {command_pattern}");
+}
+
+pub async fn wait_for_tool_process_death(command_pattern: &str) {
+    let death_timeout = std::time::Duration::from_secs(5);
+    let deadline = tokio::time::Instant::now() + death_timeout;
+    while tokio::time::Instant::now() < deadline {
+        if !is_process_running(command_pattern).await {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("the aborted command keeps running: {command_pattern}");
+}
