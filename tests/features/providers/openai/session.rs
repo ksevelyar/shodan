@@ -1,8 +1,10 @@
+use crossterm::event::KeyCode;
 use shodan::settings::build_settings;
 
 use super::super::super::support::{
     RecordedProvider, create_openai_home, read_bottom_line, read_history, receive_request,
-    run_test_application, send_response_bytes,
+    run_test_application, send_response_bytes, wait_for_tool_process_death,
+    wait_for_tool_process_start,
 };
 
 #[tokio::test]
@@ -137,6 +139,55 @@ async fn user_continues_openai_conversation_with_tool() {
         include_str!("../../fixtures/openai/continuation.txt"),
     )
     .await;
+}
+
+#[tokio::test]
+async fn user_aborts_running_command() {
+    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let home = create_openai_home(&address);
+    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
+    let mut application = run_test_application(settings);
+    application.send_message(
+        "Use the bash tool to run exactly this command: sleep 31. After it finishes, say done.",
+    );
+    let request = receive_request(&mut requests).await;
+    let recording =
+        include_str!("../../fixtures/openai/session/user_aborts_running_command/response-1.txt");
+    let response = recording
+        .lines()
+        .filter_map(|line| line.strip_prefix("data: "))
+        .filter_map(|data| serde_json::from_str::<serde_json::Value>(data).ok())
+        .find(|event| event["type"] == "response.completed")
+        .expect("the recorded response is complete");
+    send_response_bytes(&request, recording).await;
+    wait_for_tool_process_start("sleep 31").await;
+    application.press_key(KeyCode::Esc);
+    let interruption = "The tool call was interrupted. Side effects are unknown.";
+    let screen = application
+        .wait_for_screen(|screen| read_history(screen).contains(interruption))
+        .await;
+    assert!(!read_history(&screen).contains("Request was aborted"));
+    wait_for_tool_process_death("sleep 31").await;
+    application.send_message("Continue");
+    let request = receive_request(&mut requests).await;
+    let input = request.body["input"]
+        .as_array()
+        .expect("conversation input is available");
+    let output = response["response"]["output"]
+        .as_array()
+        .expect("recorded output is available");
+    assert!(input.windows(output.len()).any(|items| items == output));
+    let call = output
+        .iter()
+        .find(|item| item["type"] == "function_call" && item["name"] == "bash")
+        .expect("the recorded response calls bash");
+    assert!(
+        input
+            .iter()
+            .any(|item| item["type"] == "function_call_output"
+                && item["call_id"] == call["call_id"]
+                && item["output"] == interruption)
+    );
 }
 
 #[tokio::test]

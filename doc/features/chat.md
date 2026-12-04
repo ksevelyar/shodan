@@ -11,7 +11,8 @@
 * One empty line separates a tool call from its result.
 * User sees tool calls and their results in the conversation. Successful read results are hidden until the user opens them.
 * Tool results appear without a label.
-* User can abort a request with Esc, stopping model processing and seeing `Request was aborted` in neon pink.
+* User can abort a model response with Esc, stopping model processing and seeing `Request was aborted`.
+* User can interrupt a running tool with Esc. User and model see `The tool call was interrupted. Side effects are unknown.` as the tool result.
 * Aborting a request preserves completed model responses, tool calls and tool results in conversation history and in subsequent requests.
 * User sees `Request failed` when a model request fails.
 * A failed request preserves completed model responses, tool calls and tool results in conversation history and in subsequent requests.

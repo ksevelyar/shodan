@@ -59,3 +59,11 @@
 
 * User starts two separate OpenAI sessions and sends a message in each.
 * OpenAI receives a different session identity for each session.
+
+### 10. User aborts a running command
+
+* User asks OpenAI to run a long-running command.
+* While the command runs, user presses Esc.
+* User sees `The tool call was interrupted. Side effects are unknown.` and the command stops running.
+* User sends a follow-up message.
+* OpenAI receives the command and the interruption result with the earlier response context.

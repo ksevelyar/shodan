@@ -29,19 +29,13 @@
 * User sees `$ exit 3` and its failure on a red background across the conversation width.
 * User is informed that the command failed and why.
 
-### 3. User aborts a running command
-
-* User asks Shodan to run a long-running command.
-* While the command runs, user presses Esc.
-* User sees the request was aborted and the command stops running.
-
-### 4. User reads full command output
+### 3. User reads full command output
 
 * User asks Shodan to run a command that produces standard output and standard error exceeding the result limits.
 * User sees the end of the combined output in arrival order, a truncation notice and the path to the full log.
 * The model can read the full combined output from the log.
 
-### 5. User reads the end of long command output
+### 4. User reads the end of long command output
 
 * User asks Shodan to run a command that produces more than 1,000 short lines.
 * User sees the last 1,000 lines and a truncation notice.

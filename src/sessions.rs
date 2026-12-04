@@ -434,38 +434,7 @@ impl Session {
         });
     }
 
-    fn remove_unfinished_tool_calls(&mut self) {
-        let Some(model_position) = self.messages[..self.request_start]
-            .iter()
-            .rposition(|message| matches!(message, Message::ModelResponse { tool_calls, .. } if !tool_calls.is_empty()))
-        else {
-            return;
-        };
-        let completed_calls: Vec<_> = self.messages[model_position + 1..]
-            .iter()
-            .filter_map(|message| match message {
-                Message::ToolResult { call_id, .. } => Some(call_id.clone()),
-                _ => None,
-            })
-            .collect();
-        if let Message::ModelResponse {
-            tool_calls,
-            provider_items,
-            ..
-        } = &mut self.messages[model_position]
-        {
-            tool_calls.retain(|call| completed_calls.contains(&call.id));
-            provider_items.retain(|item| {
-                item["type"] != "function_call"
-                    || item["call_id"].as_str().is_some_and(|identifier| {
-                        completed_calls.iter().any(|call| call == identifier)
-                    })
-            });
-        }
-    }
-
     fn take_partial_response(&mut self) -> (String, String) {
-        self.remove_unfinished_tool_calls();
         if self.messages.len() > self.request_start
             && matches!(self.messages.last(), Some(Message::ModelResponse { .. }))
         {
@@ -550,6 +519,41 @@ impl Session {
     }
 
     pub(crate) fn mark_response_aborted(&mut self) {
+        if self.messages.len() == self.request_start {
+            let interrupted_calls = self
+                .messages
+                .iter()
+                .rposition(|message| matches!(message, Message::ModelResponse { .. }))
+                .map_or_else(Vec::new, |position| {
+                    let Message::ModelResponse { tool_calls, .. } = &self.messages[position] else {
+                        unreachable!("the position identifies a model response");
+                    };
+                    tool_calls
+                        .iter()
+                        .filter(|call| {
+                            !self.messages[position + 1..].iter().any(|message| {
+                                matches!(message, Message::ToolResult { call_id, .. } if call_id == &call.id)
+                            })
+                        })
+                        .map(|call| call.id.clone())
+                        .collect::<Vec<_>>()
+                });
+            if !interrupted_calls.is_empty() {
+                self.messages
+                    .extend(
+                        interrupted_calls
+                            .into_iter()
+                            .map(|call_id| Message::ToolResult {
+                                call_id,
+                                result: Err(
+                                    "The tool call was interrupted. Side effects are unknown."
+                                        .to_owned(),
+                                ),
+                            }),
+                    );
+                return;
+            }
+        }
         let (partial_thinking, partial_response) = self.take_partial_response();
         self.messages.push(Message::InterruptedModelResponse {
             content: partial_response,

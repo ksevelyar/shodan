@@ -18,3 +18,11 @@
 * User starts Shodan and sends a message.
 * User receives a response from the configured server.
 
+### 2. User aborts a running command
+
+* User asks the llama model to run a long-running command.
+* While the command runs, user presses Esc.
+* User sees `The tool call was interrupted. Side effects are unknown.` and the command stops running.
+* User sends a follow-up message.
+* Model receives the command and the interruption result.
+

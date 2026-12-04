@@ -1,8 +1,10 @@
+use crossterm::event::KeyCode;
 use shodan::settings::build_settings;
 
 use super::support::{
-    RecordedProvider, create_home, read_history, receive_request, run_test_application,
-    send_response_bytes,
+    RecordedProvider, create_home, read_bottom_line, read_history, read_screen, receive_request,
+    receive_request_or_error, run_test_application, send_response_bytes,
+    wait_for_tool_process_death, wait_for_tool_process_start,
 };
 
 #[tokio::test]
@@ -36,5 +38,84 @@ async fn user_connects_to_configured_server() {
     .await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Hello! How can I help you today?"))
+        .await;
+}
+
+#[tokio::test]
+async fn user_aborts_running_command() {
+    let (address, mut requests) = RecordedProvider::new()
+        .mock_stream(
+            "Inkling-2-Mini-UD-IQ3_XXS",
+            "tests/features/fixtures/llama/tools/user_aborts_running_command/response-1.txt",
+        )
+        .mock_stream(
+            "Inkling-2-Mini-UD-IQ3_XXS",
+            "tests/features/fixtures/llama/tools/user_aborts_running_command/response-2.txt",
+        )
+        .start()
+        .await;
+    let home = create_home(serde_json::json!({
+        "default_provider": "llama",
+        "providers": {
+            "llama": {
+                "address": address,
+                "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                "models": [
+                    {
+                        "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                        "thinking_level": "low"
+                    },
+                    {
+                        "name": "Qwen3.8-27B-UD-IQ4_XS",
+                        "thinking_level": "low"
+                    }
+                ]
+            }
+        }
+    }));
+    let settings =
+        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
+    let mut application = run_test_application(settings);
+    application
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
+        .await;
+    application.send_message("Run the command sleep 30 using the bash tool.");
+    receive_request_or_error(&mut requests, &mut application).await;
+    wait_for_tool_process_start("sleep 30").await;
+    application.press_key(KeyCode::Esc);
+    let interruption = "The tool call was interrupted. Side effects are unknown.";
+    let screen = application
+        .wait_for_screen(|screen| read_history(screen).contains(interruption))
+        .await;
+    assert!(!read_history(&screen).contains("Request was aborted"));
+    wait_for_tool_process_death("sleep 30").await;
+    application.send_message("Ignore the previous request. Say hello.");
+    let second_request = receive_request_or_error(&mut requests, &mut application).await;
+    let messages = second_request.body["messages"]
+        .as_array()
+        .expect("the conversation is an array");
+    assert!(messages.iter().any(|message| message["role"] == "user"
+        && message["content"] == "Run the command sleep 30 using the bash tool."));
+    let call = messages
+        .iter()
+        .flat_map(|message| message["tool_calls"].as_array().into_iter().flatten())
+        .find(|call| call["function"]["name"] == "bash")
+        .expect("the model receives the interrupted command");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(
+            call["function"]["arguments"]
+                .as_str()
+                .expect("the command arguments are text")
+        )
+        .expect("the command arguments are valid")["command"],
+        "sleep 30 && echo done"
+    );
+    assert!(messages.iter().any(|message| {
+        message["role"] == "tool"
+            && message["tool_call_id"] == call["id"]
+            && message["content"] == interruption
+    }));
+    application
+        .wait_for_screen(|screen| read_screen(screen).contains("Hello"))
         .await;
 }
