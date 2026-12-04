@@ -253,6 +253,19 @@ async fn user_sees_reason_for_incomplete_openrouter_response() {
         .expect("output is available");
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("max_output_tokens"));
+    let sessions = home
+        .path()
+        .join(".shodan/sessions")
+        .join(home.path().strip_prefix("/").expect("home is absolute"));
+    let session = std::fs::read_dir(sessions)
+        .expect("session directory exists")
+        .map(|entry| entry.expect("entry exists").path())
+        .find(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "jsonl")
+        })
+        .expect("session exists");
+    assert!((saved_openrouter_cost(&session) - 0.000_028_36).abs() < 0.000_000_000_1);
 }
 
 #[tokio::test]

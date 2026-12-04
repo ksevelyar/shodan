@@ -112,13 +112,20 @@ fn start_next_tool(application: &mut Application) {
 fn handle_failed_request(
     application: &mut Application,
     error: ApplicationError,
+    cost: Option<f64>,
 ) -> Result<(), ApplicationError> {
     application.active_request = None;
     application.response_started = None;
     application.session.mark_response_failed();
+    if let Some(cost) = cost {
+        application.session.statistics.record_cost(cost);
+    }
     if matches!(error, ApplicationError::Recording(_))
         || matches!(application.mode, Mode::SinglePrompt(_))
     {
+        if cost.is_some() {
+            application.session.save(false)?;
+        }
         return Err(error);
     }
     application
@@ -145,14 +152,16 @@ fn handle_provider_failure(
     application: &mut Application,
     error: providers::ProviderError,
 ) -> Result<(), ApplicationError> {
-    let error = match error {
-        providers::ProviderError::RecoverableRequest(message)
-        | providers::ProviderError::NonRecoverableRequest(message) => {
-            ApplicationError::Provider(message)
+    let (error, cost) = match error {
+        providers::ProviderError::RecoverableRequest { message, cost }
+        | providers::ProviderError::NonRecoverableRequest { message, cost } => {
+            (ApplicationError::Provider(message), cost)
         }
-        providers::ProviderError::Recording(message) => ApplicationError::Recording(message),
+        providers::ProviderError::Recording(message) => {
+            (ApplicationError::Recording(message), None)
+        }
     };
-    handle_failed_request(application, error)
+    handle_failed_request(application, error, cost)
 }
 
 fn handle_exhausted_retries(
@@ -221,11 +230,6 @@ fn schedule_retry(
         .schedule_retry(explanation, delay, retry_number, retry_limit)
 }
 
-fn record_cost(application: &mut Application, cost: f64) -> Result<(), ApplicationError> {
-    application.session.statistics.record_cost(cost);
-    application.session.save(false)
-}
-
 pub(crate) fn apply_event(
     application: &mut Application,
     event: Event,
@@ -283,11 +287,6 @@ pub(crate) fn apply_event(
                 cost,
             )?;
         }
-        Event::CostReceived { turn, cost }
-            if turn == application.session.turn && application.response_started.is_some() =>
-        {
-            record_cost(application, cost)?;
-        }
         Event::ToolCompleted {
             turn,
             call_id,
@@ -301,14 +300,22 @@ pub(crate) fn apply_event(
             delay,
             retry_number,
             retry_limit,
+            cost,
         } if turn == application.session.turn && application.response_started.is_some() => {
+            if let Some(cost) = cost {
+                application.session.statistics.record_cost(cost);
+            }
             schedule_retry(application, &explanation, delay, retry_number, retry_limit)?;
         }
         Event::RetryExhausted {
             turn,
             explanation,
             retries,
+            cost,
         } if turn == application.session.turn && application.response_started.is_some() => {
+            if let Some(cost) = cost {
+                application.session.statistics.record_cost(cost);
+            }
             handle_exhausted_retries(application, &explanation, retries)?;
         }
         Event::ProviderFailed { turn, error }
@@ -319,7 +326,7 @@ pub(crate) fn apply_event(
         Event::RequestFailed { turn, error }
             if turn == application.session.turn && application.response_started.is_some() =>
         {
-            handle_failed_request(application, error)?;
+            handle_failed_request(application, error, None)?;
         }
         _ => {}
     }
