@@ -142,19 +142,12 @@ pub(crate) async fn connect_mcp_servers(
     )
     .await?;
     application.mcp_servers = servers;
-    let has_errors = !errors.is_empty();
     for error in errors {
         if matches!(application.mode, Mode::SinglePrompt(_)) {
             eprintln!("{error}");
         } else {
-            application
-                .session
-                .messages
-                .push(crate::sessions::Message::ApplicationError(error));
+            application.session.record_application_error(error)?;
         }
-    }
-    if has_errors && !matches!(application.mode, Mode::SinglePrompt(_)) {
-        application.session.save(false)?;
     }
     Ok(())
 }

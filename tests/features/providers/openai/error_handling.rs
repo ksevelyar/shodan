@@ -100,6 +100,44 @@ async fn user_recovers_from_openai_server_overload() {
 }
 
 #[tokio::test]
+async fn user_resumes_session_during_overload_retry() {
+    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let home = create_openai_home(&address);
+    let settings = build_settings(home.path().to_owned(), Vec::new())
+        .expect("the settings can be built")
+        .with_retry_delays(vec![Duration::from_secs(30)]);
+    let mut application = run_test_application(settings);
+    application.send_message("Greet me");
+    let request = receive_request(&mut requests).await;
+    send_response_bytes(
+        &request,
+        include_str!("../../fixtures/openai/server-overload.txt"),
+    )
+    .await;
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("retry 1 of 1"))
+        .await;
+    application.stop().await;
+    super::super::super::support::wait_for_session_unlock(home.path()).await;
+    let settings = build_settings(
+        home.path().to_owned(),
+        ["--session", "0"].map(str::to_owned),
+    )
+    .expect("the saved session can be selected");
+    let mut application = run_test_application(settings);
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("retry 1 of 1"))
+        .await;
+    application.send_message("Continue");
+    let request = receive_request(&mut requests).await;
+    assert!(!request.body["input"].to_string().contains("Retrying"));
+    send_response_bytes(&request, include_str!("../../fixtures/openai/chat.txt")).await;
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("Hello, world!"))
+        .await;
+}
+
+#[tokio::test]
 async fn user_cancels_overload_retry() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
     let home = create_openai_home(&address);
@@ -168,11 +206,26 @@ async fn user_recovers_from_overload_after_completed_tool() {
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
         .await;
+    application.stop().await;
+    super::super::super::support::wait_for_session_unlock(home.path()).await;
+    let settings = build_settings(
+        home.path().to_owned(),
+        ["--session", "0"].map(str::to_owned),
+    )
+    .expect("the saved session can be selected");
+    let mut application = run_test_application(settings);
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("retry 1 of 3"))
+        .await;
     application.send_message("Continue");
     let request = receive_request(&mut requests).await;
     let input = request.body["input"]
         .as_array()
         .expect("the conversation input is an array");
+    let previous_input = original_input["input"]
+        .as_array()
+        .expect("the earlier input is an array");
+    assert!(input.starts_with(previous_input));
     assert!(
         input
             .iter()

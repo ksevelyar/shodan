@@ -7,6 +7,27 @@ use super::super::super::support::{
 };
 
 #[tokio::test]
+async fn user_combines_login_with_session() {
+    let home = create_home(serde_json::json!({
+        "default_provider": "llama",
+        "providers": {"llama": {"address": "http://127.0.0.1:8080", "default_model": "model", "models": [{"name": "model"}]}}
+    }));
+    for arguments in [
+        ["login", "openai", "--session", "0"],
+        ["--session", "0", "login", "openai"],
+    ] {
+        let error = build_settings(home.path().to_owned(), arguments.map(str::to_owned))
+            .err()
+            .expect("login and session cannot be combined");
+        assert!(
+            error
+                .to_string()
+                .contains("login cannot be combined with --session")
+        );
+    }
+}
+
+#[tokio::test]
 async fn user_configures_clipboard_command() {
     let _login_port = LOGIN_PORT.lock().await;
     let home = create_home(serde_json::json!({

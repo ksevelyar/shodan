@@ -60,10 +60,14 @@ fn saved_openrouter_cost(session: &Path) -> f64 {
     std::fs::read_to_string(session)
         .expect("session is readable")
         .lines()
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .filter_map(|entry| entry["statistics"]["cost"].as_f64())
-        .next_back()
-        .expect("cost is saved")
+        .map(|line| serde_json::from_str::<Value>(line).expect("session record is valid"))
+        .filter_map(|entry| {
+            entry["response"]["statistics"]["cost"]
+                .as_f64()
+                .or_else(|| entry["retry"]["cost"].as_f64())
+                .or_else(|| entry["failure"]["cost"].as_f64())
+        })
+        .sum()
 }
 
 #[tokio::test]

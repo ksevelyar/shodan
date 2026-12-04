@@ -237,7 +237,7 @@ fn measure_session_restore(home: &Path) {
     let elapsed = started.elapsed();
     let screen = read_screen(&screen);
     assert!(
-        screen.contains("Inspecting the repo"),
+        screen.contains("Definition of done"),
         "the restored response appears in the first frame: {screen}"
     );
     println!("{}", elapsed.as_nanos());
@@ -261,20 +261,15 @@ fn prepare_saved_session() -> TestHome {
     );
     std::fs::create_dir_all(&directory).expect("the session directory can be created");
     let contents = include_str!("fixtures/technical_debt/session.jsonl");
-    std::fs::write(
-        directory.join("00000000-0000-4000-8000-000000000001.jsonl"),
-        contents,
-    )
-    .expect("the benchmark session can be written");
-    let snapshot: serde_json::Value =
-        serde_json::from_str(contents.lines().last().expect("the session has a snapshot"))
-            .expect("the snapshot is valid");
-    let read_results = snapshot["messages"]
-        .as_array()
-        .expect("the snapshot has messages")
-        .iter()
-        .filter(|message| {
-            message["ToolResult"]["result"]["Ok"]["presentation"]["ReadText"].is_object()
+    std::fs::write(directory.join("26-01-01_00-00-00-000.jsonl"), contents)
+        .expect("the benchmark session can be written");
+    let read_results = contents
+        .lines()
+        .map(|line| {
+            serde_json::from_str::<serde_json::Value>(line).expect("the session record is valid")
+        })
+        .filter(|record| {
+            record["tool_result"]["result"]["Ok"]["presentation"]["ReadText"].is_object()
         })
         .count();
     assert!(

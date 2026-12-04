@@ -257,14 +257,17 @@ async fn verify_editor(
     });
     let mut output = Vec::new();
     wait_for_terminal_output(&mut receiver, &mut output, b"\x1b[>1u").await;
-    if queued {
+    let active_request = if queued {
         writer.write_all(b"initial\r").expect("user sends message");
         writer.flush().expect("terminal input is sent");
-        let _request = receive_request(&mut requests).await;
+        let request = receive_request(&mut requests).await;
         writer
             .write_all(b"follow up\r")
             .expect("user queues message");
-    }
+        Some(request)
+    } else {
+        None
+    };
     writer.write_all(b"first\x05").expect("user opens editor");
     writer.flush().expect("terminal input is sent");
     if interactive {
@@ -278,6 +281,7 @@ async fn verify_editor(
         writer.flush().expect("terminal input is sent");
         wait_for_terminal_output(&mut receiver, &mut output, b"Request was aborted").await;
     }
+    drop(active_request);
     writer.write_all(b"\r").expect("user submits message");
     writer.flush().expect("terminal input is sent");
     let request = receive_request(&mut requests).await;

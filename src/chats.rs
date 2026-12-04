@@ -72,8 +72,7 @@ pub(crate) fn abort_response(application: &mut Application) -> Result<(), Applic
     application.pending_tool_calls.clear();
     application.response_started = None;
     application.turn_provider_and_model = None;
-    application.session.mark_response_aborted();
-    application.session.save(false)
+    application.session.mark_response_aborted()
 }
 
 fn start_next_tool(application: &mut Application) {
@@ -116,25 +115,15 @@ fn handle_failed_request(
 ) -> Result<(), ApplicationError> {
     application.active_request = None;
     application.response_started = None;
-    application.session.mark_response_failed();
-    if let Some(cost) = cost {
-        application.session.statistics.record_cost(cost);
-    }
     if matches!(error, ApplicationError::Recording(_))
         || matches!(application.mode, Mode::SinglePrompt(_))
     {
-        if cost.is_some() {
-            application.session.save(false)?;
-        }
+        application.session.fail_response(None, cost)?;
         return Err(error);
     }
     application
         .session
-        .messages
-        .push(Message::ApplicationError(format!(
-            "Request failed: {error}"
-        )));
-    application.session.save(false)
+        .fail_response(Some(format!("Request failed: {error}")), cost)
 }
 
 fn complete_tool(
@@ -168,12 +157,13 @@ fn handle_exhausted_retries(
     application: &mut Application,
     explanation: &str,
     retries: usize,
+    cost: Option<f64>,
 ) -> Result<(), ApplicationError> {
     application.active_request = None;
     application.response_started = None;
     let message = application
         .session
-        .finish_exhausted_request(explanation, retries)?;
+        .finish_exhausted_request(explanation, retries, cost)?;
     if matches!(application.mode, Mode::SinglePrompt(_)) {
         return Err(ApplicationError::Provider(message));
     }
@@ -188,9 +178,6 @@ fn finish_response(
     usage_available: bool,
     cost: Option<f64>,
 ) -> Result<(), ApplicationError> {
-    if let Some(cost) = cost {
-        application.session.statistics.record_cost(cost);
-    }
     application.active_request = None;
     let response_time = application
         .response_started
@@ -199,20 +186,17 @@ fn finish_response(
         prompt_tokens,
         completion_tokens,
         cached_tokens,
+        usage_available,
         response_time,
-    );
-    if !usage_available {
-        application.session.statistics.context_usage = None;
-    }
+        cost,
+    )?;
     let Some(tool_calls) = tool_calls else {
-        return application.session.save(false);
+        return Ok(());
     };
     if tool_calls.is_empty() {
         application.response_started = None;
-        application.session.save(false)?;
     } else {
         application.pending_tool_calls = VecDeque::from(tool_calls);
-        application.session.save(false)?;
         start_next_tool(application);
     }
     Ok(())
@@ -224,10 +208,11 @@ fn schedule_retry(
     delay: std::time::Duration,
     retry_number: usize,
     retry_limit: usize,
+    cost: Option<f64>,
 ) -> Result<(), ApplicationError> {
     application
         .session
-        .schedule_retry(explanation, delay, retry_number, retry_limit)
+        .schedule_retry(explanation, delay, retry_number, retry_limit, cost)
 }
 
 pub(crate) fn apply_event(
@@ -302,10 +287,14 @@ pub(crate) fn apply_event(
             retry_limit,
             cost,
         } if turn == application.session.turn && application.response_started.is_some() => {
-            if let Some(cost) = cost {
-                application.session.statistics.record_cost(cost);
-            }
-            schedule_retry(application, &explanation, delay, retry_number, retry_limit)?;
+            schedule_retry(
+                application,
+                &explanation,
+                delay,
+                retry_number,
+                retry_limit,
+                cost,
+            )?;
         }
         Event::RetryExhausted {
             turn,
@@ -313,10 +302,7 @@ pub(crate) fn apply_event(
             retries,
             cost,
         } if turn == application.session.turn && application.response_started.is_some() => {
-            if let Some(cost) = cost {
-                application.session.statistics.record_cost(cost);
-            }
-            handle_exhausted_retries(application, &explanation, retries)?;
+            handle_exhausted_retries(application, &explanation, retries, cost)?;
         }
         Event::ProviderFailed { turn, error }
             if turn == application.session.turn && application.response_started.is_some() =>

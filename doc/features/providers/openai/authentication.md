@@ -3,6 +3,7 @@
 ## Requirements
 
 * User can log in to OpenAI with `shodan login openai` using a ChatGPT subscription.
+* User cannot combine login with `--session`.
 * Shodan displays the authorization URL and login instructions in the conversation area.
 * Shodan copies the authorization URL to the clipboard when possible and confirms when it succeeds.
 * User can complete login through a browser callback or by entering the final redirect URL in the message input.
@@ -129,3 +130,8 @@
 * User starts OpenAI login twice on the same installation.
 * Both authorization requests identify the same installation.
 * Shodan preserves the configured settings.
+
+### 16. User combines login with a session
+
+* User runs `shodan login openai --session 0`.
+* User sees an error that login cannot be combined with `--session`.

@@ -69,5 +69,13 @@
 * User asks OpenAI to read a file.
 * OpenAI receives the file contents, then reports `server_is_overloaded`.
 * Shodan retries and user receives a response.
+* User resumes the session and sees the retry error.
 * User sends a follow-up message.
 * OpenAI receives the completed tool call and result.
+
+### 8. User resumes a session during an overload retry
+
+* OpenAI reports `server_is_overloaded` and user sees the scheduled retry error.
+* User exits before the retry and resumes the session.
+* User sees the retry error and sends another message.
+* OpenAI receives the conversation without the retry error.
