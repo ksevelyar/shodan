@@ -120,6 +120,7 @@ pub struct ApplicationSettings {
     pub(crate) home_directory: PathBuf,
     pub(crate) provider: ProviderSettings,
     pub(crate) other_providers: Vec<ProviderSettings>,
+    pub(crate) record: bool,
     pub(crate) mode: Mode,
     pub(crate) clipboard_command: Option<Vec<String>>,
     pub(crate) selected_session: Option<crate::sessions::SelectedSession>,
@@ -261,7 +262,6 @@ pub fn build_settings_from_arguments(
                 models: other.models,
                 default_model: other.default_model,
                 model_override: None,
-                record: arguments.record,
             });
         }
     }
@@ -279,9 +279,9 @@ pub fn build_settings_from_arguments(
                 .and_then(|proxy| proxy.get_for_provider(selection.kind.get_name()))
                 .cloned(),
             selection: selection.kind,
-            record: arguments.record,
         },
         other_providers,
+        record: arguments.record,
         mode,
         clipboard_command: settings.clipboard_command,
         selected_session,
@@ -291,7 +291,7 @@ pub fn build_settings_from_arguments(
         webpage_proxy: settings.proxy.map(|proxy| proxy.url),
         retry_delays: providers::default_retry_delays(),
     };
-    Session::select_model_position(&application_settings.provider)?;
+    providers::validate_model_selection(&application_settings.provider)?;
     Ok(application_settings)
 }
 

@@ -300,6 +300,7 @@ struct ScreenSelection {
 pub(crate) fn draw<BackendType: Backend, EventSource>(
     interface: &mut Interface<BackendType, EventSource>,
     session: &Session,
+    providers: &crate::providers::Providers,
     response_started: Option<tokio::time::Instant>,
 ) -> Result<(), ApplicationError>
 where
@@ -318,6 +319,7 @@ where
                 state,
                 &mut interface.formatted_messages,
                 session,
+                providers,
                 response_started,
             );
             let input_height = state
@@ -1378,6 +1380,7 @@ fn draw_interface(
     state: &mut InterfaceState,
     formatted_messages: &mut FormattedMessages,
     session: &Session,
+    providers: &crate::providers::Providers,
     response_started: Option<tokio::time::Instant>,
 ) {
     frame.render_widget(
@@ -1463,7 +1466,14 @@ fn draw_interface(
             areas[4],
         );
     } else {
-        draw_status(frame, areas[4], statistics, response_started, session);
+        draw_status(
+            frame,
+            areas[4],
+            statistics,
+            response_started,
+            providers,
+            &session.selection,
+        );
     }
 }
 
@@ -1472,7 +1482,8 @@ fn draw_status(
     area: Rect,
     statistics: &Statistics,
     response_started: Option<tokio::time::Instant>,
-    session: &crate::sessions::Session,
+    providers: &crate::providers::Providers,
+    selection: &crate::providers::ModelSelection,
 ) {
     let sent = statistics
         .prompt_tokens
@@ -1506,7 +1517,7 @@ fn draw_status(
     );
     let context = statistics
         .context_usage
-        .zip(session.context_budget)
+        .zip(providers.context_budget)
         .map_or_else(String::new, |(usage, budget)| {
             let percentage =
                 (u128::from(usage) * 100 + u128::from(budget) / 2) / u128::from(budget);
@@ -1517,11 +1528,11 @@ fn draw_status(
         .cost
         .map_or_else(String::new, |cost| format!(" ${cost:.3}"));
     let left = format!("{left}{context}{cost}");
-    let model = session.get_selected_model();
+    let model = providers.model(selection);
     let thinking_level = model.thinking_level.map_or_else(String::new, |level| {
         format!(" {}", level.as_provider_value())
     });
-    let provider = session.provider.get_name();
+    let provider = providers.provider(selection).get_name();
     let right = format!("{provider} {}{thinking_level}", model.name);
     frame.render_widget(
         Block::default().style(Style::default().fg(Color::from(Palette::PanelText))),

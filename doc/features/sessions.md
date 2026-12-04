@@ -8,11 +8,12 @@
 * Sending the first user message creates the session file.
 * Shodan saves user messages, completed model messages, tool results, and application errors as they occur.
 * User sees application errors in the conversation and the model does not receive them.
-* Shodan saves the selected system prompt and model with the session.
+* Shodan saves the selected system prompt with the session.
+* When user sends a message, Shodan saves the selected provider and model with the session.
 * User can resume a session with `--session <number>`.
 * Session `0` is the most recently updated session for the current working directory.
 * Each higher number selects the next most recently updated session for that directory.
-* Resuming restores the conversation, saved system message, selected prompt, and model.
+* Resuming restores the conversation, saved system message, selected prompt, and last-used provider and model.
 * Resuming uses the selected prompt's current tool and MCP server lists, or selects blank if the prompt no longer exists.
 * User cannot combine `--session` with `--system-prompt`.
 * User sees an actionable error when the selected session is unavailable or active in another Shodan process.

@@ -8,8 +8,10 @@
 * User can select a model assigned to a slot with ctrl+0 through ctrl+9.
 * Selecting a model assigned to a slot also selects its provider.
 * User sees the selected provider and model in the status panel.
-* Model selection affects the next provider request without interrupting a response in progress.
+* Model selection affects the next user message without changing a response in progress, including its tool calls.
+* User sees a new model selection while a response is in progress.
 * User retains the conversation when selecting another model or provider.
+* Resuming a session selects the last-used provider and model.
 * User sees an actionable error when the selected provider or model cannot be used.
 
 ## User scenarios
@@ -53,7 +55,8 @@
 ### 6. User selects a model while a response is in progress
 
 * User sends a message to a configured model.
-* While the response is in progress, user selects another model with its slot shortcut.
+* While the response is in progress, user selects another model with its slot shortcut and sees the new selection.
+* The original model calls a tool and receives its result.
 * The response finishes with the original provider and model.
 * User sends another message.
 * The selected provider and model receive the new message.
@@ -66,25 +69,26 @@
 * User sends another message.
 * The next configured model receives the new message.
 
-### 8. User resumes a session after selecting another provider
-
-* User has a conversation and selects a model from another provider.
-* User exits Shodan and resumes the session.
-* User sees the conversation and the selected provider and model.
-
-### 9. User selects an unavailable provider
+### 8. User selects an unavailable provider
 
 * User starts Shodan with a provider that is not configured.
 * User sees an error identifying the provider.
 
-### 10. User selects an unavailable model
+### 9. User selects an unavailable model
 
 * User starts Shodan with a model that is not configured for the selected provider.
 * User sees an error identifying the model.
 
-### 11. User cycles through configured OpenAI models
+### 10. User cycles through configured OpenAI models
 
 * User configures `gpt-6.1-terra` followed by `gpt-6-luna`, with `gpt-6.1-terra` as the default.
 * User starts Shodan with OpenAI selected and presses ctrl+space.
 * User sees `openai gpt-6-luna max` in the status panel.
 * User presses ctrl+space again and sees `openai gpt-6.1-terra high`.
+
+### 11. User resumes a session after sending a message to another provider
+
+* User has a conversation, selects a model from another provider, and sends a message.
+* User exits Shodan and resumes the session.
+* User sees the conversation and the last-used provider and model.
+

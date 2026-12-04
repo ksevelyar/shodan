@@ -175,14 +175,19 @@ async fn user_selects_model_while_response_is_in_progress() {
     }));
     let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
     let mut application = run_test_application(settings);
-    application.send_message("Hello");
+    application.send_message("Read tests/features/fixtures/tools/user_reads_file/greeting.txt using the read tool and show its exact contents.");
     let request = receive_request(&mut requests).await;
     assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
     application.press_control_key('2');
-    tokio::time::sleep(std::time::Duration::from_millis(30)).await;
-    send_recorded_chat_response(&request, "inkling-hello-low.txt").await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Qwen3.8-27B-UD-IQ4_XS"))
+        .await;
+    super::super::support::send_scenario_response(&request, "user_reads_file", 1).await;
+    let request = receive_request(&mut requests).await;
+    assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
+    super::super::support::send_scenario_response(&request, "user_reads_file", 2).await;
+    application
+        .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
         .await;
     application.send_message("Hello again");
     let request = receive_request(&mut requests).await;
@@ -191,19 +196,24 @@ async fn user_selects_model_while_response_is_in_progress() {
 }
 
 #[tokio::test]
-async fn user_resumes_session_after_selecting_another_provider() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+async fn user_resumes_session_after_sending_message_to_another_provider() {
+    let (llama_address, mut llama_requests) = RecordedProvider::new().start().await;
+    let (openai_address, mut openai_requests) = RecordedProvider::new().start_openai().await;
+    let home = create_home(json!({
         "default_provider": "llama",
         "providers": {
-            "llama": {"address": address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [{"name": "Inkling-2-Mini-UD-IQ3_XXS", "slot": 3}]},
-            "openai": {"default_model": "gpt-6.1-terra", "models": [{"name": "gpt-6.1-terra", "slot": 1}]}
+            "llama": {"address": llama_address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [{"name": "Inkling-2-Mini-UD-IQ3_XXS", "slot": 3}]},
+            "openai": {"address": openai_address, "default_model": "gpt-6.1-terra", "models": [{"name": "gpt-6.1-terra", "slot": 1}]}
         }
     }));
+    fs::write(home.path().join(".shodan/openai.json"), json!({
+        "type": "oauth", "access": "recorded-access", "refresh": "recorded-refresh", "expires": 4_102_444_800_000_u64,
+        "clientId": "recorded-client", "scopes": ["chatgpt.tokens.use.direct"]
+    }).to_string()).expect("credentials can be written");
     let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
     let mut application = run_test_application(settings);
     application.send_message("Hello");
-    let request = receive_request(&mut requests).await;
+    let request = receive_request(&mut llama_requests).await;
     send_recorded_chat_response(&request, "inkling-hello-low.txt").await;
     application
         .wait_for_screen(|screen| read_screen(screen).contains("Hello! How can I help you today?"))
@@ -211,6 +221,13 @@ async fn user_resumes_session_after_selecting_another_provider() {
     application.press_control_key('1');
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("openai gpt-6.1-terra"))
+        .await;
+    application.send_message("Follow up");
+    let request = receive_request(&mut openai_requests).await;
+    assert_eq!(request.body["model"], "gpt-6.1-terra");
+    send_response_bytes(&request, include_str!("../fixtures/openai/chat.txt")).await;
+    application
+        .wait_for_screen(|screen| read_screen(screen).contains("Follow up"))
         .await;
     application.stop().await;
     super::super::support::wait_for_session_unlock(home.path()).await;
@@ -223,10 +240,11 @@ async fn user_resumes_session_after_selecting_another_provider() {
     resumed
         .wait_for_screen(|screen| {
             read_bottom_line(screen).contains("openai gpt-6.1-terra")
-                && read_screen(screen).contains("Hello! How can I help you today?")
+                && read_screen(screen).contains("Follow up")
         })
         .await;
 }
+
 fn create_configuration(default_provider: &str) -> (std::path::PathBuf, String) {
     let home = std::env::temp_dir().join(format!("shodan-home-{}", uuid::Uuid::new_v4()));
     let directory = home.join(".shodan");
