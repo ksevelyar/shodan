@@ -14,7 +14,7 @@ First-level modules communicate through each other's interfaces rather than depe
 ### `application`
 
 - **Responsibility:** assemble application state, connect MCP servers, run the selected mode, interpret actions and application events, and restore the terminal.
-- **Facade:** `build`, `run`, `handle_action`, `apply_event`, `connect_mcp_servers`, `apply_pending_model_selection`, `Application`, and `ApplicationError`; it also re-exports `Events`, `Interface`, and `TerminalMode`.
+- **Facade:** `build`, `run`, `handle_action`, `apply_event`, `connect_mcp_servers`, `Application`, and `ApplicationError`; it also re-exports `Events`, `Interface`, and `TerminalMode`.
 - **Issues:** `chats` directly changes response task state. `ApplicationError` is also used by lower-level modules, coupling their error contracts to the application.
 
 ### `chats`
@@ -47,21 +47,21 @@ First-level modules communicate through each other's interfaces rather than depe
 
 ### `providers`
 
-- **Responsibility:** build providers, stream responses, translate protocol data, record responses, and perform OpenAI authentication.
-- **Facade:** `build`, `stream_response`, `perform_openai_login`, `default_llama_definition`, `default_openai_definition`, `ProviderError`, `Provider`, `ProviderSettings`, `ProviderSelection`, `ProviderConnection`, `Provider::get_name`, `Provider::get_openai_authentication_address`, and `ProviderSelection::get_name`.
+- **Responsibility:** manage configured providers and model lookup, build providers, stream responses, translate protocol data, record responses, and perform OpenAI authentication.
+- **Facade:** `build`, `stream_response`, `perform_openai_login`, `default_llama_definition`, `default_openai_definition`, `ProviderError`, `Provider`, `Providers`, `ModelSelection`, `ProviderSettings`, `ProviderSelection`, `ProviderConnection`, `Provider::get_name`, `Provider::get_openai_authentication_address`, and `ProviderSelection::get_name`.
 - **Issues:** Responses API output items are stored in session messages and reused in later requests, while `sessions` inspects their JSON to remove unfinished tool calls. Provider-specific interpretation spans both modules; changes must preserve session continuation and cancellation behavior.
 
 ### `sessions`
 
-- **Responsibility:** own conversation history, prompt and model selection, statistics, and persistence.
-- **Facade:** `Message`, `Session`, `Statistics`, `SelectedSession`, and session methods for construction, conversation transitions, persistence, prompt selection, and model selection.
+- **Responsibility:** own conversation history, prompt and model selection, statistics, and persistence, including the provider and model names used for the last submitted message.
+- **Facade:** `Message`, `Session`, `Statistics`, `SelectedSession`, and session methods for construction, conversation transitions, persistence, and prompt selection.
 - **Issues:** some history and turn updates remain in `chats`; request preparation, tool-result recording, and response completion are owned by `Session`. Changes to these transitions must preserve save order, retries, and cancellation.
 
 ### `settings`
 
 - **Responsibility:** parse arguments and configuration, load prompts, select startup settings, and maintain provider configuration and device identity.
 - **Facade:** `ApplicationSettings`, `Mode`, `McpServer`, `build_settings`, `load_settings`, `get_device_identifier`, `add_provider`, and `ApplicationSettings` builder methods.
-- **Issues:** startup dependencies are cyclic: `settings` calls session selection methods while `sessions` builds providers from provider settings; `settings` loads prompts that use MCP server definitions from `settings`. OpenAI login also updates provider configuration through `settings`.
+- **Issues:** startup dependencies include `settings` loading prompts that use MCP server definitions from `settings`. OpenAI login also updates provider configuration through `settings`.
 
 ### `system_prompts`
 

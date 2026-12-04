@@ -210,7 +210,6 @@ pub(crate) struct ProviderSettings {
     pub default_model: String,
     pub model_override: Option<String>,
     pub proxy: Option<reqwest::Url>,
-    pub record: bool,
 }
 
 #[derive(Clone)]
@@ -221,6 +220,129 @@ pub(crate) struct ProviderConnection {
     provider_name: &'static str,
     pub(crate) tools: Vec<serde_json::Value>,
     pub(crate) session_identifier: String,
+}
+
+#[derive(Clone)]
+pub(crate) struct ModelSelection {
+    pub provider: String,
+    pub model: String,
+}
+
+pub(crate) struct Providers {
+    configured: Vec<Provider>,
+    pub context_budget: Option<u64>,
+    context_budget_generation: u64,
+}
+
+impl Providers {
+    pub(crate) fn build(
+        settings: ProviderSettings,
+        other_settings: Vec<ProviderSettings>,
+    ) -> Result<Self, crate::application::ApplicationError> {
+        let providers = std::iter::once(settings)
+            .chain(other_settings)
+            .map(build)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| crate::application::ApplicationError::Provider(error.to_string()))?;
+        Ok(Self {
+            configured: providers,
+            context_budget: None,
+            context_budget_generation: 0,
+        })
+    }
+
+    pub(crate) fn provider(&self, selection: &ModelSelection) -> &Provider {
+        self.configured
+            .iter()
+            .find(|provider| provider.get_name() == selection.provider)
+            .expect("selected provider is configured")
+    }
+
+    pub(crate) fn model(&self, selection: &ModelSelection) -> &crate::models::Model {
+        self.provider(selection)
+            .models
+            .iter()
+            .find(|model| model.name == selection.model)
+            .expect("selected model is configured")
+    }
+
+    pub(crate) fn next_model(&self, selection: &ModelSelection) -> ModelSelection {
+        let provider = self.provider(selection);
+        let position = provider
+            .models
+            .iter()
+            .position(|model| model.name == selection.model)
+            .expect("selected model is configured");
+        ModelSelection {
+            provider: selection.provider.clone(),
+            model: provider.models[(position + 1) % provider.models.len()]
+                .name
+                .clone(),
+        }
+    }
+
+    pub(crate) fn selection_for_slot(&self, slot: i64) -> Option<ModelSelection> {
+        self.configured.iter().find_map(|provider| {
+            provider
+                .models
+                .iter()
+                .find(|model| model.slot == Some(slot))
+                .map(|model| ModelSelection {
+                    provider: provider.get_name().to_owned(),
+                    model: model.name.clone(),
+                })
+        })
+    }
+
+    pub(crate) fn set_recording_directory(&mut self, directory: PathBuf) {
+        let recording = Arc::new(Mutex::new(SessionRecording::new(directory)));
+        for provider in &mut self.configured {
+            provider.connection.recording = Some(recording.clone());
+        }
+    }
+
+    pub(crate) fn refresh_context_budget(
+        &mut self,
+        selection: &ModelSelection,
+        event_sender: &EventSender,
+    ) {
+        self.context_budget_generation = self.context_budget_generation.wrapping_add(1);
+        self.context_budget = None;
+        let generation = self.context_budget_generation;
+        let provider = self.provider(selection).clone();
+        let model = selection.model.clone();
+        let event_sender = event_sender.clone();
+        tokio::spawn(async move {
+            let budget = fetch_model_context_budget(&provider, &model).await;
+            let _ = event_sender.send(Event::ContextBudgetReceived { generation, budget });
+        });
+    }
+
+    pub(crate) fn update_context_budget(&mut self, generation: u64, budget: Option<u64>) {
+        if generation == self.context_budget_generation {
+            self.context_budget = budget;
+        }
+    }
+}
+
+pub(crate) fn validate_model_selection(
+    settings: &ProviderSettings,
+) -> Result<&str, crate::application::ApplicationError> {
+    let model = settings
+        .model_override
+        .as_deref()
+        .unwrap_or(&settings.default_model);
+    settings
+        .models
+        .iter()
+        .find(|configured_model| configured_model.name == model)
+        .map(|model| model.name.as_str())
+        .ok_or_else(|| {
+            let provider = settings.selection.get_name();
+            crate::application::ApplicationError::Configuration(format!(
+                "Invalid provider or model selection: model not configured for {provider}: {model}"
+            ))
+        })
 }
 
 #[derive(Clone)]

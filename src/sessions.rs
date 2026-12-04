@@ -2,8 +2,7 @@ mod storage;
 
 use crate::{
     application::ApplicationError,
-    models::Model,
-    providers::{self, Provider, ProviderSettings},
+    providers::ModelSelection,
     system_prompts::{SystemPrompt, SystemPrompts},
     tools::{ResultPart, ToolCall, ToolOutput},
 };
@@ -172,20 +171,17 @@ impl Statistics {
 }
 
 pub(crate) struct Session {
-    pub provider: Provider,
-    other_providers: Vec<Provider>,
+    pub selection: ModelSelection,
     pub messages: Vec<Message>,
     pub statistics: Statistics,
-    pub context_budget: Option<u64>,
-    context_budget_generation: u64,
     pub turn: u64,
     request_start: usize,
-    selected_model_position: usize,
     prompt_position: usize,
     system_prompts: SystemPrompts,
     storage_path: std::path::PathBuf,
     lock_file: std::fs::File,
     saved: bool,
+    saved_selection: Option<ModelSelection>,
 }
 
 pub(crate) struct SelectedSession {
@@ -202,23 +198,13 @@ impl SelectedSession {
 
 impl Session {
     pub(crate) async fn build(
-        settings: ProviderSettings,
+        home_directory: &std::path::Path,
         selected_session: Option<SelectedSession>,
-        other_provider_settings: Vec<ProviderSettings>,
+        selection: ModelSelection,
         system_prompts: SystemPrompts,
         selected_prompt: Option<String>,
     ) -> Result<Self, ApplicationError> {
-        let selected_model_position = Self::select_model_position(&settings)?;
-        let record = settings.record;
-        let home_directory = settings.home_directory.clone();
-        let provider = providers::build(settings)
-            .map_err(|error| ApplicationError::Provider(error.to_string()))?;
-        let other_providers = other_provider_settings
-            .into_iter()
-            .map(providers::build)
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|error| ApplicationError::Provider(error.to_string()))?;
-        let directory = storage::get_directory(&home_directory).map_err(|error| {
+        let directory = storage::get_directory(home_directory).map_err(|error| {
             ApplicationError::Configuration(format!("Failed to locate sessions: {error}"))
         })?;
         let saved = selected_session.is_some();
@@ -230,16 +216,16 @@ impl Session {
             })?;
             (path, lock_file, None)
         };
+        let saved_selection = snapshot.as_ref().map(|snapshot| ModelSelection {
+            provider: snapshot.provider.clone(),
+            model: snapshot.model.clone(),
+        });
         let mut session = Self {
-            provider,
-            other_providers,
+            selection,
             messages: Vec::new(),
             statistics: Statistics::default(),
-            context_budget: None,
-            context_budget_generation: 0,
             turn: 0,
             request_start: 0,
-            selected_model_position,
             prompt_position: selected_prompt
                 .as_deref()
                 .and_then(|name| system_prompts.get_position(name))
@@ -248,58 +234,19 @@ impl Session {
             storage_path: session_path,
             lock_file,
             saved,
+            saved_selection,
         };
-        if record {
-            session.reset_recording();
-        }
         if let Some(snapshot) = snapshot {
             session.prompt_position = session
                 .system_prompts
                 .get_position(&snapshot.system_prompt)
                 .unwrap_or_else(|| session.system_prompts.get_blank_position());
-            if session.provider.get_name() != snapshot.provider {
-                return Err(ApplicationError::Configuration(format!(
-                    "Session requires provider {}",
-                    snapshot.provider
-                )));
-            }
-            session.selected_model_position = session
-                .provider
-                .models
-                .iter()
-                .position(|model| model.name == snapshot.model)
-                .ok_or_else(|| {
-                    ApplicationError::Configuration(format!(
-                        "Session model is not configured: {}",
-                        snapshot.model
-                    ))
-                })?;
             session.messages = snapshot.messages;
             session.statistics = snapshot.statistics;
         } else {
             session.clear_messages();
         }
         Ok(session)
-    }
-
-    pub(crate) fn refresh_context_budget(&mut self, event_sender: &crate::events::EventSender) {
-        self.context_budget_generation = self.context_budget_generation.wrapping_add(1);
-        self.context_budget = None;
-        let generation = self.context_budget_generation;
-        let provider = self.provider.clone();
-        let model = self.get_selected_model().name.clone();
-        let event_sender = event_sender.clone();
-        tokio::spawn(async move {
-            let budget = providers::fetch_model_context_budget(&provider, &model).await;
-            let _ = event_sender
-                .send(crate::events::Event::ContextBudgetReceived { generation, budget });
-        });
-    }
-
-    pub(crate) fn update_context_budget(&mut self, generation: u64, budget: Option<u64>) {
-        if generation == self.context_budget_generation {
-            self.context_budget = budget;
-        }
     }
 
     pub(crate) fn get_identifier(&self) -> &str {
@@ -313,24 +260,18 @@ impl Session {
         std::path::Path::new("recordings").join(self.get_identifier())
     }
 
-    fn reset_recording(&mut self) {
-        let recording = std::sync::Arc::new(std::sync::Mutex::new(
-            providers::SessionRecording::new(self.get_recording_directory()),
-        ));
-        self.provider.connection.recording = Some(recording.clone());
-        for provider in &mut self.other_providers {
-            provider.connection.recording = Some(recording.clone());
-        }
-    }
-
     pub(crate) fn save(&mut self, create: bool) -> Result<(), ApplicationError> {
         if !self.saved && !create {
             return Ok(());
         }
+        let selection = self
+            .saved_selection
+            .as_ref()
+            .expect("a saved session has a submitted model selection");
         let snapshot = storage::SessionSnapshot {
             system_prompt: self.get_prompt().name.clone(),
-            model: self.get_selected_model().name.clone(),
-            provider: self.provider.get_name().to_owned(),
+            model: selection.model.clone(),
+            provider: selection.provider.clone(),
             messages: self.messages.clone(),
             statistics: self.statistics.clone(),
         };
@@ -370,30 +311,12 @@ impl Session {
         })
     }
 
-    pub(crate) fn select_model_position(
-        settings: &ProviderSettings,
-    ) -> Result<usize, ApplicationError> {
-        let model = settings
-            .model_override
-            .as_deref()
-            .unwrap_or(&settings.default_model);
-        settings
-            .models
-            .iter()
-            .position(|configured_model| configured_model.name == model)
-            .ok_or_else(|| {
-                let provider = settings.selection.get_name();
-                ApplicationError::Configuration(format!(
-                    "Invalid provider or model selection: model not configured for {provider}: {model}"
-                ))
-            })
-    }
-
     pub(crate) fn prepare_user_request(
         &mut self,
         content: String,
     ) -> Result<Vec<Message>, ApplicationError> {
         self.turn = self.turn.wrapping_add(1);
+        self.saved_selection = Some(self.selection.clone());
         self.messages.push(Message::User(content));
         self.save(true)?;
         self.request_start = self.messages.len();
@@ -597,57 +520,9 @@ impl Session {
         self.storage_path = storage_path;
         self.lock_file = lock_file;
         self.saved = false;
-        if self.provider.connection.recording.is_some() {
-            self.reset_recording();
-        }
+        self.saved_selection = None;
         self.statistics = Statistics::default();
         self.clear_messages();
         Ok(last_response)
-    }
-
-    pub(crate) fn get_selected_model(&self) -> &Model {
-        &self.provider.models[self.selected_model_position]
-    }
-
-    pub(crate) fn current_selection(&self) -> (String, usize) {
-        (
-            self.provider.get_name().to_owned(),
-            self.selected_model_position,
-        )
-    }
-
-    pub(crate) fn next_selection(&self, selection: &(String, usize)) -> (String, usize) {
-        let provider = std::iter::once(&self.provider)
-            .chain(&self.other_providers)
-            .find(|provider| provider.get_name() == selection.0)
-            .expect("selected provider exists");
-        (
-            selection.0.clone(),
-            (selection.1 + 1) % provider.models.len(),
-        )
-    }
-
-    pub(crate) fn selection_for_slot(&self, slot: i64) -> Option<(String, usize)> {
-        std::iter::once(&self.provider)
-            .chain(&self.other_providers)
-            .find_map(|provider| {
-                provider
-                    .models
-                    .iter()
-                    .position(|model| model.slot == Some(slot))
-                    .map(|position| (provider.get_name().to_owned(), position))
-            })
-    }
-
-    pub(crate) fn select_model(&mut self, selection: &(String, usize)) {
-        if self.provider.get_name() != selection.0 {
-            let position = self
-                .other_providers
-                .iter()
-                .position(|provider| provider.get_name() == selection.0)
-                .expect("selected provider exists");
-            std::mem::swap(&mut self.provider, &mut self.other_providers[position]);
-        }
-        self.selected_model_position = selection.1;
     }
 }

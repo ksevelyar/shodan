@@ -49,11 +49,12 @@ impl Error for ApplicationError {}
 
 pub struct Application {
     pub(crate) session: Session,
+    pub(crate) providers: providers::Providers,
+    pub(crate) turn_provider_and_model: Option<(providers::Provider, crate::models::Model)>,
     pub(crate) event_sender: EventSender,
     pub(crate) active_request: Option<tokio::task::JoinHandle<()>>,
     pub(crate) response_started: Option<Instant>,
     pub(crate) retry_delays: Vec<std::time::Duration>,
-    pending_model_selection: Option<(String, usize)>,
     pub(crate) pending_tool_calls: std::collections::VecDeque<crate::tools::ToolCall>,
     home_directory: std::path::PathBuf,
     pub(crate) mode: Mode,
@@ -78,27 +79,36 @@ impl Drop for Application {
 pub async fn build(
     settings: ApplicationSettings,
 ) -> Result<(Application, Events), ApplicationError> {
-    let record = settings.provider.record;
+    let record = settings.record;
     let resumed_session = settings.selected_session.is_some();
+    let selection = providers::ModelSelection {
+        provider: settings.provider.selection.get_name().to_owned(),
+        model: providers::validate_model_selection(&settings.provider)?.to_owned(),
+    };
+    let mut providers = providers::Providers::build(settings.provider, settings.other_providers)?;
     let mut session = Session::build(
-        settings.provider,
+        &settings.home_directory,
         settings.selected_session,
-        settings.other_providers,
+        selection,
         settings.system_prompts,
         settings.selected_prompt,
     )
     .await?;
+    if record {
+        providers.set_recording_directory(session.get_recording_directory());
+    }
     if matches!(settings.mode, Mode::OpenaiLogin) {
         session.messages.clear();
     }
     let (event_sender, background_events) = mpsc::unbounded_channel();
     let mut application = Application {
         session,
+        providers,
+        turn_provider_and_model: None,
         event_sender,
         active_request: None,
         response_started: None,
         retry_delays: settings.retry_delays,
-        pending_model_selection: None,
         pending_tool_calls: std::collections::VecDeque::new(),
         home_directory: settings.home_directory,
         clipboard_command: settings.clipboard_command,
@@ -111,8 +121,8 @@ pub async fn build(
         pending_authorization: None,
     };
     application
-        .session
-        .refresh_context_budget(&application.event_sender);
+        .providers
+        .refresh_context_budget(&application.session.selection, &application.event_sender);
     Ok((application, background_events))
 }
 
@@ -229,10 +239,14 @@ where
             let home_directory = application.home_directory.clone();
             let clipboard_command = application.clipboard_command.clone();
             let event_sender = application.event_sender.clone();
-            let connection = application.session.provider.connection.clone();
+            let connection = application
+                .providers
+                .provider(&application.session.selection)
+                .connection
+                .clone();
             let authentication_address = application
-                .session
-                .provider
+                .providers
+                .provider(&application.session.selection)
                 .get_openai_authentication_address()
                 .expect("OpenAI login selects the OpenAI provider")
                 .to_owned();
@@ -314,6 +328,11 @@ where
                 && application.response_started.is_none() =>
         {
             let response = application.session.cycle_prompt().await?;
+            if application.record {
+                application
+                    .providers
+                    .set_recording_directory(application.session.get_recording_directory());
+            }
             interface::reset_view(interface, true);
             if let Some(response) = response {
                 interface::prepend_text(interface, &response);
@@ -322,23 +341,26 @@ where
             connect_mcp_servers(application).await?;
         }
         Some(interface::Action::SwitchModel) if !matches!(application.mode, Mode::OpenaiLogin) => {
-            let current = application
-                .pending_model_selection
-                .clone()
-                .unwrap_or_else(|| application.session.current_selection());
-            application.pending_model_selection =
-                Some(application.session.next_selection(&current));
+            application.session.selection = application
+                .providers
+                .next_model(&application.session.selection);
+            application
+                .providers
+                .refresh_context_budget(&application.session.selection, &application.event_sender);
         }
         Some(interface::Action::SelectModelSlot(slot))
             if !matches!(application.mode, Mode::OpenaiLogin) =>
         {
-            if let Some(selection) = application.session.selection_for_slot(slot) {
-                application.pending_model_selection = Some(selection);
+            if let Some(selection) = application.providers.selection_for_slot(slot) {
+                application.session.selection = selection;
+                application.providers.refresh_context_budget(
+                    &application.session.selection,
+                    &application.event_sender,
+                );
             }
         }
         _ => {}
     }
-    apply_pending_model_selection(application)?;
     Ok(false)
 }
 
@@ -349,7 +371,7 @@ pub(crate) fn apply_event(
     match event {
         events::Event::ContextBudgetReceived { generation, budget } => {
             application
-                .session
+                .providers
                 .update_context_budget(generation, budget);
         }
         events::Event::McpRecordingFailed(message) => {
@@ -365,7 +387,10 @@ pub(crate) fn apply_event(
         events::Event::LoginFailed(error) => fail_login(application, error),
         event => chats::apply_event(application, event)?,
     }
-    apply_pending_model_selection(application)
+    if application.response_started.is_none() {
+        application.turn_provider_and_model = None;
+    }
+    Ok(())
 }
 
 fn finish_login(application: &mut Application) {
@@ -382,19 +407,4 @@ fn fail_login(application: &mut Application, error: String) {
         .session
         .messages
         .push(crate::sessions::Message::ApplicationError(error));
-}
-
-pub(crate) fn apply_pending_model_selection(
-    application: &mut Application,
-) -> Result<(), ApplicationError> {
-    if application.response_started.is_none()
-        && let Some(selection) = application.pending_model_selection.take()
-    {
-        application.session.select_model(&selection);
-        application
-            .session
-            .refresh_context_budget(&application.event_sender);
-        application.session.save(false)?;
-    }
-    Ok(())
 }

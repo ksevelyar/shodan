@@ -135,6 +135,7 @@ where
         interface::draw(
             interface,
             &application.session,
+            &application.providers,
             application.response_started,
         )?;
         tokio::select! {
@@ -154,7 +155,6 @@ where
                     if response_failed {
                         interface::restore_queued_input(interface);
                     } else if let Some(message) = interface::take_queued_input(interface) {
-                        crate::application::apply_pending_model_selection(application)?;
                         chats::send_message(application, message)?;
                         interface::scroll_to_bottom(interface);
                     }

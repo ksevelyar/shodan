@@ -16,13 +16,27 @@ pub(crate) fn send_message(
     content: String,
 ) -> Result<(), ApplicationError> {
     let messages = application.session.prepare_user_request(content)?;
+    application.turn_provider_and_model = Some((
+        application
+            .providers
+            .provider(&application.session.selection)
+            .clone(),
+        application
+            .providers
+            .model(&application.session.selection)
+            .clone(),
+    ));
     application.response_started = Some(Instant::now());
     start_response(application, messages);
     Ok(())
 }
 
 fn start_response(application: &mut Application, messages: Vec<Message>) {
-    let mut provider = application.session.provider.clone();
+    let (provider, selected_model) = application
+        .turn_provider_and_model
+        .as_ref()
+        .expect("an active turn has a provider and model");
+    let mut provider = provider.clone();
     application
         .session
         .get_identifier()
@@ -30,7 +44,6 @@ fn start_response(application: &mut Application, messages: Vec<Message>) {
     let mut available_tools = tools::describe_tools(&application.session.get_prompt().tools);
     available_tools.extend(application.mcp_servers.describe_tools());
     provider.connection.tools = available_tools;
-    let selected_model = application.session.get_selected_model();
     let model = selected_model.name.clone();
     let thinking_level = selected_model.thinking_level;
     let event_sender = application.event_sender.clone();
@@ -58,6 +71,7 @@ pub(crate) fn abort_response(application: &mut Application) -> Result<(), Applic
     application.session.turn = application.session.turn.wrapping_add(1);
     application.pending_tool_calls.clear();
     application.response_started = None;
+    application.turn_provider_and_model = None;
     application.session.mark_response_aborted();
     application.session.save(false)
 }
