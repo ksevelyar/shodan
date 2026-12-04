@@ -11,6 +11,7 @@
 * When the response finishes, the queued message is sent automatically.
 * If the user aborts the response or the provider fails, the queued message returns to the input, before any existing draft and separated from it by a newline.
 * Shift+Enter inserts a newline at the input cursor.
+* Ctrl+L clears the input while preserving any queued message.
 * Ctrl+E opens the current input in the editor named by the `EDITOR` environment variable.
 * `EDITOR` names a single executable or executable path.
 * After the editor exits successfully, the input contains the text saved in the editor, with trailing newlines removed.
@@ -165,3 +166,9 @@
 * While the model is responding, user queues `follow up` and types `draft`.
 * User presses Ctrl+E, edits the draft, saves, and exits the editor.
 * User sees the edited draft in the input and `follow up` remains queued.
+
+### 19. User clears input while message is queued
+
+* While the model is responding, user queues `follow up` and writes a multiline draft.
+* User presses Ctrl+L and sees an empty input while `follow up` remains queued.
+* User types a new draft and submits it.

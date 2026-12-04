@@ -62,6 +62,49 @@ async fn user_queues_multiple_messages_during_response() {
 }
 
 #[tokio::test]
+async fn user_clears_input_while_message_is_queued() {
+    let (server_address, mut requests) = RecordedProvider::new().start().await;
+    let home = create_home(serde_json::json!({
+        "default_provider": "llama",
+        "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}
+    }));
+    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
+    let mut application = run_test_application(settings);
+    application.send_message("initial");
+    let request = receive_request(&mut requests).await;
+    application.send_message("follow up");
+    application.enter_text("first draft");
+    application.press_shift_enter();
+    application.enter_text("second draft");
+    application
+        .wait_for_screen(|screen| read_screen(screen).contains("second draft"))
+        .await;
+    application.press_key(KeyCode::Left);
+    application.press_control_key('l');
+    application
+        .wait_for_screen(|screen| {
+            let history = super::super::support::read_history(screen);
+            history.contains("follow up") && !read_screen(screen).contains("draft")
+        })
+        .await;
+    application.send_message("replacement");
+    application
+        .wait_for_screen(|screen| {
+            super::super::support::read_history(screen).contains("replacement")
+        })
+        .await;
+    send_recorded_response(&request).await;
+    let request = receive_request(&mut requests).await;
+    let messages = request.body["messages"]
+        .as_array()
+        .expect("messages are an array");
+    assert_eq!(
+        messages.last().expect("queued message exists")["content"],
+        "follow up\nreplacement"
+    );
+}
+
+#[tokio::test]
 async fn user_edits_queued_messages() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;
     let home = create_home(serde_json::json!({

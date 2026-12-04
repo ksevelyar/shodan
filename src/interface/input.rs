@@ -22,6 +22,9 @@ struct InputLine {
 impl Input {
     pub(crate) fn handle_key(&mut self, key: KeyEvent, width: usize, messages: &[Message]) -> bool {
         match key.code {
+            KeyCode::Char('l') if key.modifiers == KeyModifiers::CONTROL => {
+                self.replace_text(String::new());
+            }
             KeyCode::Char(character)
                 if key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT =>
             {
