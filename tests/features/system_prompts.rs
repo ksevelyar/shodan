@@ -95,6 +95,46 @@ async fn user_starts_session_with_project_instructions() {
 }
 
 #[tokio::test]
+async fn user_starts_session_with_workspace_and_project_instructions() {
+    let (address, mut requests) = RecordedProvider::new().start().await;
+    let home = create_home(serde_json::json!({
+        "default_provider": "llama",
+        "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
+    }));
+    write_system_prompt(home.path(), "inspect", 0, "read", "Prompt instructions");
+    let project_directory = home.path().join("project");
+    std::fs::create_dir(&project_directory).expect("project directory can be created");
+    std::fs::write(home.path().join("AGENTS.md"), "Workspace instructions\n")
+        .expect("workspace instructions can be written");
+    std::fs::write(
+        project_directory.join("AGENTS.md"),
+        "Project instructions\n",
+    )
+    .expect("project instructions can be written");
+    let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+        .env("HOME", home.path())
+        .current_dir(&project_directory)
+        .args(["--prompt", "Hello"])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .expect("Shodan starts");
+    let request = receive_request(&mut requests).await;
+    assert_eq!(
+        request.body["messages"][0]["content"],
+        "Prompt instructions\n\nWorkspace instructions\n\nProject instructions\n"
+    );
+    send_recorded_response(&request).await;
+    let output = process.wait_with_output().await.expect("Shodan exits");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[tokio::test]
 async fn user_selects_system_prompt() {
     let (address, mut requests) = RecordedProvider::new().start().await;
     let home = create_home(serde_json::json!({

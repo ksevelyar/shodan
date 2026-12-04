@@ -14,7 +14,7 @@
 * The prompt with the lowest order is selected for a new session by default.
 * User can select a prompt by name with `--system-prompt`.
 * The top panel shows the selected prompt.
-* Shodan appends the project directory's `AGENTS.md` to each nonblank prompt, separated by one empty line.
+* Shodan appends the parent directory's `AGENTS.md`, followed by the project directory's `AGENTS.md`, to each nonblank prompt, separating instructions with one empty line.
 * Blank is a built-in prompt with empty instructions, all built-in tools, and no MCP servers.
 * If there are no prompt files, a new session starts with blank.
 * When idle, Tab selects the next prompt by order and starts a new session. Blank follows all file-based prompts.
@@ -110,7 +110,12 @@
 * User sees an error identifying the conflict.
 * User sends a message and the model receives the selected built-in tools.
 
-### 14. User calls a tool from a selected MCP server
+### 14. User starts a session with workspace and project instructions
+
+* User starts Shodan in a project with an `AGENTS.md` and another `AGENTS.md` in its parent directory.
+* Model receives the selected prompt, followed by the parent directory's instructions and then the project instructions.
+
+### 15. User calls a tool from a selected MCP server
 
 * User enables two MCP servers in a prompt.
 * Model calls a tool from one server.

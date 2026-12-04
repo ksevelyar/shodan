@@ -153,10 +153,12 @@ impl SystemPrompt {
         if self.name == "blank" {
             return String::new();
         }
-        let project = fs::read_to_string("AGENTS.md").unwrap_or_default();
+        let workspace_agents = fs::read_to_string("../AGENTS.md").unwrap_or_default();
+        let project_agents = fs::read_to_string("AGENTS.md").unwrap_or_default();
         [
             self.instructions.trim_matches('\n'),
-            project.trim_start_matches('\n'),
+            workspace_agents.trim_matches('\n'),
+            project_agents.trim_start_matches('\n'),
         ]
         .into_iter()
         .filter(|part| !part.is_empty())

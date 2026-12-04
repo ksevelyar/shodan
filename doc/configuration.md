@@ -132,7 +132,7 @@ mcp_servers: [blender]
 You are a Blender assistant. Inspect the scene before making changes and use the Blender tools to carry out the user's request. Preserve existing work unless the user asks to change it. Consider the intended use when creating assets, and ask for clarification when important requirements are missing. Report what you changed and where you saved any files.
 ```
 
-The lowest-order prompt is selected for a new session by default. You can also select one with `--system-prompt <name>`. Shodan appends the current project's `AGENTS.md` to nonblank prompts. The built-in `blank` prompt has empty instructions, all built-in tools, and no MCP servers; it follows the file-based prompts in the switching order.
+The lowest-order prompt is selected for a new session by default. You can also select one with `--system-prompt <name>`. Shodan appends `AGENTS.md` from the project's parent directory, followed by the project's own `AGENTS.md`, to nonblank prompts. The built-in `blank` prompt has empty instructions, all built-in tools, and no MCP servers; it follows the file-based prompts in the switching order.
 
 A prompt's tools stay fixed during a session. Switching prompts starts a new session rather than changing tools in an existing conversation, avoiding cache invalidation from changing its tool definitions mid-session. The new session builds its own cache.
 
