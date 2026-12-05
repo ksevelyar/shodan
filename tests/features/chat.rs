@@ -1,3 +1,4 @@
+use crate::features::support::{build_app_snapshot, build_test_app};
 use std::{
     io::Write,
     thread,
@@ -5,51 +6,45 @@ use std::{
 };
 
 use super::support::{
-    ASTEROIDS_PLAN_PROMPT, RecordedProvider, assert_received_messages, create_home,
-    read_bottom_line, read_history, read_screen, receive_request, receive_request_or_error,
-    run_test_application, run_test_application_with_configured_clipboard,
-    run_test_application_with_size, send_initial_recorded_response, send_recorded_response,
-    send_remaining_recorded_response, send_response_bytes, wait_for_response_disconnect,
+    ASTEROIDS_PLAN_PROMPT, RecordedProvider, assert_received_messages, read_bottom_line,
+    read_history, read_screen, receive_request, receive_request_or_error,
+    send_initial_recorded_response, send_recorded_response, send_remaining_recorded_response,
+    send_response_bytes, wait_for_response_disconnect,
 };
 use crossterm::event::{KeyCode, MouseButton, MouseEventKind};
 use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 use ratatui::style::{Color, Modifier};
-use shodan::settings::build_settings;
 
 #[tokio::test]
 async fn user_copies_selected_text_with_configured_clipboard_command() {
     let (server_address, _requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {
-                "address": server_address,
-                "default_model": "model",
-                "models": [
-                    {
-                        "name": "model"
-                    }
-                ]
-            }
-        },
-        "clipboard_command": [
-            "sh",
-            "-c",
-            "cat > \"$1\"",
-            "clipboard",
-            "temporary"
-        ]
-    }));
+    let home = tempfile::tempdir().expect("the test home can be created");
     let clipboard_path = home.path().join("clipboard");
-    let settings_path = home.path().join(".shodan/settings.json");
-    let mut configuration: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(&settings_path).expect("the settings can be read"))
-            .expect("the settings are valid");
-    configuration["clipboard_command"][4] = serde_json::json!(clipboard_path);
-    std::fs::write(settings_path, configuration.to_string()).expect("the settings can be written");
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application_with_configured_clipboard(settings);
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
+            "default_provider": "llama",
+            "providers": {
+                "llama": {
+                    "address": server_address,
+                    "default_model": "model",
+                    "models": [
+                        {
+                            "name": "model"
+                        }
+                    ]
+                }
+            },
+            "clipboard_command": [
+                "sh",
+                "-c",
+                "cat > \"$1\"",
+                "clipboard",
+                clipboard_path
+            ]
+        }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
     application.enter_text("clipboard text");
     application
         .wait_for_screen(|screen| read_screen(screen).contains("clipboard text"))
@@ -75,21 +70,17 @@ async fn user_copies_selected_text_with_configured_clipboard_command() {
 #[tokio::test]
 async fn user_copies_multiple_lines() {
     let (server_address, _requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
+    let home = tempfile::tempdir().expect("the test home can be created");
     let clipboard_path = home.path().join("clipboard");
-    let settings = build_settings(home.path().to_owned(), Vec::new())
-        .expect("the settings can be built")
-        .with_clipboard_command(vec![
-            "sh".to_owned(),
-            "-c".to_owned(),
-            "cat > \"$1\"".to_owned(),
-            "clipboard".to_owned(),
-            clipboard_path.to_string_lossy().into_owned(),
-        ]);
-    let mut application = run_test_application_with_configured_clipboard(settings);
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
+        "default_provider": "llama",
+        "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}},
+        "clipboard_command": ["sh", "-c", "cat > \"$1\"", "clipboard", clipboard_path]
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
     application.paste_text("```\nfirst\n  second\n```");
     application.press_key(KeyCode::Enter);
     let screen = application
@@ -123,21 +114,17 @@ async fn user_copies_multiple_lines() {
 #[tokio::test]
 async fn user_copies_highlighted_text() {
     let (server_address, _requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let home = tempfile::tempdir().expect("the test home can be created");
+    let clipboard_path = home.path().join("clipboard");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}},
-        "clipboard_command": ["sh", "-c", "cat > \"$1\"", "clipboard", "temporary"]
-    }));
-    let clipboard_path = home.path().join("clipboard");
-    let settings_path = home.path().join(".shodan/settings.json");
-    let mut configuration: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(&settings_path).expect("the settings can be read"))
-            .expect("the settings are valid");
-    configuration["clipboard_command"][4] = serde_json::json!(clipboard_path);
-    std::fs::write(settings_path, configuration.to_string()).expect("the settings can be written");
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application_with_configured_clipboard(settings);
+        "clipboard_command": ["sh", "-c", "cat > \"$1\"", "clipboard", clipboard_path]
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
     application.send_message("*plain*");
     let screen = application
         .wait_for_screen(|screen| read_history(screen).contains("plain"))
@@ -169,13 +156,15 @@ async fn user_copies_highlighted_text() {
 #[tokio::test]
 async fn user_reads_markdown_in_message() {
     let (server_address, _requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path()).run();
     application.send_message("## Heading **bold** *plain* `code` [link](https://example.com)");
     let screen = application
         .wait_for_screen(|screen| {
@@ -199,13 +188,17 @@ async fn user_reads_markdown_in_message() {
 #[tokio::test]
 async fn user_reads_numbered_list_with_nested_bullets() {
     let (server_address, _requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application_with_size(settings, 120, 40);
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path())
+        .with_terminal_size(120, 40)
+        .run();
     application.send_message("## Plan\n\n1. First item\n   - Nested item\n   * Another item\n   + Final item\n2. Last item\n\n10) Another list\n\n> - Quoted item");
     let screen = application
         .wait_for_screen(|screen| read_history(screen).contains("> - Quoted item"))
@@ -246,13 +239,17 @@ async fn user_reads_numbered_list_with_nested_bullets() {
 #[tokio::test]
 async fn user_reads_markdown_in_model_response() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application_with_size(settings, 120, 200);
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path())
+        .with_terminal_size(120, 200)
+        .run();
     application.send_message("Write a plan");
     let request = receive_request(&mut requests).await;
     send_initial_recorded_response(&request).await;
@@ -285,13 +282,15 @@ async fn user_reads_markdown_in_model_response() {
 #[tokio::test]
 async fn user_reads_code_block() {
     let (server_address, _requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path()).run();
     application.paste_text("```rust\nfn main() {}\n```");
     application.press_key(KeyCode::Enter);
     let screen = application
@@ -312,23 +311,25 @@ async fn user_reads_code_block() {
 #[tokio::test]
 async fn user_reads_long_hyphenated_text() {
     let (server_address, _requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {
-                "address": server_address,
-                "default_model": "model",
-                "models": [
-                    {
-                        "name": "model"
-                    }
-                ]
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
+            "default_provider": "llama",
+            "providers": {
+                "llama": {
+                    "address": server_address,
+                    "default_model": "model",
+                    "models": [
+                        {
+                            "name": "model"
+                        }
+                    ]
+                }
             }
-        }
-    }));
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+        }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path()).run();
     let message = format!(
         "{}-{}-{}",
         "a".repeat(110),
@@ -350,26 +351,28 @@ async fn user_reads_long_hyphenated_text() {
 #[tokio::test]
 async fn user_aborts_model_response() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {
-                "address": server_address,
-                "default_model": "LFM3-Omni-2B-Q4_K_M",
-                "models": [
-                    {
-                        "name": "LFM3-Omni-2B-Q4_K_M"
-                    },
-                    {
-                        "name": "MiniCPM5-2B-Q4_K_M"
-                    }
-                ]
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
+            "default_provider": "llama",
+            "providers": {
+                "llama": {
+                    "address": server_address,
+                    "default_model": "LFM3-Omni-2B-Q4_K_M",
+                    "models": [
+                        {
+                            "name": "LFM3-Omni-2B-Q4_K_M"
+                        },
+                        {
+                            "name": "MiniCPM5-2B-Q4_K_M"
+                        }
+                    ]
+                }
             }
-        }
-    }));
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+        }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path()).run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("LFM3-Omni-2B-Q4_K_M"))
         .await;
@@ -429,26 +432,28 @@ async fn user_aborts_model_response() {
 #[tokio::test]
 async fn user_sees_failed_request() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {
-                "address": server_address,
-                "default_model": "LFM3-Omni-2B-Q4_K_M",
-                "models": [
-                    {
-                        "name": "LFM3-Omni-2B-Q4_K_M"
-                    },
-                    {
-                        "name": "MiniCPM5-2B-Q4_K_M"
-                    }
-                ]
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
+            "default_provider": "llama",
+            "providers": {
+                "llama": {
+                    "address": server_address,
+                    "default_model": "LFM3-Omni-2B-Q4_K_M",
+                    "models": [
+                        {
+                            "name": "LFM3-Omni-2B-Q4_K_M"
+                        },
+                        {
+                            "name": "MiniCPM5-2B-Q4_K_M"
+                        }
+                    ]
+                }
             }
-        }
-    }));
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+        }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path()).run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("LFM3-Omni-2B-Q4_K_M"))
         .await;
@@ -485,10 +490,15 @@ enum ResponseInterruption {
 
 async fn interrupt_response_after_completed_tool(interruption: ResponseInterruption) {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = super::support::create_openai_home(&address);
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--tools", "read"])
+        .build_clipboard_command(vec!["true".to_owned()])
+        .run();
     application.send_message("Read the greeting file");
     let request = receive_request(&mut requests).await;
     send_response_bytes(&request, include_str!("fixtures/openai/tool-call.txt")).await;
@@ -557,28 +567,30 @@ async fn user_sees_failed_response_after_completed_tool() {
 #[tokio::test]
 async fn user_aborts_tool_call_response() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {
-                "address": server_address,
-                "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
-                "models": [
-                    {
-                        "name": "Inkling-2-Mini-UD-IQ3_XXS",
-                        "thinking_level": "low"
-                    },
-                    {
-                        "name": "Qwen3.8-27B-UD-IQ4_XS",
-                        "thinking_level": "low"
-                    }
-                ]
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
+            "default_provider": "llama",
+            "providers": {
+                "llama": {
+                    "address": server_address,
+                    "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                    "models": [
+                        {
+                            "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                            "thinking_level": "low"
+                        },
+                        {
+                            "name": "Qwen3.8-27B-UD-IQ4_XS",
+                            "thinking_level": "low"
+                        }
+                    ]
+                }
             }
-        }
-    }));
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+        }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path()).run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
         .await;
@@ -621,28 +633,30 @@ async fn user_aborts_tool_call_response() {
 #[tokio::test]
 async fn user_watches_model_thinking() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {
-                "address": server_address,
-                "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
-                "models": [
-                    {
-                        "name": "Inkling-2-Mini-UD-IQ3_XXS",
-                        "thinking_level": "low"
-                    },
-                    {
-                        "name": "Qwen3.8-27B-UD-IQ4_XS",
-                        "thinking_level": "low"
-                    }
-                ]
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
+            "default_provider": "llama",
+            "providers": {
+                "llama": {
+                    "address": server_address,
+                    "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                    "models": [
+                        {
+                            "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                            "thinking_level": "low"
+                        },
+                        {
+                            "name": "Qwen3.8-27B-UD-IQ4_XS",
+                            "thinking_level": "low"
+                        }
+                    ]
+                }
             }
-        }
-    }));
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+        }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path()).run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
         .await;
@@ -699,26 +713,30 @@ async fn user_watches_model_thinking() {
 #[tokio::test]
 async fn user_selects_visible_text() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {
-                "address": server_address,
-                "default_model": "LFM3-Omni-2B-Q4_K_M",
-                "models": [
-                    {
-                        "name": "LFM3-Omni-2B-Q4_K_M"
-                    },
-                    {
-                        "name": "MiniCPM5-2B-Q4_K_M"
-                    }
-                ]
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
+            "default_provider": "llama",
+            "providers": {
+                "llama": {
+                    "address": server_address,
+                    "default_model": "LFM3-Omni-2B-Q4_K_M",
+                    "models": [
+                        {
+                            "name": "LFM3-Omni-2B-Q4_K_M"
+                        },
+                        {
+                            "name": "MiniCPM5-2B-Q4_K_M"
+                        }
+                    ]
+                }
             }
-        }
-    }));
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+        }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path())
+        .build_clipboard_command(vec!["true".to_owned()])
+        .run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("LFM3-Omni-2B-Q4_K_M"))
         .await;
@@ -762,26 +780,30 @@ async fn user_selects_visible_text() {
 #[tokio::test]
 async fn user_scrolls_with_conversation_selection() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {
-                "address": server_address,
-                "default_model": "LFM3-Omni-2B-Q4_K_M",
-                "models": [
-                    {
-                        "name": "LFM3-Omni-2B-Q4_K_M"
-                    },
-                    {
-                        "name": "MiniCPM5-2B-Q4_K_M"
-                    }
-                ]
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
+            "default_provider": "llama",
+            "providers": {
+                "llama": {
+                    "address": server_address,
+                    "default_model": "LFM3-Omni-2B-Q4_K_M",
+                    "models": [
+                        {
+                            "name": "LFM3-Omni-2B-Q4_K_M"
+                        },
+                        {
+                            "name": "MiniCPM5-2B-Q4_K_M"
+                        }
+                    ]
+                }
             }
-        }
-    }));
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+        }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path())
+        .build_clipboard_command(vec!["true".to_owned()])
+        .run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("LFM3-Omni-2B-Q4_K_M"))
         .await;
@@ -815,26 +837,30 @@ async fn user_scrolls_with_conversation_selection() {
 #[tokio::test]
 async fn user_extends_selection_beyond_visible_conversation() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {
-                "address": server_address,
-                "default_model": "LFM3-Omni-2B-Q4_K_M",
-                "models": [
-                    {
-                        "name": "LFM3-Omni-2B-Q4_K_M"
-                    },
-                    {
-                        "name": "MiniCPM5-2B-Q4_K_M"
-                    }
-                ]
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
+            "default_provider": "llama",
+            "providers": {
+                "llama": {
+                    "address": server_address,
+                    "default_model": "LFM3-Omni-2B-Q4_K_M",
+                    "models": [
+                        {
+                            "name": "LFM3-Omni-2B-Q4_K_M"
+                        },
+                        {
+                            "name": "MiniCPM5-2B-Q4_K_M"
+                        }
+                    ]
+                }
             }
-        }
-    }));
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+        }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path())
+        .build_clipboard_command(vec!["true".to_owned()])
+        .run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("LFM3-Omni-2B-Q4_K_M"))
         .await;
@@ -859,26 +885,30 @@ async fn user_extends_selection_beyond_visible_conversation() {
 #[tokio::test]
 async fn user_scrolls_conversation_history_with_mouse_wheel() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {
-                "address": server_address,
-                "default_model": "LFM3-Omni-2B-Q4_K_M",
-                "models": [
-                    {
-                        "name": "LFM3-Omni-2B-Q4_K_M"
-                    },
-                    {
-                        "name": "MiniCPM5-2B-Q4_K_M"
-                    }
-                ]
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
+            "default_provider": "llama",
+            "providers": {
+                "llama": {
+                    "address": server_address,
+                    "default_model": "LFM3-Omni-2B-Q4_K_M",
+                    "models": [
+                        {
+                            "name": "LFM3-Omni-2B-Q4_K_M"
+                        },
+                        {
+                            "name": "MiniCPM5-2B-Q4_K_M"
+                        }
+                    ]
+                }
             }
-        }
-    }));
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+        }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path())
+        .build_clipboard_command(vec!["true".to_owned()])
+        .run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("LFM3-Omni-2B-Q4_K_M"))
         .await;
@@ -917,26 +947,28 @@ async fn user_scrolls_conversation_history_with_mouse_wheel() {
 #[tokio::test]
 async fn user_composes_message() {
     let (server_address, _requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {
-                "address": server_address,
-                "default_model": "LFM3-Omni-2B-Q4_K_M",
-                "models": [
-                    {
-                        "name": "LFM3-Omni-2B-Q4_K_M"
-                    },
-                    {
-                        "name": "MiniCPM5-2B-Q4_K_M"
-                    }
-                ]
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
+            "default_provider": "llama",
+            "providers": {
+                "llama": {
+                    "address": server_address,
+                    "default_model": "LFM3-Omni-2B-Q4_K_M",
+                    "models": [
+                        {
+                            "name": "LFM3-Omni-2B-Q4_K_M"
+                        },
+                        {
+                            "name": "MiniCPM5-2B-Q4_K_M"
+                        }
+                    ]
+                }
             }
-        }
-    }));
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+        }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path()).run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("LFM3-Omni-2B-Q4_K_M"))
         .await;
@@ -1047,26 +1079,28 @@ fn user_exits_with_ctrl_c() {
 #[tokio::test]
 async fn user_starts_session_and_scrolls_through_long_response() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {
-                "address": server_address,
-                "default_model": "LFM3-Omni-2B-Q4_K_M",
-                "models": [
-                    {
-                        "name": "LFM3-Omni-2B-Q4_K_M"
-                    },
-                    {
-                        "name": "MiniCPM5-2B-Q4_K_M"
-                    }
-                ]
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
+            "default_provider": "llama",
+            "providers": {
+                "llama": {
+                    "address": server_address,
+                    "default_model": "LFM3-Omni-2B-Q4_K_M",
+                    "models": [
+                        {
+                            "name": "LFM3-Omni-2B-Q4_K_M"
+                        },
+                        {
+                            "name": "MiniCPM5-2B-Q4_K_M"
+                        }
+                    ]
+                }
             }
-        }
-    }));
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+        }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path()).run();
 
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("LFM3-Omni-2B-Q4_K_M"))

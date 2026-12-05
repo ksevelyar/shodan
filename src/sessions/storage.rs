@@ -14,6 +14,8 @@ pub(super) enum SessionRecord {
     SystemMessage {
         system_prompt_name: String,
         content: String,
+        tools: Vec<String>,
+        mcp_servers: Vec<String>,
     },
     UserMessage {
         content: String,
@@ -72,8 +74,8 @@ pub(super) enum AbortOutcome {
     Tools { interrupted_call_ids: Vec<String> },
 }
 
-pub(super) fn get_directory(home_directory: &Path) -> io::Result<PathBuf> {
-    let mut directory = home_directory.join(".shodan/sessions");
+pub(super) fn get_directory(state_directory: &Path) -> io::Result<PathBuf> {
+    let mut directory = state_directory.join("sessions");
     for component in std::env::current_dir()?.components() {
         if let Component::Normal(part) = component {
             directory.push(part);

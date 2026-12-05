@@ -43,11 +43,15 @@
           (pkgs.rust-bin.nightly.latest.default.override {
             extensions = ["rust-src" "rust-analyzer"];
           })
+
+          pkgs.python3
+
           (pkgs.writeShellScriptBin "ci" ''
             set -euo pipefail
             cargo fmt --all -- --check --color always
             cargo clippy --all-features --workspace --all-targets -- -D warnings
             cargo test --all-features --workspace
+            cargo bench
           '')
         ];
       };

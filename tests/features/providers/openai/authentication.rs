@@ -1,17 +1,21 @@
+use crate::features::support::{build_app_snapshot, build_test_app};
 use shodan::settings::build_settings;
 
 use super::super::super::support::{
-    LOGIN_PORT, RecordedProvider, create_home, create_openai_home, read_bottom_line, read_history,
-    receive_request, run_test_application, run_test_application_with_configured_clipboard,
+    LOGIN_PORT, RecordedProvider, read_bottom_line, read_history, receive_request,
     send_response_bytes,
 };
 
 #[tokio::test]
 async fn user_combines_login_with_session() {
-    let home = create_home(serde_json::json!({
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": "http://127.0.0.1:8080", "default_model": "model", "models": [{"name": "model"}]}}
-    }));
+    }))
+        .write()
+        .expect("the application snapshot can be written");
     for arguments in [
         ["login", "openai", "--session", "0"],
         ["--session", "0", "login", "openai"],
@@ -30,24 +34,19 @@ async fn user_combines_login_with_session() {
 #[tokio::test]
 async fn user_configures_clipboard_command() {
     let _login_port = LOGIN_PORT.lock().await;
-    let home = create_home(serde_json::json!({
+    let home = tempfile::tempdir().expect("the test home can be created");
+    let clipboard_path = home.path().join("clipboard");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": "http://127.0.0.1:8080", "default_model": "model", "models": [{"name": "model"}]}},
-        "clipboard_command": ["sh", "-c", "cat > \"$1\"", "clipboard", "temporary"]
-    }));
-    let clipboard_path = home.path().join("clipboard");
-    let settings_path = home.path().join(".shodan/settings.json");
-    let mut configuration: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(&settings_path).expect("the settings can be read"))
-            .expect("the settings are valid");
-    configuration["clipboard_command"][4] = serde_json::json!(clipboard_path);
-    std::fs::write(settings_path, configuration.to_string()).expect("the settings can be written");
-    let settings = build_settings(
-        home.path().to_owned(),
-        ["login", "openai"].map(str::to_owned),
-    )
-    .expect("the settings can be built");
-    let mut application = run_test_application_with_configured_clipboard(settings);
+        "clipboard_command": ["sh", "-c", "cat > \"$1\"", "clipboard", clipboard_path]
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["login", "openai"])
+        .run();
     let screen = application
         .wait_for_screen(|screen| read_history(screen).contains("copied to your clipboard"))
         .await;
@@ -86,16 +85,18 @@ fn get_login_state(screen: &ratatui::buffer::Buffer) -> String {
 #[tokio::test]
 async fn user_continues_with_refreshed_credentials() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
     let path = home.path().join(".shodan/openai.json");
     let mut credential: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&path).expect("the credentials can be read"))
             .expect("the credentials are valid");
     credential["expires"] = serde_json::json!(0);
     std::fs::write(&path, credential.to_string()).expect("the expired credentials can be written");
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    let mut application = build_test_app(home.path()).run();
     application.send_message("Greet me");
     let request = receive_request(&mut requests).await;
     send_response_bytes(&request, include_str!("../../fixtures/openai/chat.txt")).await;
@@ -127,7 +128,11 @@ async fn user_continues_with_refreshed_credentials() {
 #[tokio::test]
 async fn user_sees_authentication_error() {
     let (address, _) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
     let path = home.path().join(".shodan/openai.json");
     let mut credential: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&path).expect("the credentials can be read"))
@@ -135,9 +140,7 @@ async fn user_sees_authentication_error() {
     credential["expires"] = serde_json::json!(0);
     credential["clientId"] = serde_json::json!("invalid-client");
     std::fs::write(path, credential.to_string()).expect("the expired credentials can be written");
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    let mut application = build_test_app(home.path()).run();
     application.send_message("Hello");
     application
         .wait_for_screen(|screen| {
@@ -150,15 +153,17 @@ async fn user_sees_authentication_error() {
 async fn user_sees_invalid_openai_identity() {
     let _login_port = LOGIN_PORT.lock().await;
     let (address, _) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
     std::fs::remove_file(home.path().join(".shodan/openai.json"))
         .expect("the credentials can be removed");
-    let settings = build_settings(
-        home.path().to_owned(),
-        ["login", "openai"].map(str::to_owned),
-    )
-    .expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["login", "openai"])
+        .build_clipboard_command(vec!["true".to_owned()])
+        .run();
     let screen = application
         .wait_for_screen(|screen| read_history(screen).contains("auth.openai.com"))
         .await;
@@ -174,7 +179,7 @@ async fn user_starts_openai_login_again() {
     let _login_port = LOGIN_PORT.lock().await;
     let home_directory = std::env::temp_dir().join(format!("shodan-home-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&home_directory).expect("the home directory can be created");
-    let settings = build_settings(
+    build_settings(
         home_directory.clone(),
         ["login", "openai"].map(str::to_owned),
     )
@@ -184,15 +189,11 @@ async fn user_starts_openai_login_again() {
         serde_json::from_slice(&std::fs::read(&path).expect("the settings can be read"))
             .expect("the settings are valid JSON");
     let mut identifiers = Vec::new();
-    for settings in [
-        settings,
-        build_settings(
-            home_directory.clone(),
-            ["login", "openai"].map(str::to_owned),
-        )
-        .expect("the settings can be built"),
-    ] {
-        let mut application = run_test_application(settings);
+    for _ in 0..2 {
+        let mut application = build_test_app(&home_directory)
+            .with_arguments(&["login", "openai"])
+            .build_clipboard_command(vec!["true".to_owned()])
+            .run();
         let screen = application
             .wait_for_screen(|screen| read_history(screen).contains("auth.openai.com"))
             .await;
@@ -245,13 +246,10 @@ async fn user_sees_login_error() {
     let _login_port = LOGIN_PORT.lock().await;
     let home_directory = std::env::temp_dir().join(format!("shodan-home-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&home_directory).expect("the home directory can be created");
-    let mut application = run_test_application(
-        build_settings(
-            home_directory.clone(),
-            ["login".to_owned(), "openai".to_owned()],
-        )
-        .expect("the settings can be built"),
-    );
+    let mut application = build_test_app(&home_directory)
+        .with_arguments(&["login", "openai"])
+        .build_clipboard_command(vec!["true".to_owned()])
+        .run();
     let screen = application
         .wait_for_screen(|screen| read_history(screen).contains("auth.openai.com"))
         .await;
@@ -277,13 +275,10 @@ async fn user_sees_unavailable_callback_error() {
         .expect("the callback port can be occupied");
     let home_directory = std::env::temp_dir().join(format!("shodan-home-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&home_directory).expect("the home directory can be created");
-    let mut application = run_test_application(
-        build_settings(
-            home_directory.clone(),
-            ["login", "openai"].map(str::to_owned),
-        )
-        .expect("the settings can be built"),
-    );
+    let mut application = build_test_app(&home_directory)
+        .with_arguments(&["login", "openai"])
+        .build_clipboard_command(vec!["true".to_owned()])
+        .run();
     application
         .wait_for_screen(|screen| read_history(screen).contains("Cannot start login callback"))
         .await;
@@ -297,13 +292,10 @@ async fn user_continues_login_after_invalid_redirect_url() {
     let _login_port = LOGIN_PORT.lock().await;
     let home_directory = std::env::temp_dir().join(format!("shodan-home-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&home_directory).expect("the home directory can be created");
-    let mut application = run_test_application(
-        build_settings(
-            home_directory.clone(),
-            ["login", "openai"].map(str::to_owned),
-        )
-        .expect("the settings can be built"),
-    );
+    let mut application = build_test_app(&home_directory)
+        .with_arguments(&["login", "openai"])
+        .build_clipboard_command(vec!["true".to_owned()])
+        .run();
     let screen = application
         .wait_for_screen(|screen| read_history(screen).contains("auth.openai.com"))
         .await;
@@ -329,13 +321,10 @@ async fn user_receives_callback_after_invalid_redirect_url() {
     let _login_port = LOGIN_PORT.lock().await;
     let home_directory = std::env::temp_dir().join(format!("shodan-home-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&home_directory).expect("the home directory can be created");
-    let mut application = run_test_application(
-        build_settings(
-            home_directory.clone(),
-            ["login", "openai"].map(str::to_owned),
-        )
-        .expect("the settings can be built"),
-    );
+    let mut application = build_test_app(&home_directory)
+        .with_arguments(&["login", "openai"])
+        .build_clipboard_command(vec!["true".to_owned()])
+        .run();
     let screen = application
         .wait_for_screen(|screen| read_history(screen).contains("auth.openai.com"))
         .await;
@@ -368,13 +357,10 @@ async fn user_starts_openai_login_with_initial_model() {
     let _login_port = LOGIN_PORT.lock().await;
     let home_directory = std::env::temp_dir().join(format!("shodan-home-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&home_directory).expect("the home directory can be created");
-    let mut application = run_test_application(
-        build_settings(
-            home_directory.clone(),
-            ["login".to_owned(), "openai".to_owned()],
-        )
-        .expect("the settings can be built"),
-    );
+    let mut application = build_test_app(&home_directory)
+        .with_arguments(&["login", "openai"])
+        .build_clipboard_command(vec!["true".to_owned()])
+        .run();
     application
         .wait_for_screen(|screen| {
             read_history(screen).contains("auth.openai.com")
@@ -411,13 +397,10 @@ async fn user_starts_openai_login_with_configured_model() {
         configuration.to_string(),
     )
     .expect("the provider configuration can be written");
-    let mut application = run_test_application(
-        build_settings(
-            home_directory.clone(),
-            ["login".to_owned(), "openai".to_owned()],
-        )
-        .expect("the settings can be built"),
-    );
+    let mut application = build_test_app(&home_directory)
+        .with_arguments(&["login", "openai"])
+        .build_clipboard_command(vec!["true".to_owned()])
+        .run();
     application
         .wait_for_screen(|screen| {
             read_history(screen).contains("auth.openai.com")

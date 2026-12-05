@@ -1,18 +1,19 @@
 use super::{
-    super::support::{
-        RecordedProvider, create_home, read_bottom_line, read_screen, receive_request_or_error,
-        run_test_application,
-    },
+    super::support::{RecordedProvider, read_bottom_line, read_screen, receive_request_or_error},
     super::support::{read_tool_history, send_scenario_response},
 };
-use shodan::settings::build_settings;
+use crate::features::support::{build_app_snapshot, build_test_app};
 
 async fn list_recorded_directory(scenario: &str, recording: &str) -> String {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = super::super::support::create_openai_home(&address);
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let application = build_test_app(home.path())
+        .with_arguments(&["--tools", "ls"])
+        .run();
     application.send_message(scenario);
     let request = super::super::support::receive_request(&mut requests).await;
     super::super::support::send_response_bytes(&request, recording).await;
@@ -80,17 +81,21 @@ async fn user_lists_directory_with_long_entry_names() {
 #[tokio::test]
 async fn user_lists_directory() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(
-        serde_json::json!({"default_provider":"llama", "providers": {"llama": {
-            "address": address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [
-                {"name":"Inkling-2-Mini-UD-IQ3_XXS", "thinking_level":"low"},
-                {"name":"Qwen3.8-27B-UD-IQ4_XS", "thinking_level":"low"}
-            ]
-        }}}),
-    );
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(
+            serde_json::json!({"default_provider":"llama", "providers": {"llama": {
+                "address": address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [
+                    {"name":"Inkling-2-Mini-UD-IQ3_XXS", "thinking_level":"low"},
+                    {"name":"Qwen3.8-27B-UD-IQ4_XS", "thinking_level":"low"}
+                ]
+            }}}),
+        )
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path())
+        .with_arguments(&["--tools", "ls"])
+        .run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
         .await;
@@ -161,17 +166,21 @@ async fn user_lists_directory() {
 #[tokio::test]
 async fn user_lists_nonexistent_directory() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(
-        serde_json::json!({"default_provider":"llama", "providers": {"llama": {
-            "address": address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [
-                {"name":"Inkling-2-Mini-UD-IQ3_XXS", "thinking_level":"low"},
-                {"name":"Qwen3.8-27B-UD-IQ4_XS", "thinking_level":"low"}
-            ]
-        }}}),
-    );
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(
+            serde_json::json!({"default_provider":"llama", "providers": {"llama": {
+                "address": address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [
+                    {"name":"Inkling-2-Mini-UD-IQ3_XXS", "thinking_level":"low"},
+                    {"name":"Qwen3.8-27B-UD-IQ4_XS", "thinking_level":"low"}
+                ]
+            }}}),
+        )
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path())
+        .with_arguments(&["--tools", "ls"])
+        .run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
         .await;

@@ -1,9 +1,8 @@
+use crate::features::support::{build_app_snapshot, build_test_app};
 use crossterm::event::KeyCode;
 use shodan::settings::build_settings;
 
-use super::support::{
-    RecordedProvider, create_home, read_screen, receive_request, run_test_application,
-};
+use super::support::{RecordedProvider, read_screen, receive_request};
 
 #[test]
 fn user_starts_without_handoff_request() {
@@ -40,14 +39,17 @@ fn user_starts_with_customized_handoff_request() {
 #[tokio::test]
 async fn user_prepares_handoff_request() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
+    }))
+        .write()
+        .expect("the application snapshot can be written");
     let path = home.path().join(".shodan/handoff.md");
     std::fs::write(path, "Prepare handoff  \r\n").expect("handoff request can be written");
-    let mut application = run_test_application(settings);
+    let mut application = build_test_app(home.path()).run();
     application.enter_text("draft");
     application.press_control_key('s');
     application
@@ -70,14 +72,17 @@ async fn user_prepares_handoff_request() {
 
 #[tokio::test]
 async fn user_cannot_read_handoff_request() {
-    let home = create_home(serde_json::json!({
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": "http://127.0.0.1:8080", "default_model": "model", "models": [{"name": "model"}]}}
-    }));
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
     std::fs::remove_file(home.path().join(".shodan/handoff.md"))
         .expect("handoff request can be removed");
-    let mut application = run_test_application(settings);
     application.enter_text("draft");
     application.press_control_key('s');
     application

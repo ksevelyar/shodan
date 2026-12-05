@@ -3,6 +3,8 @@
 
 ## Style
 * prefer functional style
+* don't use abbreviations or comments, use semantic names instead
+* functions should start from verbs, unless tests or traits
 * prefer expect over unwrap to document invariant
 * rust edition is 2024, mod.rs forbidden
 

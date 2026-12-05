@@ -1,6 +1,6 @@
 # Configuration
 
-Shodan reads `~/.shodan/settings.json` and creates a default configuration on first startup. Existing settings are preserved. The following example illustrates the configuration structure; choose models available to you:
+Shodan reads `~/.shodan/settings.json` and creates a default configuration on first startup. Use `--state <path>` to select a different state directory. Existing settings are preserved.
 
 ```json
 {
@@ -58,8 +58,11 @@ shodan --provider openrouter --model z-ai/glm-5.3-flash --prompt 'Say hello.'
 ## Proxy
 Set `proxy.url` to a SOCKS5 URL and list the providers that should use it in `proxy.providers`. Other providers connect directly. The initial configuration uses `socks5h://127.0.0.1:2081` for OpenAI and OpenRouter; adjust it to your proxy. An existing configuration without `proxy` connects directly.
 
+## Clipboard
+Set `clipboard_command` to an array containing an executable and its arguments, for example `["wl-copy"]`. Shodan sends the copied text to the command's standard input. Without this setting, Shodan uses `wl-copy` on Wayland or `xclip -selection clipboard` on X11 when the corresponding display environment variable is set.
+
 ## MCP
-Add named MCP servers under `mcp`. Each server's `command` is a list containing the executable and its arguments. Enable the server by name in a system prompt's `mcp_servers` list; defining a server alone does not enable its tools.
+Add named MCP servers under `mcp`. Each server's `command` is a list containing the executable and its arguments. Enable a server by name in a system prompt's `mcp_servers` list or with `--mcp blender`; defining a server alone does not enable its tools.
 
 ## Statistics
 The bottom status panel shows statistics for the current session. Session statistics and the latest response time are restored when a session is resumed.
@@ -132,9 +135,11 @@ mcp_servers: [blender]
 You are a Blender assistant. Inspect the scene before making changes and use the Blender tools to carry out the user's request. Preserve existing work unless the user asks to change it. Consider the intended use when creating assets, and ask for clarification when important requirements are missing. Report what you changed and where you saved any files.
 ```
 
-The lowest-order prompt is selected for a new session by default. You can also select one with `--system-prompt <name>`. Shodan appends `AGENTS.md` from the project's parent directory, followed by the project's own `AGENTS.md`, to nonblank prompts. The built-in `blank` prompt has empty instructions, all built-in tools, and no MCP servers; it follows the file-based prompts in the switching order.
+The lowest-order prompt is selected for a new session by default. You can also select one with `--system-prompt <name>`. Shodan appends `AGENTS.md` from the project's parent directory, followed by the project's own `AGENTS.md`, to nonblank prompts. The built-in `blank` prompt has empty instructions, no built-in tools, and no MCP servers; it follows the file-based prompts in the switching order.
 
-A prompt's tools stay fixed during a session. Switching prompts starts a new session rather than changing tools in an existing conversation, avoiding cache invalidation from changing its tool definitions mid-session. The new session builds its own cache.
+Use `--tools read,grep` and `--mcp blender,playwright` to override the selected prompt's built-in tool and MCP server lists respectively. An omitted option leaves that list unchanged. Pass an empty value to disable all entries in a list, for example `--tools "" --mcp ""`. Overrides also apply when switching prompts.
+
+A session's selected tools and MCP servers stay fixed and are restored when the session is resumed, even if the prompt configuration changes. These selections cannot be overridden when resuming a session. Switching prompts starts a new session with its own selections and cache.
 
 To carry work into another prompt:
 1. Press Ctrl+S to prepend the handoff request from `~/.shodan/handoff.md` to the input. Edit it if needed, press Enter, and wait for the response. You can customize the request by editing that file.

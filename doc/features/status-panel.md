@@ -42,7 +42,7 @@
 
 ### 5. User restores session statistics
 
-* User receives a response with 82 prompt tokens and 383 completion tokens.
+* User has an existing session with a response reporting 82 prompt tokens and 383 completion tokens.
 * User restores the session and sees the response time and `↑82 ↓383 CH0%`.
 * User receives another response with 82 prompt tokens and 383 completion tokens.
 * User sees `↑164 ↓766 CH0%`.

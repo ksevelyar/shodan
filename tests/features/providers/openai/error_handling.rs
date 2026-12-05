@@ -1,16 +1,11 @@
-use std::time::{Duration, Instant};
+use crate::features::support::{build_app_snapshot, build_test_app};
+use std::time::Duration;
 
 use crossterm::event::KeyCode;
-use shodan::settings::build_settings;
 
 use super::super::super::support::{
-    RecordedProvider, create_openai_home, read_bottom_line, read_history, receive_request,
-    run_test_application, send_response_bytes,
+    RecordedProvider, read_bottom_line, read_history, receive_request, send_response_bytes,
 };
-
-fn test_retry_delays() -> Vec<Duration> {
-    [100, 200, 300].map(Duration::from_millis).to_vec()
-}
 
 #[tokio::test]
 async fn user_sees_openai_bad_request_explanation() {
@@ -18,10 +13,12 @@ async fn user_sees_openai_bad_request_explanation() {
         .with_error_response()
         .start_openai()
         .await;
-    let home = create_openai_home(&address);
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
     application.send_message("Greet me");
     receive_request(&mut requests).await;
     application
@@ -29,14 +26,15 @@ async fn user_sees_openai_bad_request_explanation() {
         .await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn user_recovers_from_openai_server_overload() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings = build_settings(home.path().to_owned(), Vec::new())
-        .expect("the settings can be built")
-        .with_retry_delays(test_retry_delays());
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
     application.send_message("Greet me");
     let request = receive_request(&mut requests).await;
     let original_input = request.body.clone();
@@ -46,16 +44,18 @@ async fn user_recovers_from_openai_server_overload() {
         .wait_for_screen(|screen| {
             let history = read_history(screen);
             history.contains("Our servers are currently overloaded")
-                && history.contains("retry 1 of 3")
+                && history.contains("retry 1 of 5")
                 && history.contains("353-second delay")
         })
         .await;
+    tokio::time::advance(Duration::from_secs(4)).await;
     let request = receive_request(&mut requests).await;
     assert_eq!(request.body, original_input);
     send_response_bytes(&request, overload).await;
     application
-        .wait_for_screen(|screen| read_history(screen).contains("retry 2 of 3"))
+        .wait_for_screen(|screen| read_history(screen).contains("retry 2 of 5"))
         .await;
+    tokio::time::advance(Duration::from_secs(6)).await;
     let request_timeout = Duration::from_secs(8);
     let request = tokio::time::timeout(request_timeout, requests.recv())
         .await
@@ -66,24 +66,21 @@ async fn user_recovers_from_openai_server_overload() {
     application
         .wait_for_screen(|screen| {
             let history = read_history(screen);
-            history.contains("retry 1 of 3")
-                && history.contains("retry 2 of 3")
+            history.contains("retry 1 of 5")
+                && history.contains("retry 2 of 5")
                 && history.contains("Hello, world!")
                 && read_bottom_line(screen).contains('⏱')
         })
         .await;
     application.stop().await;
     super::super::super::support::wait_for_session_unlock(home.path()).await;
-    let settings = build_settings(
-        home.path().to_owned(),
-        ["--session", "0"].map(str::to_owned),
-    )
-    .expect("the saved session can be selected");
-    let mut application = run_test_application(settings);
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .run();
     application
         .wait_for_screen(|screen| {
             let history = read_history(screen);
-            history.contains("retry 1 of 3") && history.contains("retry 2 of 3")
+            history.contains("retry 1 of 5") && history.contains("retry 2 of 5")
         })
         .await;
     application.send_message("Continue");
@@ -99,14 +96,15 @@ async fn user_recovers_from_openai_server_overload() {
         .await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn user_resumes_session_during_overload_retry() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings = build_settings(home.path().to_owned(), Vec::new())
-        .expect("the settings can be built")
-        .with_retry_delays(vec![Duration::from_secs(30)]);
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
     application.send_message("Greet me");
     let request = receive_request(&mut requests).await;
     send_response_bytes(
@@ -115,18 +113,15 @@ async fn user_resumes_session_during_overload_retry() {
     )
     .await;
     application
-        .wait_for_screen(|screen| read_history(screen).contains("retry 1 of 1"))
+        .wait_for_screen(|screen| read_history(screen).contains("retry 1 of 5"))
         .await;
     application.stop().await;
     super::super::super::support::wait_for_session_unlock(home.path()).await;
-    let settings = build_settings(
-        home.path().to_owned(),
-        ["--session", "0"].map(str::to_owned),
-    )
-    .expect("the saved session can be selected");
-    let mut application = run_test_application(settings);
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .run();
     application
-        .wait_for_screen(|screen| read_history(screen).contains("retry 1 of 1"))
+        .wait_for_screen(|screen| read_history(screen).contains("retry 1 of 5"))
         .await;
     application.send_message("Continue");
     let request = receive_request(&mut requests).await;
@@ -137,14 +132,15 @@ async fn user_resumes_session_during_overload_retry() {
         .await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn user_cancels_overload_retry() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings = build_settings(home.path().to_owned(), Vec::new())
-        .expect("the settings can be built")
-        .with_retry_delays(vec![Duration::from_secs(2); 3]);
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
     application.send_message("Greet me");
     let request = receive_request(&mut requests).await;
     send_response_bytes(
@@ -153,13 +149,13 @@ async fn user_cancels_overload_retry() {
     )
     .await;
     application
-        .wait_for_screen(|screen| read_history(screen).contains("retry 1 of 3"))
+        .wait_for_screen(|screen| read_history(screen).contains("retry 1 of 5"))
         .await;
     application.press_key(KeyCode::Esc);
     application
         .wait_for_screen(|screen| {
             let history = read_history(screen);
-            history.contains("retry 1 of 3") && history.contains("Request was aborted")
+            history.contains("retry 1 of 5") && history.contains("Request was aborted")
         })
         .await;
     application.send_message("Greet me again");
@@ -171,14 +167,17 @@ async fn user_cancels_overload_retry() {
         .await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn user_recovers_from_overload_after_completed_tool() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings = build_settings(home.path().to_owned(), Vec::new())
-        .expect("the settings can be built")
-        .with_retry_delays(test_retry_delays());
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--tools", "read"])
+        .run();
     application.send_message("Read the greeting file");
     let request = receive_request(&mut requests).await;
     send_response_bytes(
@@ -194,8 +193,9 @@ async fn user_recovers_from_overload_after_completed_tool() {
     )
     .await;
     application
-        .wait_for_screen(|screen| read_history(screen).contains("retry 1 of 3"))
+        .wait_for_screen(|screen| read_history(screen).contains("retry 1 of 5"))
         .await;
+    tokio::time::advance(Duration::from_secs(4)).await;
     let request = receive_request(&mut requests).await;
     assert_eq!(request.body, original_input);
     send_response_bytes(
@@ -208,14 +208,11 @@ async fn user_recovers_from_overload_after_completed_tool() {
         .await;
     application.stop().await;
     super::super::super::support::wait_for_session_unlock(home.path()).await;
-    let settings = build_settings(
-        home.path().to_owned(),
-        ["--session", "0"].map(str::to_owned),
-    )
-    .expect("the saved session can be selected");
-    let mut application = run_test_application(settings);
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .run();
     application
-        .wait_for_screen(|screen| read_history(screen).contains("retry 1 of 3"))
+        .wait_for_screen(|screen| read_history(screen).contains("retry 1 of 5"))
         .await;
     application.send_message("Continue");
     let request = receive_request(&mut requests).await;
@@ -245,42 +242,35 @@ async fn user_recovers_from_overload_after_completed_tool() {
     .await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn user_sees_overload_retries_exhausted() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings = build_settings(home.path().to_owned(), Vec::new())
-        .expect("the settings can be built")
-        .with_retry_delays(test_retry_delays());
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
     application.send_message("Greet me");
     let overload = include_str!("../../fixtures/openai/server-overload.txt");
-    let request_timeout = Duration::from_secs(3);
-    let retry_delays = test_retry_delays();
-    let mut previous_failure: Option<Instant> = None;
-    for retry_number in 0..=retry_delays.len() {
-        let request = tokio::time::timeout(request_timeout, requests.recv())
-            .await
-            .expect("the provider request arrives")
-            .expect("the provider remains available");
-        if let Some(failed_at) = previous_failure {
-            let timing_tolerance = Duration::from_millis(25);
-            let minimum_delay = retry_delays[retry_number - 1].saturating_sub(timing_tolerance);
-            assert!(failed_at.elapsed() >= minimum_delay);
-        }
-        previous_failure = Some(Instant::now());
+    for (retry_number, delay) in [4, 6, 8, 10, 12].into_iter().enumerate() {
+        let request = receive_request(&mut requests).await;
         send_response_bytes(&request, overload).await;
-        if retry_number < retry_delays.len() {
-            let notice = format!("retry {} of {}", retry_number + 1, retry_delays.len());
-            application
-                .wait_for_screen(|screen| read_history(screen).contains(&notice))
-                .await;
-        }
+        let notice = format!(
+            "Retrying in {delay} seconds (retry {} of 5)",
+            retry_number + 1
+        );
+        application
+            .wait_for_screen(|screen| read_history(screen).contains(&notice))
+            .await;
+        tokio::time::advance(Duration::from_secs(delay)).await;
     }
+    let request = receive_request(&mut requests).await;
+    send_response_bytes(&request, overload).await;
     application
         .wait_for_screen(|screen| {
             let history = read_history(screen);
-            history.contains("Request failed after 3 retries")
+            history.contains("Request failed after 5 retries")
                 && history.contains("Our servers are currently overloaded")
         })
         .await;

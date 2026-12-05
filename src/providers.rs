@@ -35,7 +35,7 @@ impl std::fmt::Display for ProviderError {
 impl std::error::Error for ProviderError {}
 
 pub(crate) async fn perform_openai_login(
-    home_directory: &Path,
+    state_directory: &Path,
     input: tokio::sync::mpsc::UnboundedReceiver<String>,
     events: &EventSender,
     connection: &ProviderConnection,
@@ -43,7 +43,7 @@ pub(crate) async fn perform_openai_login(
     clipboard_command: Option<&[String]>,
 ) -> Result<(), ProviderError> {
     openai::perform_login(
-        home_directory,
+        state_directory,
         input,
         events,
         connection,
@@ -214,7 +214,7 @@ impl ProviderSelection {
 }
 
 pub(crate) struct ProviderSettings {
-    pub home_directory: std::path::PathBuf,
+    pub state_directory: std::path::PathBuf,
     pub selection: ProviderSelection,
     pub models: Vec<crate::models::Model>,
     pub default_model: String,
@@ -451,7 +451,7 @@ pub(crate) fn build(settings: ProviderSettings) -> Result<Provider, ProviderErro
         } => ProviderKind::Openai(openai::OpenaiProvider {
             address,
             authentication_address,
-            home_directory: settings.home_directory,
+            state_directory: settings.state_directory,
         }),
     };
     Ok(Provider {

@@ -1,12 +1,11 @@
+use crate::features::support::build_app_snapshot;
 use std::path::{Path, PathBuf};
 
-use super::support::{
-    CapturedRequest, RecordedProvider, TestHome, create_home, receive_request, send_response_bytes,
-};
+use super::support::{CapturedRequest, RecordedProvider, receive_request, send_response_bytes};
 use serde_json::json;
 
 pub(super) fn get_session_recording_directory(home_directory: &Path) -> PathBuf {
-    let mut directories = std::fs::read_dir(home_directory.join("recordings"))
+    let mut directories = std::fs::read_dir(home_directory.join(".shodan/recordings"))
         .expect("the recording directory exists")
         .map(|entry| entry.expect("the recording entry exists").path())
         .collect::<Vec<_>>();
@@ -63,24 +62,14 @@ fn assert_recorded_exchange(
     );
 }
 
-fn create_openai_recording_home(address: &str) -> TestHome {
-    let home = create_home(
-        json!({"default_provider": "openai", "providers": {"openai": {
-            "address": address, "authentication_address": address,
-            "default_model": "gpt-6.1-terra", "models": [{"name": "gpt-6.1-terra"}]
-        }}}),
-    );
-    std::fs::write(home.path().join(".shodan/openai.json"), json!({
-        "type": "oauth", "access": "recorded-access", "refresh": "recorded-refresh",
-        "expires": 4_102_444_800_000_u64, "clientId": "recorded-client", "scopes": ["chatgpt.tokens.use.direct"]
-    }).to_string()).expect("the credentials can be written");
-    home
-}
-
 #[tokio::test]
 async fn user_records_openai_requests_and_responses() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_recording_home(&address);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    super::support::build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
     let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
         .current_dir(home.path())
         .env("HOME", home.path())
@@ -117,12 +106,62 @@ async fn user_records_openai_requests_and_responses() {
 }
 
 #[tokio::test]
+async fn user_records_session_in_custom_state_directory() {
+    let (address, mut requests) = RecordedProvider::new().start().await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    let state = home.path().join("custom-state");
+    build_app_snapshot(home.path())
+        .build_llama(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    std::fs::rename(home.path().join(".shodan"), &state).expect("the state directory can be moved");
+    let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+        .current_dir(home.path())
+        .env("HOME", home.path())
+        .arg("--state")
+        .arg(&state)
+        .args(["--record", "--prompt", "Say hello."])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("Shodan starts");
+    let request = receive_request(&mut requests).await;
+    let response = include_str!("fixtures/llama/chat/qwen-hello-low.txt");
+    send_response_bytes(&request, response).await;
+    let output = process.wait_with_output().await.expect("Shodan exits");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let recording = std::fs::read_dir(state.join("recordings"))
+        .expect("the recordings are stored in the custom state directory")
+        .next()
+        .expect("the recording exists")
+        .expect("the directory is readable")
+        .path();
+    assert_recorded_exchange(
+        &recording.join("llama.cpp/v1-chat-completions"),
+        "0001",
+        &request,
+        response,
+    );
+    assert!(state.join("sessions").exists());
+    assert!(!home.path().join(".shodan").exists());
+    assert!(!home.path().join("recordings").exists());
+}
+
+#[tokio::test]
 async fn user_records_llama_request_and_response() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(json!({"default_provider": "llama", "providers": {"llama": {
-        "address": address, "default_model": "Qwen3.8-27B-UD-IQ4_XS",
-        "models": [{"name": "Qwen3.8-27B-UD-IQ4_XS", "thinking_level": "low"}]
-    }}}));
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(json!({"default_provider": "llama", "providers": {"llama": {
+            "address": address, "default_model": "Qwen3.8-27B-UD-IQ4_XS",
+            "models": [{"name": "Qwen3.8-27B-UD-IQ4_XS", "thinking_level": "low"}]
+        }}}))
+        .write()
+        .expect("the application snapshot can be written");
     let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
         .current_dir(home.path())
         .env("HOME", home.path())
@@ -150,7 +189,11 @@ async fn user_records_llama_request_and_response() {
 #[tokio::test]
 async fn user_resumes_recorded_session() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_recording_home(&address);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    super::support::build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
     let response = include_str!("fixtures/openai/chat.txt");
     let first_process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
         .current_dir(home.path())
@@ -204,7 +247,11 @@ async fn user_records_provider_error_response() {
         .with_error_response()
         .start_openai()
         .await;
-    let home = create_openai_recording_home(&address);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    super::support::build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
     let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
         .current_dir(home.path())
         .env("HOME", home.path())

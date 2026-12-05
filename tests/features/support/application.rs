@@ -4,7 +4,7 @@ use ratatui::{
     buffer::{Buffer, Cell},
     layout::{Position, Size},
 };
-use shodan::{application::run, interface::TerminalMode, settings::ApplicationSettings};
+use shodan::{application::run, interface::TerminalMode};
 use std::{convert::Infallible, io, time::Duration};
 use tokio::{
     sync::{mpsc, watch},
@@ -75,41 +75,88 @@ pub struct TestApplication {
     pub(super) events: mpsc::UnboundedSender<io::Result<Event>>,
     frames: watch::Receiver<Buffer>,
     task: JoinHandle<Result<(), shodan::application::ApplicationError>>,
+    home_directory: std::path::PathBuf,
 }
 
-pub fn run_test_application_with_size(
-    settings: ApplicationSettings,
+pub struct TestApplicationBuilder {
+    home_directory: std::path::PathBuf,
+    arguments: Vec<String>,
+    clipboard_command: Option<Vec<String>>,
     width: u16,
     height: u16,
-) -> TestApplication {
-    run_test_application_with_server(settings, width, height)
 }
 
-pub fn run_test_application_with_server(
-    settings: ApplicationSettings,
-    width: u16,
-    height: u16,
-) -> TestApplication {
-    let backend = TestBackend::new(width, height);
-    let (frames, receiver) = watch::channel(backend.buffer().clone());
-    let backend = SharedTerminal { backend, frames };
-    let (events, event_receiver) = mpsc::unbounded_channel();
-    let task = tokio::spawn(run(settings, || {
-        (
-            backend,
-            UnboundedReceiverStream::new(event_receiver),
-            TerminalMode::Unmanaged,
-        )
-    }));
-    TestApplication {
-        events,
-        frames: receiver,
-        task,
+pub fn build_test_app(home_directory: &std::path::Path) -> TestApplicationBuilder {
+    TestApplicationBuilder {
+        home_directory: home_directory.to_owned(),
+        arguments: Vec::new(),
+        clipboard_command: None,
+        width: 120,
+        height: 24,
+    }
+}
+
+impl TestApplicationBuilder {
+    pub fn with_arguments(mut self, arguments: &[&str]) -> Self {
+        self.arguments
+            .extend(arguments.iter().map(|argument| (*argument).to_owned()));
+        self
+    }
+
+    pub fn with_system_prompt(self, name: &str) -> Self {
+        self.with_arguments(&["--system-prompt", name])
+    }
+
+    pub fn with_prompt(mut self, prompt: &str) -> Self {
+        self.arguments
+            .extend(["--prompt".to_owned(), prompt.to_owned()]);
+        self
+    }
+
+    pub fn with_terminal_size(mut self, width: u16, height: u16) -> Self {
+        self.width = width;
+        self.height = height;
+        self
+    }
+
+    pub fn build_clipboard_command(mut self, command: Vec<String>) -> Self {
+        self.clipboard_command = Some(command);
+        self
+    }
+
+    pub fn run(self) -> TestApplication {
+        let home_directory = self.home_directory;
+        let mut settings = shodan::settings::build_settings(home_directory.clone(), self.arguments)
+            .expect("test application settings are valid");
+        if let Some(command) = self.clipboard_command {
+            settings = settings.with_clipboard_command(command);
+        }
+        let backend = TestBackend::new(self.width, self.height);
+        let (frames, receiver) = watch::channel(backend.buffer().clone());
+        let backend = SharedTerminal { backend, frames };
+        let (events, event_receiver) = mpsc::unbounded_channel();
+        let task = tokio::spawn(run(settings, || {
+            (
+                backend,
+                UnboundedReceiverStream::new(event_receiver),
+                TerminalMode::Unmanaged,
+            )
+        }));
+        TestApplication {
+            events,
+            frames: receiver,
+            task,
+            home_directory,
+        }
     }
 }
 
 impl TestApplication {
-    pub async fn stop(mut self) {
+    pub fn get_home_directory(&self) -> &std::path::Path {
+        &self.home_directory
+    }
+
+    pub async fn stop(&mut self) {
         self.task.abort();
         let _ = (&mut self.task).await;
     }
@@ -222,18 +269,6 @@ pub fn read_bottom_line(buffer: &Buffer) -> String {
         .iter()
         .map(Cell::symbol)
         .collect()
-}
-
-pub fn run_test_application(settings: ApplicationSettings) -> TestApplication {
-    run_test_application_with_configured_clipboard(
-        settings.with_clipboard_command(vec!["true".to_owned()]),
-    )
-}
-
-pub fn run_test_application_with_configured_clipboard(
-    settings: ApplicationSettings,
-) -> TestApplication {
-    run_test_application_with_size(settings, 120, 24)
 }
 
 impl TestApplication {

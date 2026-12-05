@@ -1,33 +1,35 @@
+use crate::features::support::{build_app_snapshot, build_test_app};
 use crossterm::event::KeyCode;
-use shodan::settings::build_settings;
 
 use super::support::{
-    RecordedProvider, create_home, read_bottom_line, read_history, read_screen, receive_request,
-    receive_request_or_error, run_test_application, send_response_bytes,
-    wait_for_tool_process_death, wait_for_tool_process_start,
+    RecordedProvider, read_bottom_line, read_history, read_screen, receive_request,
+    receive_request_or_error, send_response_bytes, wait_for_tool_process_death,
+    wait_for_tool_process_start,
 };
 
 #[tokio::test]
 async fn user_connects_to_configured_server() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {
-                "address": address,
-                "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
-                "models": [
-                    {
-                        "name": "Inkling-2-Mini-UD-IQ3_XXS",
-                        "thinking_level": "low"
-                    }
-                ]
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
+            "default_provider": "llama",
+            "providers": {
+                "llama": {
+                    "address": address,
+                    "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                    "models": [
+                        {
+                            "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                            "thinking_level": "low"
+                        }
+                    ]
+                }
             }
-        }
-    }));
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+        }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path()).run();
     application.send_message("Hello");
     let request = receive_request(&mut requests).await;
     assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
@@ -54,28 +56,32 @@ async fn user_aborts_running_command() {
         )
         .start()
         .await;
-    let home = create_home(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {
-                "address": address,
-                "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
-                "models": [
-                    {
-                        "name": "Inkling-2-Mini-UD-IQ3_XXS",
-                        "thinking_level": "low"
-                    },
-                    {
-                        "name": "Qwen3.8-27B-UD-IQ4_XS",
-                        "thinking_level": "low"
-                    }
-                ]
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
+            "default_provider": "llama",
+            "providers": {
+                "llama": {
+                    "address": address,
+                    "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                    "models": [
+                        {
+                            "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                            "thinking_level": "low"
+                        },
+                        {
+                            "name": "Qwen3.8-27B-UD-IQ4_XS",
+                            "thinking_level": "low"
+                        }
+                    ]
+                }
             }
-        }
-    }));
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+        }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path())
+        .with_arguments(&["--tools", "bash"])
+        .run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
         .await;

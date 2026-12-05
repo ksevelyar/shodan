@@ -16,12 +16,20 @@ Usage: shodan [OPTIONS]
 Options:
   -h, --help                  Show help
   -v, --version               Show version
+      --state <PATH>          Select the state directory (default: ~/.shodan)
       --provider <PROVIDER>   Select a configured provider
       --model <MODEL>         Select a configured model
       --prompt <PROMPT>       Submit a single prompt
       --system-prompt <NAME>  Select a system prompt
+      --tools <NAMES>         Override built-in tools with comma-separated names
+      --mcp <NAMES>           Override MCP servers with comma-separated names
       --session <NUMBER>      Resume a saved session
-      --record                Record provider and MCP interactions";
+      --record                Record provider and MCP interactions
+
+Pass an empty value to --tools or --mcp to select none.
+--session cannot be combined with --system-prompt, --tools, or --mcp:
+changing these selections would cause a cache miss. To change them, resume
+the session, ask the model to summarize it, and start a new session.";
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -39,7 +47,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let home = std::env::var_os("HOME")
         .map(std::path::PathBuf::from)
         .ok_or_else(|| io::Error::other("home directory is unavailable"))?;
-    let settings = build_settings_from_arguments(home, arguments)?;
+    let settings = build_settings_from_arguments(home.join(".shodan"), arguments)?;
     run(settings, || {
         (
             CrosstermBackend::new(io::stdout()),

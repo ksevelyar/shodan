@@ -1,4 +1,4 @@
-mod features {
+pub mod features {
     mod chat;
     mod handoff;
     mod interface;
@@ -11,7 +11,7 @@ mod features {
     mod settings;
     mod single_prompt;
     mod status_panel;
-    mod support;
+    pub mod support;
     mod system_prompts;
     mod theme;
     mod tools;

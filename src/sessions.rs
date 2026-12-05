@@ -179,8 +179,10 @@ pub(crate) struct Session {
     pub turn: u64,
     request_start: usize,
     prompt_position: usize,
+    prompt: SystemPrompt,
     system_prompts: SystemPrompts,
     storage_path: std::path::PathBuf,
+    state_directory: std::path::PathBuf,
     lock_file: std::fs::File,
     saved: bool,
 }
@@ -200,13 +202,13 @@ impl SelectedSession {
 
 impl Session {
     pub(crate) async fn build(
-        home_directory: &std::path::Path,
+        state_directory: &std::path::Path,
         selected_session: Option<SelectedSession>,
         selection: ModelSelection,
         system_prompts: SystemPrompts,
         selected_prompt: Option<String>,
     ) -> Result<Self, ApplicationError> {
-        let directory = storage::get_directory(home_directory).map_err(|error| {
+        let directory = storage::get_directory(state_directory).map_err(|error| {
             ApplicationError::Configuration(format!("Failed to locate sessions: {error}"))
         })?;
         let saved = selected_session.is_some();
@@ -218,18 +220,21 @@ impl Session {
             })?;
             (path, lock_file, None)
         };
+        let prompt_position = selected_prompt
+            .as_deref()
+            .and_then(|name| system_prompts.get_position(name))
+            .unwrap_or(0);
         let mut session = Self {
             selection,
             messages: Vec::new(),
             statistics: Statistics::default(),
             turn: 0,
             request_start: 0,
-            prompt_position: selected_prompt
-                .as_deref()
-                .and_then(|name| system_prompts.get_position(name))
-                .unwrap_or(0),
+            prompt_position,
+            prompt: system_prompts.get(prompt_position).clone(),
             system_prompts,
             storage_path: session_path,
+            state_directory: state_directory.to_owned(),
             lock_file,
             saved,
         };
@@ -251,7 +256,9 @@ impl Session {
     }
 
     pub(crate) fn get_recording_directory(&self) -> std::path::PathBuf {
-        std::path::Path::new("recordings").join(self.get_identifier())
+        self.state_directory
+            .join("recordings")
+            .join(self.get_identifier())
     }
 
     fn save(&self, record: &SessionRecord) -> Result<(), ApplicationError> {
@@ -276,10 +283,10 @@ impl Session {
     }
 
     pub(crate) fn select_saved_session(
-        home_directory: &std::path::Path,
+        state_directory: &std::path::Path,
         number: usize,
     ) -> Result<SelectedSession, ApplicationError> {
-        let directory = storage::get_directory(home_directory).map_err(|error| {
+        let directory = storage::get_directory(state_directory).map_err(|error| {
             ApplicationError::Configuration(format!("Failed to locate sessions: {error}"))
         })?;
         let path = storage::select_session(&directory, number).map_err(|error| {
@@ -327,6 +334,8 @@ impl Session {
             self.save(&SessionRecord::SystemMessage {
                 system_prompt_name: self.get_prompt().name.clone(),
                 content: content.clone(),
+                tools: self.get_prompt().tools.clone(),
+                mcp_servers: self.get_prompt().mcp_servers.clone(),
             })?;
             for message in &self.messages[1..] {
                 if let Message::ApplicationError(message) = message {
@@ -513,11 +522,16 @@ impl Session {
             SessionRecord::SystemMessage {
                 system_prompt_name,
                 content,
+                tools,
+                mcp_servers,
             } => {
                 self.prompt_position = self
                     .system_prompts
                     .get_position(&system_prompt_name)
                     .unwrap_or_else(|| self.system_prompts.get_blank_position());
+                self.prompt = self.system_prompts.get(self.prompt_position).clone();
+                self.prompt.tools = tools;
+                self.prompt.mcp_servers = mcp_servers;
                 self.messages.push(Message::System(content));
             }
             SessionRecord::UserMessage { content, .. } => {
@@ -671,7 +685,7 @@ impl Session {
     }
 
     pub(crate) fn get_prompt(&self) -> &SystemPrompt {
-        self.system_prompts.get(self.prompt_position)
+        &self.prompt
     }
 
     pub(crate) async fn cycle_prompt(&mut self) -> Result<Option<String>, ApplicationError> {
@@ -696,6 +710,7 @@ impl Session {
                 _ => None,
             });
         self.prompt_position = self.system_prompts.get_next_position(self.prompt_position);
+        self.prompt = self.system_prompts.get(self.prompt_position).clone();
         self.storage_path = storage_path;
         self.lock_file = lock_file;
         self.saved = false;

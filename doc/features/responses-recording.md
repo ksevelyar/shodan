@@ -37,7 +37,7 @@
 ## Recording
 
 ```text
-recordings/<session-id>/
+~/.shodan/recordings/<session-id>/
   openai/v1-responses/
     0001.request.json
     0001.response.txt

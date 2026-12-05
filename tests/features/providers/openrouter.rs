@@ -1,9 +1,10 @@
+use crate::features::support::build_app_snapshot;
 use std::{path::Path, process::Stdio, time::Duration};
 
 use serde_json::{Value, json};
 use tokio::{process::Command, time::timeout};
 
-use super::super::support::{RecordedProvider, create_home, receive_request, send_response_bytes};
+use super::super::support::{RecordedProvider, receive_request, send_response_bytes};
 
 fn configuration(address: &str) -> Value {
     json!({
@@ -21,7 +22,7 @@ fn start_prompt(home: &Path, prompt: &str) -> tokio::process::Child {
         .env("HOME", home)
         .env("OPENROUTER_API_KEY", "test-key")
         .current_dir(home)
-        .args(["--prompt", prompt])
+        .args(["--tools", "read", "--prompt", prompt])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true)
@@ -32,7 +33,11 @@ fn start_prompt(home: &Path, prompt: &str) -> tokio::process::Child {
 #[tokio::test]
 async fn user_submits_prompt_to_openrouter() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_home(configuration(&address));
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(configuration(&address))
+        .write()
+        .expect("the application snapshot can be written");
     let process = start_prompt(home.path(), "Say hello.");
     let request = receive_request(&mut requests).await;
     assert_eq!(request.body["model"], "z-ai/glm-5.3-flash");
@@ -73,7 +78,11 @@ fn saved_openrouter_cost(session: &Path) -> f64 {
 #[tokio::test]
 async fn user_resumes_openrouter_conversation_with_tool() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_home(configuration(&address));
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(configuration(&address))
+        .write()
+        .expect("the application snapshot can be written");
     std::fs::write(home.path().join("greeting.txt"), "Hello, Shodan!\n").expect("greeting exists");
     let process = start_prompt(
         home.path(),
@@ -172,7 +181,11 @@ async fn user_views_openrouter_billing() {
     use std::io::{Read, Write};
 
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_home(configuration(&address));
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(configuration(&address))
+        .write()
+        .expect("the application snapshot can be written");
     let terminal = native_pty_system()
         .openpty(PtySize {
             rows: 30,
@@ -240,7 +253,11 @@ async fn user_views_openrouter_billing() {
 #[tokio::test]
 async fn user_sees_reason_for_incomplete_openrouter_response() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_home(configuration(&address));
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(configuration(&address))
+        .write()
+        .expect("the application snapshot can be written");
     let process = start_prompt(
         home.path(),
         "Write a detailed explanation of Rust ownership with many examples.",
@@ -293,7 +310,11 @@ async fn user_sees_openrouter_authentication_error() {
     tokio::spawn(async move {
         axum::serve(listener, router).await.expect("server runs");
     });
-    let home = create_home(configuration(&address));
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(configuration(&address))
+        .write()
+        .expect("the application snapshot can be written");
     let output = start_prompt(home.path(), "Say hello.")
         .wait_with_output()
         .await
@@ -304,7 +325,11 @@ async fn user_sees_openrouter_authentication_error() {
 
 #[tokio::test]
 async fn user_sees_missing_openrouter_key_error() {
-    let home = create_home(configuration("http://127.0.0.1:1"));
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(configuration("http://127.0.0.1:1"))
+        .write()
+        .expect("the application snapshot can be written");
     let output = Command::new(env!("CARGO_BIN_EXE_shodan"))
         .env("HOME", home.path())
         .env_remove("OPENROUTER_API_KEY")

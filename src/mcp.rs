@@ -82,9 +82,11 @@ impl Servers {
         let mut servers = Self::default();
         let mut errors = Vec::new();
         for name in names {
-            let server = configured_servers
-                .get(name)
-                .expect("prompt server is configured");
+            let server = configured_servers.get(name).ok_or_else(|| {
+                ApplicationError::Configuration(format!(
+                    "Saved MCP server is not configured: {name}"
+                ))
+            })?;
             match Connection::connect(
                 &server.command,
                 name,

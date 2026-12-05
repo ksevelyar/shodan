@@ -12,6 +12,7 @@ struct Metadata {
     mcp_servers: Vec<String>,
 }
 
+#[derive(Clone)]
 pub(crate) struct SystemPrompt {
     pub name: String,
     pub instructions: String,
@@ -26,10 +27,10 @@ pub(crate) struct SystemPrompts {
 
 impl SystemPrompts {
     pub(crate) fn load(
-        home_directory: &Path,
+        state_directory: &Path,
         servers: &BTreeMap<String, McpServer>,
     ) -> Result<Self, ApplicationError> {
-        let directory = home_directory.join(".shodan/system-prompts");
+        let directory = state_directory.join("system-prompts");
         let entries = match fs::read_dir(&directory) {
             Ok(entries) => entries,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -124,12 +125,24 @@ impl SystemPrompts {
         SystemPrompt {
             name: "blank".to_owned(),
             instructions: String::new(),
-            tools: tools::get_builtin_names()
-                .iter()
-                .map(|name| (*name).to_owned())
-                .collect(),
+            tools: Vec::new(),
             mcp_servers: Vec::new(),
             order: 0,
+        }
+    }
+
+    pub(crate) fn override_selections(
+        &mut self,
+        tools: Option<&[String]>,
+        servers: Option<&[String]>,
+    ) {
+        for prompt in &mut self.prompts {
+            if let Some(tools) = tools {
+                prompt.tools = tools.to_vec();
+            }
+            if let Some(servers) = servers {
+                prompt.mcp_servers = servers.to_vec();
+            }
         }
     }
 
@@ -140,6 +153,7 @@ impl SystemPrompts {
     pub(crate) fn get_blank_position(&self) -> usize {
         self.prompts.len() - 1
     }
+
     pub(crate) fn get_next_position(&self, position: usize) -> usize {
         (position + 1) % self.prompts.len()
     }

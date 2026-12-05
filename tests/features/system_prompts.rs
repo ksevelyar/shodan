@@ -1,12 +1,12 @@
+use crate::features::support::{build_app_snapshot, build_test_app};
 use crossterm::event::KeyCode;
 use ratatui::style::{Color, Modifier};
 use shodan::settings::build_settings;
 use std::path::Path;
 
 use super::support::{
-    MockedBlenderMcp, RecordedProvider, create_home, create_openai_home, read_bottom_line,
-    read_history, read_screen, receive_request, run_test_application,
-    run_test_application_with_server, send_initial_recorded_response, send_recorded_response,
+    MockedBlenderMcp, RecordedProvider, read_bottom_line, read_history, read_screen,
+    receive_request, send_initial_recorded_response, send_recorded_response,
     send_remaining_recorded_response, send_response_bytes, wait_for_session_unlock,
 };
 
@@ -23,17 +23,20 @@ fn write_system_prompt(home: &Path, name: &str, order: usize, tools: &str, instr
 #[tokio::test]
 async fn user_starts_session_with_project_instructions() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
+    }))
+        .write()
+        .expect("the application snapshot can be written");
     let instructions = format!(
         "Inspect **bold** instructions {}\n\nFinal line",
         "with wrapped content ".repeat(7).trim_end()
     );
     write_system_prompt(home.path(), "inspect", 0, "read, grep", &instructions);
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application_with_server(settings, 60, 40);
+    let mut application = build_test_app(home.path()).with_terminal_size(60, 40).run();
     let screen = application
         .wait_for_screen(|screen| read_screen(screen).contains("Inspect bold instructions"))
         .await;
@@ -97,10 +100,14 @@ async fn user_starts_session_with_project_instructions() {
 #[tokio::test]
 async fn user_starts_session_with_workspace_and_project_instructions() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
+    }))
+        .write()
+        .expect("the application snapshot can be written");
     write_system_prompt(home.path(), "inspect", 0, "read", "Prompt instructions");
     let project_directory = home.path().join("project");
     std::fs::create_dir(&project_directory).expect("project directory can be created");
@@ -137,18 +144,19 @@ async fn user_starts_session_with_workspace_and_project_instructions() {
 #[tokio::test]
 async fn user_selects_system_prompt() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
+    }))
+        .write()
+        .expect("the application snapshot can be written");
     write_system_prompt(home.path(), "inspect", 0, "read", "Inspect instructions");
     write_system_prompt(home.path(), "change", 1, "write", "Change instructions");
-    let settings = build_settings(
-        home.path().to_owned(),
-        vec!["--system-prompt".into(), "change".into()],
-    )
-    .expect("prompt selection is valid");
-    let application = run_test_application(settings);
+    let application = build_test_app(home.path())
+        .with_system_prompt("change")
+        .run();
     application.send_message("Hello");
     let request = receive_request(&mut requests).await;
     assert!(
@@ -165,14 +173,17 @@ async fn user_selects_system_prompt() {
 #[tokio::test]
 async fn user_switches_system_prompts() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
+    }))
+        .write()
+        .expect("the application snapshot can be written");
     write_system_prompt(home.path(), "change", 3, "write", "Change instructions");
     write_system_prompt(home.path(), "inspect", 2, "read", "Inspect instructions");
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
+    let mut application = build_test_app(home.path()).run();
     application
         .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ inspect "))
         .await;
@@ -221,14 +232,17 @@ async fn user_switches_system_prompts() {
 #[tokio::test]
 async fn user_presses_tab_during_response() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
+    }))
+        .write()
+        .expect("the application snapshot can be written");
     write_system_prompt(home.path(), "inspect", 0, "read", "Inspect instructions");
     write_system_prompt(home.path(), "change", 1, "write", "Change instructions");
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
+    let mut application = build_test_app(home.path()).run();
     application.send_message("Hello");
     let request = receive_request(&mut requests).await;
     send_initial_recorded_response(&request).await;
@@ -251,68 +265,56 @@ async fn user_presses_tab_during_response() {
 #[tokio::test]
 async fn user_starts_without_prompt_files() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path()).run();
     application
         .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ blank "))
         .await;
     application.send_message("Hello");
     let request = receive_request(&mut requests).await;
     assert_eq!(request.body["messages"][0]["content"], "");
-    assert_eq!(
-        request.body["tools"]
-            .as_array()
-            .expect("tools are present")
-            .len(),
-        8
-    );
+    assert_eq!(request.body["tools"], serde_json::json!([]));
 }
 
 #[tokio::test]
 async fn user_attempts_to_override_saved_session_prompt() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
-    write_system_prompt(home.path(), "inspect", 0, "read", "Inspect instructions");
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let application = run_test_application(settings);
-    application.send_message("Hello");
-    let request = receive_request(&mut requests).await;
-    send_recorded_response(&request).await;
-    application.stop().await;
-    wait_for_session_unlock(home.path()).await;
-    let result = build_settings(
-        home.path().to_owned(),
-        vec![
-            "--session".into(),
-            "0".into(),
-            "--system-prompt".into(),
-            "inspect".into(),
-        ],
-    );
-    let error = match result {
-        Ok(_) => panic!("overriding a saved session prompt must fail"),
-        Err(error) => error.to_string(),
-    };
-    assert!(error.contains("session") && error.contains("prompt") && error.contains("cache"));
+    let home = tempfile::tempdir().expect("the test home can be created");
+    let output = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+        .env("HOME", home.path())
+        .args(["--session", "0", "--system-prompt", "inspect"])
+        .output()
+        .await
+        .expect("Shodan starts");
+    assert!(!output.status.success());
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(error.contains("--system-prompt cannot be combined with --session because changing the system prompt would cause a cache miss. Resume the session, ask the model to summarize it, and start a new session."));
 }
 
 #[tokio::test]
 async fn user_enables_mcp_server_for_prompt() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let server_home = create_home(serde_json::json!({}));
+    let server_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(server_home.path())
+        .build_configuration(serde_json::json!({}))
+        .write()
+        .expect("the application snapshot can be written");
     let server = MockedBlenderMcp::new(server_home.path());
-    let home = create_home(serde_json::json!({
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}},
         "mcp": {"blender": {"command": server.command()}}
-    }));
+    }))
+        .write()
+        .expect("the application snapshot can be written");
     let prompt_directory = home.path().join(".shodan/system-prompts");
     std::fs::create_dir_all(&prompt_directory).expect("prompt directory can be created");
     std::fs::write(
@@ -320,8 +322,9 @@ async fn user_enables_mcp_server_for_prompt() {
         "---\norder: 0\ntools: []\nmcp_servers: [blender]\n---\nInspect the scene\n",
     )
     .expect("prompt can be written");
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application_with_server(settings, 120, 24);
+    let mut application = build_test_app(home.path())
+        .with_terminal_size(120, 24)
+        .run();
     application.send_message("Hello");
     let request = receive_request(&mut requests).await;
     let tools = request.body["tools"].as_array().expect("tools are present");
@@ -341,23 +344,21 @@ async fn user_enables_mcp_server_for_prompt() {
     application.press_key(KeyCode::Enter);
     let request = receive_request(&mut requests).await;
     let tools = request.body["tools"].as_array().expect("tools are present");
-    assert_eq!(tools.len(), 8);
-    assert!(tools.iter().all(|tool| {
-        !tool["function"]["name"]
-            .as_str()
-            .expect("tool has a name")
-            .starts_with("blender_")
-    }));
+    assert_eq!(tools.len(), 0);
 }
 
 #[tokio::test]
 async fn user_starts_with_unavailable_mcp_server() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}},
         "mcp": {"blender": {"command": ["/nonexistent/shodan-mcp-server"]}}
-    }));
+    }))
+        .write()
+        .expect("the application snapshot can be written");
     let prompt_directory = home.path().join(".shodan/system-prompts");
     std::fs::create_dir_all(&prompt_directory).expect("prompt directory can be created");
     std::fs::write(
@@ -365,8 +366,9 @@ async fn user_starts_with_unavailable_mcp_server() {
         "---\norder: 0\ntools: [read]\nmcp_servers: [blender]\n---\nInspect the scene\n",
     )
     .expect("prompt can be written");
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application_with_server(settings, 120, 24);
+    let mut application = build_test_app(home.path())
+        .with_terminal_size(120, 24)
+        .run();
     application
         .wait_for_screen(|screen| read_screen(screen).contains("MCP"))
         .await;
@@ -380,7 +382,11 @@ async fn user_starts_with_unavailable_mcp_server() {
 #[tokio::test]
 async fn user_sends_openai_message_after_mcp_connection_error() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
     let settings_path = home.path().join(".shodan/settings.json");
     let mut configuration: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&settings_path).expect("settings exist"))
@@ -398,8 +404,9 @@ async fn user_sends_openai_message_after_mcp_connection_error() {
         "---\norder: 0\ntools: [read]\nmcp_servers: [missing]\n---\nInspect\n",
     )
     .expect("prompt can be written");
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application_with_server(settings, 120, 24);
+    let mut application = build_test_app(home.path())
+        .with_terminal_size(120, 24)
+        .run();
     application
         .wait_for_screen(|screen| read_history(screen).contains("missing"))
         .await;
@@ -414,8 +421,16 @@ async fn user_sends_openai_message_after_mcp_connection_error() {
 #[tokio::test]
 async fn user_calls_tool_from_selected_mcp_server() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let other_home = create_home(serde_json::json!({}));
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let other_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(other_home.path())
+        .build_configuration(serde_json::json!({}))
+        .write()
+        .expect("the application snapshot can be written");
     let blender = MockedBlenderMcp::new(home.path());
     let other = MockedBlenderMcp::new(other_home.path());
     let settings_path = home.path().join(".shodan/settings.json");
@@ -438,8 +453,9 @@ async fn user_calls_tool_from_selected_mcp_server() {
         "---\norder: 0\ntools: [read]\nmcp_servers: [other, blender]\n---\nInspect the scene\n",
     )
     .expect("prompt can be written");
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let application = run_test_application_with_server(settings, 120, 24);
+    let application = build_test_app(home.path())
+        .with_terminal_size(120, 24)
+        .run();
     application.send_message("Describe the open Blender scene.");
     let request = receive_request(&mut requests).await;
     send_response_bytes(
@@ -475,7 +491,11 @@ async fn user_calls_tool_from_selected_mcp_server() {
 #[tokio::test]
 async fn user_starts_with_colliding_mcp_tools() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let server_home = create_home(serde_json::json!({}));
+    let server_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(server_home.path())
+        .build_configuration(serde_json::json!({}))
+        .write()
+        .expect("the application snapshot can be written");
     let server = MockedBlenderMcp::new(server_home.path());
     let recording = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/features/fixtures/mcp/blender/get-scene-info.jsonl");
@@ -493,11 +513,15 @@ async fn user_starts_with_colliding_mcp_tools() {
             .display()
             .to_string(),
     ];
-    let home = create_home(serde_json::json!({
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}},
         "mcp": {"alpha": {"command": server.command()}, "alpha_get": {"command": renamed_command}}
-    }));
+    }))
+        .write()
+        .expect("the application snapshot can be written");
     let directory = home.path().join(".shodan/system-prompts");
     std::fs::create_dir_all(&directory).expect("prompt directory can be created");
     std::fs::write(
@@ -505,8 +529,9 @@ async fn user_starts_with_colliding_mcp_tools() {
         "---\norder: 0\ntools: [read]\nmcp_servers: [alpha, alpha_get]\n---\nInspect the scene\n",
     )
     .expect("prompt can be written");
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application_with_server(settings, 160, 40);
+    let mut application = build_test_app(home.path())
+        .with_terminal_size(160, 40)
+        .run();
     application
         .wait_for_screen(|screen| {
             let history = read_history(screen);
@@ -527,9 +552,15 @@ async fn user_starts_with_colliding_mcp_tools() {
 #[tokio::test]
 async fn user_connects_available_server_with_multiple_unavailable_servers() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let server_home = create_home(serde_json::json!({}));
+    let server_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(server_home.path())
+        .build_configuration(serde_json::json!({}))
+        .write()
+        .expect("the application snapshot can be written");
     let server = MockedBlenderMcp::new(server_home.path());
-    let home = create_home(serde_json::json!({
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}},
         "mcp": {
@@ -537,13 +568,16 @@ async fn user_connects_available_server_with_multiple_unavailable_servers() {
             "missing_first": {"command": ["/nonexistent/first-server"]},
             "missing_second": {"command": ["/nonexistent/second-server"]}
         }
-    }));
+    }))
+        .write()
+        .expect("the application snapshot can be written");
     let directory = home.path().join(".shodan/system-prompts");
     std::fs::create_dir_all(&directory).expect("prompt directory can be created");
     std::fs::write(directory.join("inspect.md"), "---\norder: 0\ntools: [write, read]\nmcp_servers: [missing_first, blender, missing_second]\n---\nInspect the scene\n")
         .expect("prompt can be written");
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application_with_server(settings, 160, 40);
+    let mut application = build_test_app(home.path())
+        .with_terminal_size(160, 40)
+        .run();
     application
         .wait_for_screen(|screen| {
             let history = read_history(screen);
@@ -572,9 +606,10 @@ async fn user_connects_available_server_with_multiple_unavailable_servers() {
         .await;
     application.stop().await;
     wait_for_session_unlock(home.path()).await;
-    let settings = build_settings(home.path().to_owned(), vec!["--session".into(), "0".into()])
-        .expect("session can be resumed");
-    let mut application = run_test_application_with_server(settings, 160, 40);
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .with_terminal_size(160, 40)
+        .run();
     application
         .wait_for_screen(|screen| {
             let history = read_history(screen);
@@ -604,26 +639,22 @@ async fn user_connects_available_server_with_multiple_unavailable_servers() {
 #[tokio::test]
 async fn user_resumes_session_after_changing_prompt() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
-    write_system_prompt(home.path(), "inspect", 0, "read", "Original instructions");
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
-    application.send_message("Hello");
-    let request = receive_request(&mut requests).await;
-    let original_instructions = request.body["messages"][0]["content"].clone();
-    send_recorded_response(&request).await;
-    application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
-        .await;
-    application.stop().await;
-    wait_for_session_unlock(home.path()).await;
-    write_system_prompt(home.path(), "inspect", 0, "write", "Changed instructions");
-    let settings = build_settings(home.path().to_owned(), vec!["--session".into(), "0".into()])
-        .expect("session can be resumed");
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    super::support::build_app_snapshot(home.path())
+        .build_llama(&address)
+        .build_file(
+            super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl"),
+            include_str!("fixtures/sessions/user_resumes_with_original_prompt.jsonl"),
+        )
+        .build_file(
+            ".shodan/system-prompts/inspect.md",
+            "---\norder: 0\ntools: [write]\nmcp_servers: []\n---\nChanged instructions\n",
+        )
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = super::support::build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .run();
     application
         .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ inspect "))
         .await;
@@ -631,66 +662,26 @@ async fn user_resumes_session_after_changing_prompt() {
     let request = receive_request(&mut requests).await;
     assert_eq!(
         request.body["messages"][0]["content"],
-        original_instructions
+        "Original instructions"
     );
     let tools = request.body["tools"].as_array().expect("tools are present");
     assert_eq!(tools.len(), 1);
-    assert_eq!(tools[0]["function"]["name"], "write");
-}
-
-#[tokio::test]
-async fn user_resumes_session_after_deleting_prompt() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
-    write_system_prompt(home.path(), "inspect", 0, "read", "Original instructions");
-    write_system_prompt(home.path(), "change", 3, "write", "Change instructions");
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
-    application.send_message("Hello");
-    let request = receive_request(&mut requests).await;
-    let original_instructions = request.body["messages"][0]["content"].clone();
-    send_recorded_response(&request).await;
-    application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
-        .await;
-    application.stop().await;
-    wait_for_session_unlock(home.path()).await;
-    std::fs::remove_file(home.path().join(".shodan/system-prompts/inspect.md"))
-        .expect("prompt can be removed");
-    let settings = build_settings(home.path().to_owned(), vec!["--session".into(), "0".into()])
-        .expect("session can be resumed");
-    let mut application = run_test_application(settings);
-    application
-        .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ blank "))
-        .await;
-    application.send_message("Continue");
-    let request = receive_request(&mut requests).await;
-    assert_eq!(
-        request.body["messages"][0]["content"],
-        original_instructions
-    );
-    assert_eq!(
-        request.body["tools"]
-            .as_array()
-            .expect("tools are present")
-            .len(),
-        8
-    );
+    assert_eq!(tools[0]["function"]["name"], "read");
 }
 
 #[tokio::test]
 async fn user_starts_with_no_enabled_tools() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
+    }))
+        .write()
+        .expect("the application snapshot can be written");
     write_system_prompt(home.path(), "inspect", 0, "", "Instructions");
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let application = run_test_application(settings);
+    let application = build_test_app(home.path()).run();
     application.send_message("Hello");
     let request = receive_request(&mut requests).await;
     assert_eq!(request.body["tools"], serde_json::json!([]));
@@ -753,11 +744,15 @@ async fn user_starts_with_invalid_prompt_configuration() {
         ),
     ];
     for (scenario, files, expected_error) in cases {
-        let home = create_home(serde_json::json!({
+        let home = tempfile::tempdir().expect("the test home can be created");
+        build_app_snapshot(home.path())
+            .build_configuration(serde_json::json!({
             "default_provider": "llama",
             "providers": {"llama": {"address": "http://127.0.0.1:8080", "default_model": "model", "models": [{"name": "model"}]}},
             "mcp": {"blender": {"command": ["blender-mcp-server"]}}
-        }));
+        }))
+            .write()
+            .expect("the application snapshot can be written");
         let directory = home.path().join(".shodan/system-prompts");
         std::fs::create_dir_all(&directory).expect("prompt directory can be created");
         for (name, contents) in *files {
@@ -768,5 +763,193 @@ async fn user_starts_with_invalid_prompt_configuration() {
             Err(error) => error.to_string(),
         };
         assert!(error.contains(expected_error), "{scenario}: {error}");
+    }
+}
+
+#[tokio::test]
+async fn user_resumes_session_after_deleting_prompt() {
+    let (address, mut requests) = RecordedProvider::new().start().await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    super::support::build_app_snapshot(home.path())
+        .build_llama(&address)
+        .build_file(
+            super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl"),
+            include_str!("fixtures/sessions/user_resumes_with_original_prompt.jsonl"),
+        )
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = super::support::build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .run();
+    application
+        .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ blank "))
+        .await;
+    application.send_message("Continue");
+    let request = receive_request(&mut requests).await;
+    assert_eq!(
+        request.body["messages"][0]["content"],
+        "Original instructions"
+    );
+    let tools = request.body["tools"].as_array().expect("tools are present");
+    assert_eq!(tools.len(), 1);
+    assert_eq!(tools[0]["function"]["name"], "read");
+}
+
+#[tokio::test]
+async fn user_resumes_session_after_removing_mcp_server() {
+    let (address, _requests) = RecordedProvider::new().start().await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    super::support::build_app_snapshot(home.path())
+        .build_llama(&address)
+        .build_file(
+            super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl"),
+            include_str!("fixtures/sessions/user_resumes_without_mcp_server.jsonl"),
+        )
+        .write()
+        .expect("the application snapshot can be written");
+    let output = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+        .env("HOME", home.path())
+        .args(["--session", "0", "--prompt", "Continue"])
+        .output()
+        .await
+        .expect("Shodan starts");
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("Saved MCP server is not configured: blender")
+    );
+}
+
+#[tokio::test]
+async fn user_overrides_prompt_tools() {
+    let (address, mut requests) = RecordedProvider::new().start().await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
+        "default_provider": "llama",
+        "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    write_system_prompt(home.path(), "inspect", 0, "write", "Inspect");
+    let application = build_test_app(home.path())
+        .with_arguments(&["--tools", "read,grep"])
+        .run();
+    application.send_message("Hello");
+    let request = receive_request(&mut requests).await;
+    let names: Vec<_> = request.body["tools"]
+        .as_array()
+        .expect("tools are present")
+        .iter()
+        .map(|tool| tool["function"]["name"].as_str().expect("tool has a name"))
+        .collect();
+    assert_eq!(names, ["grep", "read"]);
+}
+
+#[tokio::test]
+async fn user_disables_prompt_tools_and_servers() {
+    let (address, mut requests) = RecordedProvider::new().start().await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
+        "default_provider": "llama",
+        "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}},
+        "mcp": {"missing": {"command": ["/nonexistent/server"]}}
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    let directory = home.path().join(".shodan/system-prompts");
+    std::fs::create_dir_all(&directory).expect("prompt directory can be created");
+    std::fs::write(
+        directory.join("inspect.md"),
+        "---\norder: 0\ntools: [read]\nmcp_servers: [missing]\n---\nInspect\n",
+    )
+    .expect("prompt can be written");
+    let application = build_test_app(home.path())
+        .with_arguments(&["--tools", ""])
+        .with_arguments(&["--mcp", ""])
+        .run();
+    application.send_message("Hello");
+    let request = receive_request(&mut requests).await;
+    assert_eq!(request.body["tools"], serde_json::json!([]));
+}
+
+#[tokio::test]
+async fn user_resumes_session_with_command_line_tool_selection() {
+    let (address, mut requests) = RecordedProvider::new().start().await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    let server = MockedBlenderMcp::new(home.path());
+    super::support::build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
+            "default_provider": "llama",
+            "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}},
+            "mcp": {"blender": {"command": server.command()}}
+        }))
+        .build_file(super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl"), include_str!("fixtures/sessions/user_resumes_with_saved_tools.jsonl"))
+        .build_file(".shodan/system-prompts/default.md", "---\norder: 0\ntools: [write]\nmcp_servers: []\n---\nChanged prompt\n")
+        .write()
+        .expect("the application snapshot can be written");
+    let application = super::support::build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .run();
+    application.send_message("Continue");
+    let request = receive_request(&mut requests).await;
+    let tools = request.body["tools"].as_array().expect("tools are present");
+    let names: Vec<_> = tools
+        .iter()
+        .map(|tool| {
+            tool["function"]["name"]
+                .as_str()
+                .expect("the tool has a name")
+        })
+        .collect();
+    assert_eq!(&names[..2], ["grep", "read"]);
+    assert!(names[2..].iter().any(|name| name.starts_with("blender_")));
+}
+
+#[tokio::test]
+async fn user_selects_unknown_tool_or_server() {
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
+        "default_provider": "llama",
+        "providers": {"llama": {"address": "http://127.0.0.1:8080", "default_model": "model", "models": [{"name": "model"}]}}
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    for option in ["--tools", "--mcp"] {
+        let result = build_settings(
+            home.path().to_owned(),
+            [option, "unknown"].map(str::to_owned),
+        );
+        let error = match result {
+            Ok(_) => panic!("unknown selection must be rejected"),
+            Err(error) => error.to_string(),
+        };
+        assert!(error.contains("unknown"));
+    }
+}
+
+#[tokio::test]
+async fn user_attempts_to_override_resumed_tool_selection() {
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
+        "default_provider": "llama",
+        "providers": {"llama": {"address": "http://127.0.0.1:8080", "default_model": "model", "models": [{"name": "model"}]}}
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    for option in ["--tools", "--mcp"] {
+        let result = build_settings(
+            home.path().to_owned(),
+            ["--session", "0", option, ""].map(str::to_owned),
+        );
+        let error = match result {
+            Ok(_) => panic!("overriding a saved session must fail"),
+            Err(error) => error.to_string(),
+        };
+        assert!(error.contains(&format!("{option} cannot be combined with --session")));
+        assert!(error.contains("would cause a cache miss. Resume the session, ask the model to summarize it, and start a new session."));
     }
 }

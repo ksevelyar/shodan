@@ -1,11 +1,12 @@
+use crate::features::support::{build_app_snapshot, build_test_app};
 use std::fs;
 
 use serde_json::json;
 use shodan::settings::build_settings;
 
 use super::super::support::{
-    CapturedRequest, RecordedProvider, create_home, read_bottom_line, read_screen, receive_request,
-    run_test_application, send_response_bytes,
+    CapturedRequest, RecordedProvider, read_bottom_line, read_screen, receive_request,
+    send_response_bytes,
 };
 
 async fn send_recorded_chat_response(request: &CapturedRequest, fixture_name: &str) {
@@ -18,28 +19,30 @@ async fn send_recorded_chat_response(request: &CapturedRequest, fixture_name: &s
 #[tokio::test]
 async fn user_cycles_through_configured_models() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {
-                "address": address,
-                "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
-                "models": [
-                    {
-                        "name": "Inkling-2-Mini-UD-IQ3_XXS",
-                        "thinking_level": "low"
-                    },
-                    {
-                        "name": "Qwen3.8-27B-UD-IQ4_XS",
-                        "thinking_level": "low"
-                    }
-                ]
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
+            "default_provider": "llama",
+            "providers": {
+                "llama": {
+                    "address": address,
+                    "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                    "models": [
+                        {
+                            "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                            "thinking_level": "low"
+                        },
+                        {
+                            "name": "Qwen3.8-27B-UD-IQ4_XS",
+                            "thinking_level": "low"
+                        }
+                    ]
+                }
             }
-        }
-    }));
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+        }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path()).run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
         .await;
@@ -63,15 +66,18 @@ async fn user_cycles_through_configured_models() {
 #[tokio::test]
 async fn user_selects_model_by_slot() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [
             {"name": "Inkling-2-Mini-UD-IQ3_XXS", "slot": 1},
             {"name": "Qwen3.8-27B-UD-IQ4_XS", "slot": 2}
         ]}}
-    }));
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path()).run();
     application.press_control_key('2');
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Qwen3.8-27B-UD-IQ4_XS"))
@@ -88,15 +94,18 @@ async fn user_selects_model_by_slot() {
 #[tokio::test]
 async fn user_cycles_models_while_response_is_in_progress() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [
             {"name": "Inkling-2-Mini-UD-IQ3_XXS", "slot": 1},
             {"name": "Qwen3.8-27B-UD-IQ4_XS", "slot": 2}
         ]}}
-    }));
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path()).run();
     application.send_message("Hello");
     let request = receive_request(&mut requests).await;
     assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
@@ -115,19 +124,22 @@ async fn user_cycles_models_while_response_is_in_progress() {
 async fn user_selects_model_from_another_provider() {
     let (llama_address, mut llama_requests) = RecordedProvider::new().start().await;
     let (openai_address, mut openai_requests) = RecordedProvider::new().start_openai().await;
-    let home = create_home(serde_json::json!({
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {
             "llama": {"address": llama_address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [{"name": "Inkling-2-Mini-UD-IQ3_XXS", "slot": 3}]},
             "openai": {"address": openai_address, "default_model": "gpt-6.1-terra", "models": [{"name": "gpt-6.1-terra", "slot": 1}]}
         }
-    }));
+    }))
+        .write()
+        .expect("the application snapshot can be written");
     fs::write(home.path().join(".shodan/openai.json"), serde_json::json!({
         "type": "oauth", "access": "recorded-access", "refresh": "recorded-refresh", "expires": 4_102_444_800_000_u64,
         "clientId": "recorded-client", "scopes": ["chatgpt.tokens.use.direct"]
     }).to_string()).expect("credentials can be written");
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
+    let mut application = build_test_app(home.path()).run();
     application.send_message("Hello");
     let request = receive_request(&mut llama_requests).await;
     send_recorded_chat_response(&request, "inkling-hello-low.txt").await;
@@ -166,15 +178,18 @@ async fn user_selects_model_from_another_provider() {
 #[tokio::test]
 async fn user_selects_model_while_response_is_in_progress() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [
             {"name": "Inkling-2-Mini-UD-IQ3_XXS", "slot": 1},
             {"name": "Qwen3.8-27B-UD-IQ4_XS", "slot": 2}
         ]}}
-    }));
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path()).run();
     application.send_message("Read tests/features/fixtures/tools/user_reads_file/greeting.txt using the read tool and show its exact contents.");
     let request = receive_request(&mut requests).await;
     assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
@@ -197,46 +212,24 @@ async fn user_selects_model_while_response_is_in_progress() {
 
 #[tokio::test]
 async fn user_resumes_session_after_sending_message_to_another_provider() {
-    let (llama_address, mut llama_requests) = RecordedProvider::new().start().await;
-    let (openai_address, mut openai_requests) = RecordedProvider::new().start_openai().await;
-    let home = create_home(json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {"address": llama_address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [{"name": "Inkling-2-Mini-UD-IQ3_XXS", "slot": 3}]},
-            "openai": {"address": openai_address, "default_model": "gpt-6.1-terra", "models": [{"name": "gpt-6.1-terra", "slot": 1}]}
-        }
-    }));
-    fs::write(home.path().join(".shodan/openai.json"), json!({
-        "type": "oauth", "access": "recorded-access", "refresh": "recorded-refresh", "expires": 4_102_444_800_000_u64,
-        "clientId": "recorded-client", "scopes": ["chatgpt.tokens.use.direct"]
-    }).to_string()).expect("credentials can be written");
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
-    application.send_message("Hello");
-    let request = receive_request(&mut llama_requests).await;
-    send_recorded_chat_response(&request, "inkling-hello-low.txt").await;
-    application
-        .wait_for_screen(|screen| read_screen(screen).contains("Hello! How can I help you today?"))
-        .await;
-    application.press_control_key('1');
-    application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("openai gpt-6.1-terra"))
-        .await;
-    application.send_message("Follow up");
-    let request = receive_request(&mut openai_requests).await;
-    assert_eq!(request.body["model"], "gpt-6.1-terra");
-    send_response_bytes(&request, include_str!("../fixtures/openai/chat.txt")).await;
-    application
-        .wait_for_screen(|screen| read_screen(screen).contains("Follow up"))
-        .await;
-    application.stop().await;
-    super::super::support::wait_for_session_unlock(home.path()).await;
-    let settings = build_settings(
-        home.path().to_owned(),
-        vec!["--session".to_owned(), "0".to_owned()],
-    )
-    .expect("session can be resumed");
-    let mut resumed = run_test_application(settings);
+    let (llama_address, _llama_requests) = RecordedProvider::new().start().await;
+    let (openai_address, _openai_requests) = RecordedProvider::new().start_openai().await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    let session = super::super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl");
+    super::super::support::build_app_snapshot(home.path())
+        .build_configuration(json!({
+            "default_provider": "llama",
+            "providers": {
+                "llama": {"address": llama_address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [{"name": "Inkling-2-Mini-UD-IQ3_XXS", "slot": 3}]},
+                "openai": {"address": openai_address, "default_model": "gpt-6.1-terra", "models": [{"name": "gpt-6.1-terra", "slot": 1}]}
+            }
+        }))
+        .build_file(session, include_str!("../fixtures/sessions/user_resumes_session_after_sending_message_to_another_provider.jsonl"))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut resumed = super::super::support::build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .run();
     resumed
         .wait_for_screen(|screen| {
             read_bottom_line(screen).contains("openai gpt-6.1-terra")
@@ -270,10 +263,9 @@ fn assert_preserved(home: &std::path::Path, configuration: &str) {
 #[tokio::test]
 async fn user_selects_provider() {
     let (home, configuration) = create_configuration("llama");
-    let mut application = run_test_application(
-        build_settings(home.clone(), ["--provider", "openai"].map(str::to_owned))
-            .expect("the settings can be built"),
-    );
+    let mut application = build_test_app(&home)
+        .with_arguments(&["--provider", "openai"])
+        .run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("openai gpt-6.1-terra high"))
         .await;
@@ -285,13 +277,10 @@ async fn user_selects_provider() {
 #[tokio::test]
 async fn user_selects_model() {
     let (home, configuration) = create_configuration("llama");
-    let mut application = run_test_application(
-        build_settings(
-            home.clone(),
-            ["--provider", "openai", "--model", "gpt-6-luna"].map(str::to_owned),
-        )
-        .expect("the settings can be built"),
-    );
+    let mut application = build_test_app(&home)
+        .with_arguments(&["--provider", "openai"])
+        .with_arguments(&["--model", "gpt-6-luna"])
+        .run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("openai gpt-6-luna max"))
         .await;
@@ -303,9 +292,7 @@ async fn user_selects_model() {
 #[tokio::test]
 async fn user_cycles_through_configured_openai_models() {
     let (home, configuration) = create_configuration("openai");
-    let mut application = run_test_application(
-        build_settings(home.clone(), Vec::new()).expect("the settings can be built"),
-    );
+    let mut application = build_test_app(&home).run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("openai gpt-6.1-terra high"))
         .await;

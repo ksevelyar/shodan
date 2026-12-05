@@ -1,3 +1,4 @@
+use crate::features::support::build_app_snapshot;
 use std::{process::Stdio, time::Duration};
 
 use serde_json::json;
@@ -6,7 +7,7 @@ use tokio::{
     time::timeout,
 };
 
-use super::support::{RecordedProvider, create_home, receive_request, send_response_bytes};
+use super::support::{RecordedProvider, receive_request, send_response_bytes};
 
 fn start_shodan(home_directory: &std::path::Path, arguments: &[&str]) -> Child {
     Command::new(env!("CARGO_BIN_EXE_shodan"))
@@ -41,23 +42,27 @@ async fn collect_output(process: Child) -> std::process::Output {
 #[tokio::test]
 async fn user_submits_prompt() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {
-                "address": address,
-                "default_model": "Qwen3.8-27B-UD-IQ4_XS",
-                "models": [
-                    {
-                        "name": "Qwen3.8-27B-UD-IQ4_XS",
-                        "thinking_level": "low"
-                    }
-                ]
+    let home = tempfile::tempdir().expect("the test home can be created");
+    super::support::build_app_snapshot(home.path())
+        .build_configuration(json!({
+            "default_provider": "llama",
+            "providers": {
+                "llama": {
+                    "address": address,
+                    "default_model": "Qwen3.8-27B-UD-IQ4_XS",
+                    "models": [
+                        {
+                            "name": "Qwen3.8-27B-UD-IQ4_XS",
+                            "thinking_level": "low"
+                        }
+                    ]
+                }
             }
-        }
-    }));
+        }))
+        .write()
+        .expect("the application snapshot can be written");
     let prompt = "Read tests/features/fixtures/tools/user_reads_file/greeting.txt using the read tool and show its exact contents.";
-    let process = start_shodan(home.path(), &["--prompt", prompt]);
+    let process = start_shodan(home.path(), &["--tools", "read", "--prompt", prompt]);
     let first_request = receive_request(&mut requests).await;
     send_response_bytes(
         &first_request,
@@ -94,11 +99,15 @@ async fn user_submits_prompt() {
 #[tokio::test]
 async fn user_submits_prompt_with_unavailable_mcp_server() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(json!({
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}},
         "mcp": {"missing": {"command": ["/nonexistent/mcp-server"]}}
-    }));
+    }))
+        .write()
+        .expect("the application snapshot can be written");
     let directory = home.path().join(".shodan/system-prompts");
     std::fs::create_dir_all(&directory).expect("prompt directory can be created");
     std::fs::write(
@@ -122,34 +131,38 @@ async fn user_submits_prompt_with_unavailable_mcp_server() {
 #[tokio::test]
 async fn user_selects_provider_and_model() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(json!({
-        "default_provider": "openai",
-        "providers": {
-            "openai": {
-                "default_model": "openai-model",
-                "models": [
-                    {
-                        "name": "openai-model",
-                        "thinking_level": "high"
-                    }
-                ]
-            },
-            "llama": {
-                "address": address,
-                "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
-                "models": [
-                    {
-                        "name": "Inkling-2-Mini-UD-IQ3_XXS",
-                        "thinking_level": "low"
-                    },
-                    {
-                        "name": "Qwen3.8-27B-UD-IQ4_XS",
-                        "thinking_level": "low"
-                    }
-                ]
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(json!({
+            "default_provider": "openai",
+            "providers": {
+                "openai": {
+                    "default_model": "openai-model",
+                    "models": [
+                        {
+                            "name": "openai-model",
+                            "thinking_level": "high"
+                        }
+                    ]
+                },
+                "llama": {
+                    "address": address,
+                    "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                    "models": [
+                        {
+                            "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                            "thinking_level": "low"
+                        },
+                        {
+                            "name": "Qwen3.8-27B-UD-IQ4_XS",
+                            "thinking_level": "low"
+                        }
+                    ]
+                }
             }
-        }
-    }));
+        }))
+        .write()
+        .expect("the application snapshot can be written");
     let process = start_shodan(
         home.path(),
         &[
@@ -200,21 +213,25 @@ async fn user_sees_prompt_error() {
             .expect("the provider receives a connection");
         drop(connection);
     });
-    let home = create_home(json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {
-                "address": format!("http://{address}"),
-                "default_model": "model",
-                "models": [
-                    {
-                        "name": "model",
-                        "thinking_level": "low"
-                    }
-                ]
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(json!({
+            "default_provider": "llama",
+            "providers": {
+                "llama": {
+                    "address": format!("http://{address}"),
+                    "default_model": "model",
+                    "models": [
+                        {
+                            "name": "model",
+                            "thinking_level": "low"
+                        }
+                    ]
+                }
             }
-        }
-    }));
+        }))
+        .write()
+        .expect("the application snapshot can be written");
     let output = collect_output(start_shodan(home.path(), &["--prompt", "Say hello."])).await;
     assert!(!output.status.success());
     let error = String::from_utf8_lossy(&output.stderr);
@@ -224,21 +241,25 @@ async fn user_sees_prompt_error() {
 
 #[tokio::test]
 async fn user_combines_prompt_with_login() {
-    let home = create_home(json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {
-                "address": "http://127.0.0.1:8080",
-                "default_model": "model",
-                "models": [
-                    {
-                        "name": "model",
-                        "thinking_level": "low"
-                    }
-                ]
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(json!({
+            "default_provider": "llama",
+            "providers": {
+                "llama": {
+                    "address": "http://127.0.0.1:8080",
+                    "default_model": "model",
+                    "models": [
+                        {
+                            "name": "model",
+                            "thinking_level": "low"
+                        }
+                    ]
+                }
             }
-        }
-    }));
+        }))
+        .write()
+        .expect("the application snapshot can be written");
     let output = collect_output(start_shodan(
         home.path(),
         &["login", "openai", "--prompt", "hello"],
@@ -255,21 +276,25 @@ async fn user_combines_prompt_with_login() {
 #[tokio::test]
 async fn user_records_prompt() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {
-                "address": address,
-                "default_model": "Qwen3.8-27B-UD-IQ4_XS",
-                "models": [
-                    {
-                        "name": "Qwen3.8-27B-UD-IQ4_XS",
-                        "thinking_level": "low"
-                    }
-                ]
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(json!({
+            "default_provider": "llama",
+            "providers": {
+                "llama": {
+                    "address": address,
+                    "default_model": "Qwen3.8-27B-UD-IQ4_XS",
+                    "models": [
+                        {
+                            "name": "Qwen3.8-27B-UD-IQ4_XS",
+                            "thinking_level": "low"
+                        }
+                    ]
+                }
             }
-        }
-    }));
+        }))
+        .write()
+        .expect("the application snapshot can be written");
     let process = start_recorded_prompt(home.path());
     let request = receive_request(&mut requests).await;
     send_response_bytes(
@@ -296,22 +321,26 @@ async fn user_records_prompt() {
 #[tokio::test]
 async fn user_sees_recording_error() {
     let (address, _requests) = RecordedProvider::new().start().await;
-    let home = create_home(json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {
-                "address": address,
-                "default_model": "Qwen3.8-27B-UD-IQ4_XS",
-                "models": [
-                    {
-                        "name": "Qwen3.8-27B-UD-IQ4_XS",
-                        "thinking_level": "low"
-                    }
-                ]
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(json!({
+            "default_provider": "llama",
+            "providers": {
+                "llama": {
+                    "address": address,
+                    "default_model": "Qwen3.8-27B-UD-IQ4_XS",
+                    "models": [
+                        {
+                            "name": "Qwen3.8-27B-UD-IQ4_XS",
+                            "thinking_level": "low"
+                        }
+                    ]
+                }
             }
-        }
-    }));
-    std::fs::write(home.path().join("recordings"), "file")
+        }))
+        .write()
+        .expect("the application snapshot can be written");
+    std::fs::write(home.path().join(".shodan/recordings"), "file")
         .expect("the recording path can be occupied");
     let process = start_recorded_prompt(home.path());
     let output = collect_output(process).await;
