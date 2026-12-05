@@ -10,6 +10,7 @@
 * Context instructions, user messages, and Markdown headings use `#D5AA2A` text on the conversation background.
 * Successful tool calls and output use the conversation background.
 * Failed tool calls and output use a `#491E27` background with warm white text, including the line between the call and its output.
+* Tool names use `#CAA9FA`.
 * Selected text uses a `#D5AA2A` background and `#1B161F` text throughout the interface.
 * Error text and diff deletion markers use `#C84E4E`.
 * Diff addition markers use `#57A16D`.

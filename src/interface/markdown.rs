@@ -247,7 +247,7 @@ fn format_plain_markdown(content: &str, base_style: Style, width: usize) -> Vec<
                 hide_delimiters(&mut visible, range.clone(), delimiter_length);
                 if base_style.fg.is_none() {
                     for style in &mut styles[range] {
-                        *style = style.fg(Color::from(Palette::Cyan));
+                        *style = style.fg(Color::from(Palette::Teal));
                     }
                 }
             }

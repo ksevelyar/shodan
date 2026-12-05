@@ -45,6 +45,10 @@ fn assert_command_and_result_are_visible(screen: &ratatui::buffer::Buffer) {
         .map(|column| screen[(column, command_row + 2)].symbol())
         .collect::<String>();
     assert_eq!(output.trim(), "hello");
+    assert_eq!(
+        screen[(0, command_row)].fg,
+        ratatui::style::Color::Rgb(202, 169, 250)
+    );
     assert_ne!(screen[(2, command_row)].fg, screen[(7, command_row)].fg);
 }
 
@@ -251,7 +255,11 @@ fn assert_failed_command_style(screen: &ratatui::buffer::Buffer, command_row: u1
         );
         assert_eq!(screen[(column, command_row + 1)].symbol(), " ");
     }
-    for column in 0.."$ exit 3".len() {
+    assert_eq!(
+        screen[(0, command_row)].fg,
+        ratatui::style::Color::Rgb(202, 169, 250)
+    );
+    for column in 2.."$ exit 3".len() {
         let column = u16::try_from(column).expect("the command fits on screen");
         assert_eq!(
             screen[(column, command_row)].fg,

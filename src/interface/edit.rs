@@ -95,8 +95,7 @@ pub(super) fn format_edit_result(
     for (group_number, group) in diff.grouped_ops(context_lines).iter().enumerate() {
         if group_number > 0 {
             lines.push(
-                Line::from("...")
-                    .style(Style::default().bg(Color::from(Palette::MessageBackground))),
+                Line::from("...").style(Style::default().bg(Color::from(Palette::DarkGrayPurple))),
             );
         }
         for operation in group {
@@ -110,8 +109,8 @@ pub(super) fn format_edit_result(
                             '-',
                             index + 1,
                             &original[index],
-                            Color::from(Palette::Error),
-                            Color::from(Palette::RemovalBackground),
+                            Color::from(Palette::Red),
+                            Color::from(Palette::DarkRed),
                         )
                     }
                     ChangeTag::Insert => {
@@ -122,8 +121,8 @@ pub(super) fn format_edit_result(
                             '+',
                             index + 1,
                             &updated[index],
-                            Color::from(Palette::Addition),
-                            Color::from(Palette::AdditionBackground),
+                            Color::from(Palette::MutedGreen),
+                            Color::from(Palette::DarkGreen),
                         )
                     }
                     ChangeTag::Equal => {
@@ -134,8 +133,8 @@ pub(super) fn format_edit_result(
                             ' ',
                             index + 1,
                             &original[index],
-                            Color::from(Palette::SecondaryText),
-                            Color::from(Palette::MessageBackground),
+                            Color::from(Palette::MutedBlueGray),
+                            Color::from(Palette::DarkGrayPurple),
                         )
                     }
                 };

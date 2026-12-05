@@ -774,7 +774,7 @@ fn draw_selection(
         }
     }
     for position in positions {
-        buffer[position].set_fg(Color::from(Palette::Background));
+        buffer[position].set_fg(Color::from(Palette::DarkPurple));
         buffer[position].set_bg(Color::from(Palette::Yellow));
     }
 }
@@ -798,7 +798,7 @@ fn format_model_message(content: &str, thinking: &str) -> Vec<(String, Style)> {
     if !thinking.is_empty() {
         sections.push((
             thinking.trim_end_matches('\n').to_owned(),
-            Style::default().fg(Color::from(Palette::MutedText)),
+            Style::default().fg(Color::from(Palette::DeepBlueGray)),
         ));
     }
     if !content.is_empty() {
@@ -840,7 +840,12 @@ fn format_bash_command(command: &str, successful: bool, width: usize) -> Vec<Lin
     } else {
         get_tool_result_style(false)
     };
-    let mut spans = vec![Span::styled("$ ", line_style)];
+    let mut spans = vec![Span::styled(
+        "$ ",
+        Style::default()
+            .fg(Color::from(Palette::Lavender))
+            .bg(background),
+    )];
     let mut used_width = 2;
     for line in command.split_inclusive('\n') {
         let segments = highlighter
@@ -850,7 +855,7 @@ fn format_bash_command(command: &str, successful: bool, width: usize) -> Vec<Lin
             let foreground = if successful {
                 Color::Rgb(style.foreground.r, style.foreground.g, style.foreground.b)
             } else {
-                Color::from(Palette::FailureText)
+                Color::from(Palette::WarmWhite)
             };
             let mut fragment = String::new();
             for character in text.chars() {
@@ -905,14 +910,14 @@ fn format_read_result(
     }
     let line_count = content.lines().count();
     let number_width = (offset + line_count.saturating_sub(1)).to_string().len();
-    let background = Color::from(Palette::MessageBackground);
+    let background = Color::from(Palette::DarkGrayPurple);
     let mut output = Vec::new();
     for (position, line) in content.split_inclusive('\n').enumerate() {
         let prefix = format!("{:>number_width$}  ", offset + position);
         let mut spans = vec![Span::styled(
             prefix.clone(),
             Style::default()
-                .fg(Color::from(Palette::SecondaryText))
+                .fg(Color::from(Palette::MutedBlueGray))
                 .bg(background),
         )];
         let mut used_width = prefix.width();
@@ -1039,7 +1044,7 @@ fn format_tool_calls(
                     serde_json::from_str(&call.arguments)
                 {
                     for (name, value) in arguments {
-                        if name != "path" {
+                        if name != "path" && name != "offset" {
                             write!(content, " {name}={value}")
                                 .expect("writing to a string succeeds");
                         }
@@ -1060,7 +1065,24 @@ fn format_tool_calls(
                     path.as_deref().unwrap_or(&call.arguments)
                 )
             };
-            lines.extend(wrap_message_section(&content, style, width));
+            let mut call_lines = wrap_message_section(&content, style, width);
+            if let Some(line) = call_lines.first_mut() {
+                let text = line
+                    .spans
+                    .iter()
+                    .map(|span| span.content.as_ref())
+                    .collect::<String>();
+                if let Some(arguments) = text.strip_prefix(&call.name) {
+                    line.spans = vec![
+                        Span::styled(
+                            call.name.clone(),
+                            Style::default().fg(Color::from(Palette::Lavender)),
+                        ),
+                        Span::raw(arguments.to_owned()),
+                    ];
+                }
+            }
+            lines.extend(call_lines);
         }
         if let Some(result) = result {
             let successful_read = call.name == "read"
@@ -1098,12 +1120,12 @@ fn format_conversation_section(
     if markdown_message {
         let message_style = if user {
             style
-                .fg(Color::from(Palette::ConversationText))
-                .bg(Color::from(Palette::MessageBackground))
+                .fg(Color::from(Palette::WarmWhite))
+                .bg(Color::from(Palette::DarkGrayPurple))
         } else if matches!(message, Message::System(_)) {
             style
                 .fg(Color::from(Palette::Yellow))
-                .bg(Color::from(Palette::MessageBackground))
+                .bg(Color::from(Palette::DarkGrayPurple))
         } else {
             style
         };
@@ -1115,7 +1137,7 @@ fn format_conversation_section(
         }
         if !user && !matches!(message, Message::System(_)) && style.fg.is_none() {
             for line in &mut lines {
-                line.style = line.style.fg(Color::from(Palette::ConversationText));
+                line.style = line.style.fg(Color::from(Palette::WarmWhite));
             }
         }
         lines
@@ -1156,14 +1178,14 @@ fn format_file_result(message: &Message, width: usize) -> Option<Vec<Line<'stati
 
 fn get_tool_result_style(successful: bool) -> Style {
     let background = Color::from(if successful {
-        Palette::MessageBackground
+        Palette::DarkGrayPurple
     } else {
-        Palette::FailureBackground
+        Palette::DarkRed
     });
     let foreground = if successful {
-        Color::from(Palette::Text)
+        Color::from(Palette::PaleBlue)
     } else {
-        Color::from(Palette::FailureText)
+        Color::from(Palette::WarmWhite)
     };
     Style::default().fg(foreground).bg(background)
 }
@@ -1231,7 +1253,7 @@ fn format_messages(
             Message::FailedResponse(content) | Message::ApplicationError(content) => (
                 vec![(
                     content.clone(),
-                    Style::default().fg(Color::from(Palette::Error)),
+                    Style::default().fg(Color::from(Palette::Red)),
                 )],
                 false,
             ),
@@ -1354,22 +1376,22 @@ impl FormattedMessages {
 fn draw_prompt_heading(frame: &mut Frame<'_>, heading: Rect, name: &str) {
     frame.render_widget(
         Paragraph::new("─".repeat(usize::from(heading.width)))
-            .style(Style::default().fg(Color::from(Palette::MutedText))),
+            .style(Style::default().fg(Color::from(Palette::DeepBlueGray))),
         heading,
     );
     if heading.width >= 2 {
         frame.render_widget(
-            Paragraph::new("╰").style(Style::default().fg(Color::from(Palette::MutedText))),
+            Paragraph::new("╰").style(Style::default().fg(Color::from(Palette::DeepBlueGray))),
             Rect::new(heading.x, heading.y, 1, heading.height),
         );
         frame.render_widget(
-            Paragraph::new("╯").style(Style::default().fg(Color::from(Palette::MutedText))),
+            Paragraph::new("╯").style(Style::default().fg(Color::from(Palette::DeepBlueGray))),
             Rect::new(heading.right() - 1, heading.y, 1, heading.height),
         );
         let title_area = Rect::new(heading.x + 1, heading.y, heading.width - 2, heading.height);
         frame.render_widget(
             Paragraph::new(format!("─ {name} "))
-                .style(Style::default().fg(Color::from(Palette::PanelText))),
+                .style(Style::default().fg(Color::from(Palette::MutedGray))),
             title_area,
         );
     }
@@ -1386,8 +1408,8 @@ fn draw_interface(
     frame.render_widget(
         Block::default().style(
             Style::default()
-                .fg(Color::from(Palette::Text))
-                .bg(Color::from(Palette::Background)),
+                .fg(Color::from(Palette::PaleBlue))
+                .bg(Color::from(Palette::DarkPurple)),
         ),
         frame.area(),
     );
@@ -1456,13 +1478,13 @@ fn draw_interface(
     let input_border = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(Color::from(Palette::MutedText)));
+        .border_style(Style::default().fg(Color::from(Palette::DeepBlueGray)));
     let input_content = input_border.inner(input_area);
     frame.render_widget(input_border, input_area);
     state.input.draw(frame, input_content);
     if let Some(error) = &state.error {
         frame.render_widget(
-            Paragraph::new(error.as_str()).style(Style::default().fg(Color::from(Palette::Error))),
+            Paragraph::new(error.as_str()).style(Style::default().fg(Color::from(Palette::Red))),
             areas[4],
         );
     } else {
@@ -1535,7 +1557,7 @@ fn draw_status(
     let provider = providers.provider(selection).get_name();
     let right = format!("{provider} {}{thinking_level}", model.name);
     frame.render_widget(
-        Block::default().style(Style::default().fg(Color::from(Palette::PanelText))),
+        Block::default().style(Style::default().fg(Color::from(Palette::MutedGray))),
         area,
     );
     let right_width = u16::try_from(right.width()).unwrap_or(u16::MAX);

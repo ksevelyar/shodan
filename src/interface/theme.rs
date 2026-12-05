@@ -4,39 +4,41 @@ use ratatui::style::Color;
 use syntect::highlighting::{StyleModifier, Theme, ThemeItem, ThemeSettings};
 
 pub(super) enum Palette {
-    Background,
-    MessageBackground,
-    ConversationText,
-    Text,
-    SecondaryText,
-    MutedText,
-    PanelText,
+    DarkPurple,
+    DarkGrayPurple,
+    WarmWhite,
+    PaleBlue,
+    MutedBlueGray,
+    DeepBlueGray,
+    MutedGray,
     Yellow,
-    Cyan,
-    Error,
-    FailureBackground,
-    FailureText,
-    Addition,
-    AdditionBackground,
-    RemovalBackground,
+    Teal,
+    Red,
+    DarkRed,
+    MutedGreen,
+    DarkGreen,
+    MutedMagenta,
+    Lavender,
 }
 
 impl From<Palette> for Color {
     fn from(color: Palette) -> Self {
         match color {
-            Palette::Background => Self::Rgb(27, 22, 31),
-            Palette::MessageBackground => Self::Rgb(38, 34, 41),
-            Palette::ConversationText | Palette::FailureText => Self::Rgb(200, 195, 185),
-            Palette::Text => Self::Rgb(200, 214, 243),
-            Palette::SecondaryText => Self::Rgb(145, 159, 186),
-            Palette::MutedText => Self::Rgb(94, 107, 133),
-            Palette::PanelText => Self::Rgb(129, 124, 134),
+            Palette::DarkPurple => Self::Rgb(27, 22, 31),
+            Palette::DarkGrayPurple => Self::Rgb(38, 34, 41),
+            Palette::WarmWhite => Self::Rgb(200, 195, 185),
+            Palette::PaleBlue => Self::Rgb(200, 214, 243),
+            Palette::MutedBlueGray => Self::Rgb(145, 159, 186),
+            Palette::DeepBlueGray => Self::Rgb(94, 107, 133),
+            Palette::MutedGray => Self::Rgb(129, 124, 134),
             Palette::Yellow => Self::Rgb(213, 170, 42),
-            Palette::Cyan => Self::Rgb(84, 198, 181),
-            Palette::Error => Self::Rgb(200, 78, 78),
-            Palette::FailureBackground | Palette::RemovalBackground => Self::Rgb(73, 30, 39),
-            Palette::Addition => Self::Rgb(87, 161, 109),
-            Palette::AdditionBackground => Self::Rgb(30, 52, 39),
+            Palette::Teal => Self::Rgb(84, 198, 181),
+            Palette::Red => Self::Rgb(200, 78, 78),
+            Palette::DarkRed => Self::Rgb(73, 30, 39),
+            Palette::MutedGreen => Self::Rgb(87, 161, 109),
+            Palette::DarkGreen => Self::Rgb(30, 52, 39),
+            Palette::MutedMagenta => Self::Rgb(193, 111, 180),
+            Palette::Lavender => Self::Rgb(202, 169, 250),
         }
     }
 }
@@ -57,11 +59,11 @@ pub(super) fn get_syntax_theme() -> &'static Theme {
     static THEME: OnceLock<Theme> = OnceLock::new();
     THEME.get_or_init(|| {
         let colors = [
-            ("comment", Color::from(Palette::MutedText)),
-            ("entity.name.function", Color::from(Palette::Addition)),
+            ("comment", Color::from(Palette::DeepBlueGray)),
+            ("entity.name.function", Color::from(Palette::MutedGreen)),
             (
                 "keyword, storage, storage.type.function",
-                Color::from(Palette::Error),
+                Color::from(Palette::Red),
             ),
             ("string", Color::Rgb(89, 122, 144)),
             (
@@ -72,8 +74,11 @@ pub(super) fn get_syntax_theme() -> &'static Theme {
                 "constant.numeric, constant.character, constant.language",
                 Color::Rgb(255, 206, 80),
             ),
-            ("variable", Color::from(Palette::Cyan)),
-            ("entity.name, support.function", Color::Rgb(193, 111, 180)),
+            ("variable", Color::from(Palette::Teal)),
+            (
+                "entity.name, support.function",
+                Color::from(Palette::MutedMagenta),
+            ),
         ];
         let scopes = colors
             .into_iter()
@@ -87,8 +92,8 @@ pub(super) fn get_syntax_theme() -> &'static Theme {
             .collect();
         Theme {
             settings: ThemeSettings {
-                foreground: Some(get_syntax_color(Color::from(Palette::Text))),
-                background: Some(get_syntax_color(Color::from(Palette::Background))),
+                foreground: Some(get_syntax_color(Color::from(Palette::PaleBlue))),
+                background: Some(get_syntax_color(Color::from(Palette::DarkPurple))),
                 ..ThemeSettings::default()
             },
             scopes,

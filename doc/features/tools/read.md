@@ -43,8 +43,8 @@
 ### 3. User reads part of a file
 
 * A file named `lines.txt` contains `First line`, `Second line` and `Third line` on separate lines.
-* User asks Shodan to read the second line of `lines.txt`.
-* User clicks `read lines.txt 2-2` and sees `Second line` numbered as line 2.
+* User asks Shodan to read the second line of `lines.txt` with limit 1.
+* User clicks `read lines.txt 2-2 limit=1` and sees `Second line` numbered as line 2.
 * Model responds using the requested line.
 
 ### 4. User reads a nonexistent file

@@ -21,6 +21,28 @@ fn get_last_read_result(request: &super::super::support::CapturedRequest) -> &st
         .expect("the result is text")
 }
 
+fn assert_read_tool_colors(screen: &ratatui::buffer::Buffer) {
+    let history = read_tool_history(screen);
+    let (row, line) = history
+        .lines()
+        .enumerate()
+        .find(|(_, line)| {
+            line.contains("read tests/features/fixtures/tools/user_reads_part_of_file/lines.txt")
+        })
+        .expect("the read tool call is visible");
+    let column = u16::try_from(line.find("read").expect("the tool name is visible"))
+        .expect("the tool name fits in the terminal width");
+    let row = u16::try_from(row).expect("the tool call fits in the terminal height");
+    assert_eq!(
+        screen[(column, row)].fg,
+        ratatui::style::Color::Rgb(202, 169, 250)
+    );
+    assert_eq!(
+        screen[(column + 5, row)].fg,
+        ratatui::style::Color::Rgb(200, 214, 243)
+    );
+}
+
 #[tokio::test]
 async fn user_continues_reading_large_file() {
     let path = std::path::Path::new("target/read-recordings/large.txt");
@@ -382,8 +404,11 @@ async fn user_reads_part_of_file() {
         .wait_for_screen(|screen| read_tool_history(screen).contains("2  Second line"))
         .await;
     let history = read_tool_history(&screen);
-    assert!(history.contains("offset=2"));
-    assert!(history.contains("limit=1"));
+    assert_read_tool_colors(&screen);
+    assert!(history.lines().any(|line| {
+        line.trim()
+            == "read tests/features/fixtures/tools/user_reads_part_of_file/lines.txt 2-2 limit=1"
+    }));
     send_scenario_response(&second_request, "user_reads_part_of_file", 2).await;
     let expected_responses: &[&str] = &["Line 2 is:", "Second line"];
     application
