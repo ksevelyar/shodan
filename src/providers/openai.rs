@@ -110,17 +110,17 @@ fn write_credential(path: &Path, credential: &impl Serialize) -> io::Result<()> 
 async fn get_access_token(
     connection: &super::ProviderConnection,
     authentication_address: &str,
-    home_directory: &Path,
+    state_directory: &Path,
 ) -> Result<String, ProviderError> {
-    let credential = read_credential(&home_directory.join(".shodan/openai.json"))?;
+    let credential = read_credential(&state_directory.join("openai.json"))?;
     if credential.expires > get_current_time()? {
         return Ok(credential.access);
     }
     let connection = connection.clone();
     let authentication_address = authentication_address.to_owned();
-    let home_directory = home_directory.to_owned();
+    let state_directory = state_directory.to_owned();
     tokio::spawn(async move {
-        refresh_access_token(&connection, &authentication_address, &home_directory).await
+        refresh_access_token(&connection, &authentication_address, &state_directory).await
     })
     .await
     .map_err(|error| ProviderError::NonRecoverableRequest {
@@ -132,10 +132,10 @@ async fn get_access_token(
 async fn refresh_access_token(
     connection: &super::ProviderConnection,
     authentication_address: &str,
-    home_directory: &Path,
+    state_directory: &Path,
 ) -> Result<String, ProviderError> {
-    let path = home_directory.join(".shodan/openai.json");
-    let lock_path = home_directory.join(".shodan/openai.lock");
+    let path = state_directory.join("openai.json");
+    let lock_path = state_directory.join("openai.lock");
     let lock = tokio::task::spawn_blocking(move || {
         let mut options = OpenOptions::new();
         options.read(true).write(true).create(true).truncate(false);
@@ -236,7 +236,7 @@ async fn refresh_access_token(
 pub(crate) struct OpenaiProvider {
     pub address: String,
     pub authentication_address: String,
-    pub home_directory: std::path::PathBuf,
+    pub state_directory: std::path::PathBuf,
 }
 
 pub(crate) async fn stream_response(
@@ -251,7 +251,7 @@ pub(crate) async fn stream_response(
     let token = get_access_token(
         connection,
         &provider.authentication_address,
-        &provider.home_directory,
+        &provider.state_directory,
     )
     .await?;
     super::responses::stream_responses(
@@ -627,14 +627,14 @@ fn build_authorization_url(
 }
 
 pub(crate) async fn perform_login(
-    home_directory: &Path,
+    state_directory: &Path,
     mut input: mpsc::UnboundedReceiver<String>,
     events: &EventSender,
     connection: &super::ProviderConnection,
     authentication_address: &str,
     clipboard_command: Option<&[String]>,
 ) -> Result<(), String> {
-    let directory = home_directory.join(".shodan");
+    let directory = state_directory.to_path_buf();
     let saved_credential = read_credential(&directory.join("openai.json")).ok();
     let saved_client_identifier = saved_credential
         .as_ref()

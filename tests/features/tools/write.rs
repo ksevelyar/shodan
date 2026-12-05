@@ -1,11 +1,49 @@
+use crate::features::support::{build_app_snapshot, build_test_app};
 use std::fs;
 
-use super::super::support::{prepare_scenario, run_tool_scenario};
+use super::super::support::prepare_scenario;
 
 #[tokio::test]
 async fn user_creates_file() {
     let path = prepare_scenario("write-scenarios", "user_creates_file");
-    let (output, _) = run_tool_scenario("user_creates_file", "write", "Use write once to write Hello, Shodan! to target/write-scenarios/user_creates_file/notes/greeting.txt. Report the result.", "Hello, Shodan!").await;
+    let (address, mut requests) = super::super::support::RecordedProvider::new()
+        .start_openai()
+        .await;
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path())
+        .with_arguments(&["--tools", "write"])
+        .run();
+    application.send_message("Use write once to write Hello, Shodan! to target/write-scenarios/user_creates_file/notes/greeting.txt. Report the result.");
+    let request = super::super::support::receive_request(&mut requests).await;
+    super::super::support::send_response_bytes(
+        &request,
+        include_str!("../fixtures/openai/tools/user_creates_file/response-1.txt"),
+    )
+    .await;
+    let request = super::super::support::receive_request(&mut requests).await;
+    let output = super::super::support::get_tool_output(&request, "write")
+        .as_str()
+        .expect("the result is text");
+    let _screen = application
+        .wait_for_screen(|screen| {
+            super::super::support::read_history(screen).contains("Hello, Shodan!")
+        })
+        .await;
+    super::super::support::send_response_bytes(
+        &request,
+        include_str!("../fixtures/openai/tools/user_creates_file/response-2.txt"),
+    )
+    .await;
+    application
+        .wait_for_screen(|screen| {
+            super::super::support::read_history(screen).contains("Successfully wrote")
+                && super::super::support::read_bottom_line(screen).contains('⏱')
+        })
+        .await;
     assert_eq!(
         fs::read_to_string(path.join("notes/greeting.txt")).expect("file can be read"),
         "Hello, Shodan!"
@@ -17,7 +55,44 @@ async fn user_creates_file() {
 async fn user_replaces_file() {
     let path = prepare_scenario("write-scenarios", "user_replaces_file");
     fs::write(path.join("greeting.txt"), "Hello, world!").expect("file can be written");
-    let (output, _) = run_tool_scenario("user_replaces_file", "write", "Use write once to write Hello, Shodan! to target/write-scenarios/user_replaces_file/greeting.txt. Report the result.", "Hello, Shodan!").await;
+    let (address, mut requests) = super::super::support::RecordedProvider::new()
+        .start_openai()
+        .await;
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path())
+        .with_arguments(&["--tools", "write"])
+        .run();
+    application.send_message("Use write once to write Hello, Shodan! to target/write-scenarios/user_replaces_file/greeting.txt. Report the result.");
+    let request = super::super::support::receive_request(&mut requests).await;
+    super::super::support::send_response_bytes(
+        &request,
+        include_str!("../fixtures/openai/tools/user_replaces_file/response-1.txt"),
+    )
+    .await;
+    let request = super::super::support::receive_request(&mut requests).await;
+    let output = super::super::support::get_tool_output(&request, "write")
+        .as_str()
+        .expect("the result is text");
+    let _screen = application
+        .wait_for_screen(|screen| {
+            super::super::support::read_history(screen).contains("Hello, Shodan!")
+        })
+        .await;
+    super::super::support::send_response_bytes(
+        &request,
+        include_str!("../fixtures/openai/tools/user_replaces_file/response-2.txt"),
+    )
+    .await;
+    application
+        .wait_for_screen(|screen| {
+            super::super::support::read_history(screen).contains("Successfully wrote")
+                && super::super::support::read_bottom_line(screen).contains('⏱')
+        })
+        .await;
     assert_eq!(
         fs::read_to_string(path.join("greeting.txt")).expect("file can be read"),
         "Hello, Shodan!"
@@ -29,8 +104,44 @@ async fn user_replaces_file() {
 async fn user_writes_to_invalid_path() {
     let path = prepare_scenario("write-scenarios", "user_writes_to_invalid_path");
     fs::create_dir_all(path.join("greeting.txt")).expect("directory can be created");
-    let (output, screen) =
-        run_tool_scenario("user_writes_to_invalid_path", "write", "Use write once to write Hello, Shodan! to target/write-scenarios/user_writes_to_invalid_path/greeting.txt. Do not retry if it fails. Report the result.", "Is a directory").await;
+    let (address, mut requests) = super::super::support::RecordedProvider::new()
+        .start_openai()
+        .await;
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path())
+        .with_arguments(&["--tools", "write"])
+        .run();
+    application.send_message("Use write once to write Hello, Shodan! to target/write-scenarios/user_writes_to_invalid_path/greeting.txt. Do not retry if it fails. Report the result.");
+    let request = super::super::support::receive_request(&mut requests).await;
+    super::super::support::send_response_bytes(
+        &request,
+        include_str!("../fixtures/openai/tools/user_writes_to_invalid_path/response-1.txt"),
+    )
+    .await;
+    let request = super::super::support::receive_request(&mut requests).await;
+    let output = super::super::support::get_tool_output(&request, "write")
+        .as_str()
+        .expect("the result is text");
+    let screen = application
+        .wait_for_screen(|screen| {
+            super::super::support::read_history(screen).contains("Is a directory")
+        })
+        .await;
+    super::super::support::send_response_bytes(
+        &request,
+        include_str!("../fixtures/openai/tools/user_writes_to_invalid_path/response-2.txt"),
+    )
+    .await;
+    application
+        .wait_for_screen(|screen| {
+            super::super::support::read_history(screen).contains("The write")
+                && super::super::support::read_bottom_line(screen).contains('⏱')
+        })
+        .await;
     assert!(output.contains("Is a directory"));
     let find_row = |text: &str| {
         (0..screen.area.height)
@@ -66,8 +177,44 @@ async fn user_writes_to_invalid_path() {
 #[tokio::test]
 async fn user_writes_source_file() {
     let path = prepare_scenario("write-scenarios", "user_writes_source_file");
-    let (output, screen) =
-        run_tool_scenario("user_writes_source_file", "write", "Use write once to write fn main() {} to target/write-scenarios/user_writes_source_file/main.rs. Report the result.", "1  fn main()").await;
+    let (address, mut requests) = super::super::support::RecordedProvider::new()
+        .start_openai()
+        .await;
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path())
+        .with_arguments(&["--tools", "write"])
+        .run();
+    application.send_message("Use write once to write fn main() {} to target/write-scenarios/user_writes_source_file/main.rs. Report the result.");
+    let request = super::super::support::receive_request(&mut requests).await;
+    super::super::support::send_response_bytes(
+        &request,
+        include_str!("../fixtures/openai/tools/user_writes_source_file/response-1.txt"),
+    )
+    .await;
+    let request = super::super::support::receive_request(&mut requests).await;
+    let output = super::super::support::get_tool_output(&request, "write")
+        .as_str()
+        .expect("the result is text");
+    let screen = application
+        .wait_for_screen(|screen| {
+            super::super::support::read_history(screen).contains("1  fn main()")
+        })
+        .await;
+    super::super::support::send_response_bytes(
+        &request,
+        include_str!("../fixtures/openai/tools/user_writes_source_file/response-2.txt"),
+    )
+    .await;
+    application
+        .wait_for_screen(|screen| {
+            super::super::support::read_history(screen).contains("Successfully wrote")
+                && super::super::support::read_bottom_line(screen).contains('⏱')
+        })
+        .await;
     assert_eq!(
         fs::read_to_string(path.join("main.rs")).expect("file can be read"),
         "fn main() {}"

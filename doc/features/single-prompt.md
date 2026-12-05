@@ -14,7 +14,7 @@
 ### 1. User submits a prompt
 
 * `greeting.txt` contains `Hello, Shodan!`.
-* User runs Shodan with `--prompt "Read greeting.txt and show its contents."`.
+* User runs Shodan with `--system-prompt blank --tools read --prompt "Read greeting.txt and show its contents."`.
 * The model reads the file and responds.
 * User sees the final response containing `Hello, Shodan!`.
 * Shodan exits successfully.

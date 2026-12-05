@@ -1,80 +1,41 @@
+use crate::features::support::{build_app_snapshot, build_test_app};
 mod model_selection;
 
 use super::support::{
-    RecordedProvider, create_home, read_bottom_line, read_screen, receive_request,
-    run_test_application, send_recorded_response,
+    RecordedProvider, read_bottom_line, read_screen, receive_request, send_recorded_response,
 };
 use crossterm::event::KeyCode;
 use shodan::settings::build_settings;
 
 #[tokio::test]
 async fn user_resumes_session_with_mcp_image_result() {
-    use super::support::{
-        MockedMcp, configure_blender_server, create_openai_home, read_history, recorded_mcp_image,
-        run_test_application_with_server, send_response_bytes,
-    };
+    use super::support::{read_history, recorded_mcp_image};
 
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
+    let home = tempfile::tempdir().expect("the test home can be created");
     let transcript_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/features/fixtures/mcp/blender/character-transcript.jsonl");
     let recorded_image = recorded_mcp_image(&transcript_path);
-    let mocked_mcp = MockedMcp::new(home.path(), &transcript_path);
-    configure_blender_server(home.path(), mocked_mcp.command());
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let application = run_test_application_with_server(settings, 160, 80);
-    application.paste_text("Create a low-poly 3D character model in Blender of the person wearing the pink jacket in tests/features/fixtures/mcp/blender/akira.png, using the image as a reference. Optimize the model for use in a 3D game, with a compact mesh and a recognizable silhouette, outfit, and jacket emblem. Interpret details that aren’t visible in the reference.\n\nSave the model as a .blend file and a preview as a .png file in /tmp/shodan/, and report both file paths.");
-    application.press_key(crossterm::event::KeyCode::Enter);
-
-    for response in [
-        include_str!(
-            "fixtures/openai/mcp/user_creates_character_model_from_reference_image/response-live-1.txt"
-        ),
-        include_str!(
-            "fixtures/openai/mcp/user_creates_character_model_from_reference_image/response-live-2.txt"
-        ),
-        include_str!(
-            "fixtures/openai/mcp/user_creates_character_model_from_reference_image/response-live-3.txt"
-        ),
-        include_str!(
-            "fixtures/openai/mcp/user_creates_character_model_from_reference_image/response-live-4.txt"
-        ),
-        include_str!(
-            "fixtures/openai/mcp/user_creates_character_model_from_reference_image/response-live-5.txt"
-        ),
-    ] {
-        let request = receive_request(&mut requests).await;
-        send_response_bytes(&request, response).await;
-    }
-    let request = receive_request(&mut requests).await;
-    let input = request.body["input"]
-        .as_array()
-        .expect("provider input is available");
-    let call_id = input
-        .iter()
-        .find(|item| item["type"] == "function_call" && item["name"] == "blender_look")
-        .expect("the model calls blender_look")["call_id"]
+    let session =
+        include_str!("fixtures/sessions/user_resumes_session_with_mcp_image_result.jsonl");
+    let response: serde_json::Value =
+        serde_json::from_str(session.lines().nth(2).expect("the saved response exists"))
+            .expect("the saved response is valid");
+    let call_id = response["response"]["tool_calls"][0]["id"]
         .as_str()
-        .expect("call id is available")
-        .to_owned();
-    let result = input
-        .iter()
-        .find(|item| item["type"] == "function_call_output" && item["call_id"] == call_id)
-        .expect("the provider receives the MCP result");
-    assert!(
-        result["output"]
-            .as_array()
-            .is_some_and(|parts| { parts.iter().any(|part| part["type"] == "input_image") })
-    );
-    drop(request);
-    application.stop().await;
-
-    let settings = build_settings(
-        home.path().to_owned(),
-        vec!["--session".to_owned(), "0".to_owned()],
-    )
-    .expect("settings are valid");
-    let mut application = run_test_application_with_server(settings, 160, 80);
+        .expect("the saved tool call has an identifier");
+    super::support::build_app_snapshot(home.path())
+        .build_openai(&address)
+        .build_file(
+            super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl"),
+            session,
+        )
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = super::support::build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .with_terminal_size(160, 80)
+        .run();
     application.press_control_end();
     application
         .wait_for_screen(|screen| {
@@ -115,59 +76,51 @@ async fn user_resumes_session_with_mcp_image_result() {
 #[tokio::test]
 async fn user_resumes_session() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
-    let first_message = format!("{} first message", "long conversation ".repeat(150));
-    application.send_message(&first_message);
-    let request = receive_request(&mut requests).await;
-    send_recorded_response(&request).await;
+    let session_path = super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl");
+    let saved_session = include_str!("fixtures/sessions/user_resumes_session.jsonl");
+    let home = tempfile::tempdir().expect("the test home can be created");
+    super::support::build_app_snapshot(home.path())
+        .build_llama(&address)
+        .build_file(&session_path, saved_session)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = super::support::build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .run();
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
+        .wait_for_screen(|screen| read_screen(screen).contains("restart the game."))
         .await;
-    application.send_message("last saved message");
-    let _request = receive_request(&mut requests).await;
-    application.stop().await;
-    super::support::wait_for_session_unlock(home.path()).await;
-    let current_directory = std::env::current_dir().expect("the project directory is available");
-    let sessions = home.path().join(".shodan/sessions").join(
-        current_directory
-            .strip_prefix("/")
-            .expect("the project directory is absolute"),
-    );
-    assert_eq!(
-        std::fs::read_dir(sessions)
-            .expect("the session directory exists")
-            .filter(|entry| entry.as_ref().is_ok_and(|entry| entry
-                .path()
-                .extension()
-                .is_some_and(|extension| extension == "jsonl")))
-            .count(),
-        1
-    );
-    let settings = build_settings(
-        home.path().to_owned(),
-        vec!["--session".to_owned(), "0".to_owned()],
-    )
-    .expect("settings are valid");
-    let mut application = run_test_application(settings);
-    let screen = application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("llama model"))
-        .await;
-    assert!(read_screen(&screen).contains("last saved message"));
     application.send_message("second message");
     let request = receive_request(&mut requests).await;
     let messages = request.body["messages"]
         .as_array()
         .expect("messages are present");
-    assert_eq!(messages[1]["content"], first_message);
+    let saved_response: serde_json::Value = serde_json::from_str(
+        saved_session
+            .lines()
+            .nth(2)
+            .expect("the saved response exists"),
+    )
+    .expect("the saved response is valid");
+    assert_eq!(
+        messages[1]["content"],
+        super::support::ASTEROIDS_PLAN_PROMPT
+    );
+    assert_eq!(
+        messages[2]["content"],
+        saved_response["response"]["content"]
+    );
     assert_eq!(
         messages.last().expect("the new message is present")["content"],
         "second message"
     );
+    let contents = std::fs::read_to_string(application.get_home_directory().join(session_path))
+        .expect("the resumed session can be read");
+    assert!(contents.starts_with(saved_session));
+    let last_record: serde_json::Value =
+        serde_json::from_str(contents.lines().last().expect("the session has records"))
+            .expect("the last record is valid");
+    assert_eq!(last_record["user_message"]["content"], "second message");
 }
 
 fn saved_session_path(home_directory: &std::path::Path) -> std::path::PathBuf {
@@ -192,12 +145,15 @@ async fn user_recovers_session_after_incomplete_save() {
     use std::io::Write;
 
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
     application.send_message("first message");
     let request = receive_request(&mut requests).await;
     send_recorded_response(&request).await;
@@ -214,12 +170,9 @@ async fn user_recovers_session_after_incomplete_save() {
     write!(file, "{{\"user_message\":{{\"content\":\"incomplete")
         .expect("the interrupted write is simulated");
     drop(file);
-    let settings = build_settings(
-        home.path().to_owned(),
-        vec!["--session".to_owned(), "0".to_owned()],
-    )
-    .expect("the session can be recovered");
-    let mut application = run_test_application(settings);
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .run();
     application.send_message("second message");
     let request = receive_request(&mut requests).await;
     let messages = request.body["messages"]
@@ -241,12 +194,9 @@ async fn user_recovers_session_after_incomplete_save() {
         .await;
     application.stop().await;
     super::support::wait_for_session_unlock(home.path()).await;
-    let settings = build_settings(
-        home.path().to_owned(),
-        vec!["--session".to_owned(), "0".to_owned()],
-    )
-    .expect("the continued session can be resumed");
-    let application = run_test_application(settings);
+    let application = build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .run();
     application.send_message("third message");
     let request = receive_request(&mut requests).await;
     let messages = request.body["messages"]
@@ -271,42 +221,23 @@ async fn user_recovers_session_after_incomplete_save() {
 
 #[tokio::test]
 async fn user_resumes_session_with_interrupted_retries() {
-    use super::support::{read_history, run_test_application_with_size};
-    use std::io::Write;
+    use super::support::read_history;
 
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let application = run_test_application(settings);
-    application.send_message("first request");
-    let _request = receive_request(&mut requests).await;
-    application.stop().await;
-    super::support::wait_for_session_unlock(home.path()).await;
-    let mut file = std::fs::OpenOptions::new()
-        .append(true)
-        .open(saved_session_path(home.path()))
-        .expect("the session is writable");
-    for record in [
-        serde_json::json!({"retry": {"partial_response": {"content": "earlier partial", "thinking": ""}, "error": "earlier retry error", "cost": null}}),
-        serde_json::json!({"failure": {"partial_response": null, "error": "earlier failure", "cost": null}}),
-        serde_json::json!({"user_message": {"content": "second request", "provider": "llama", "model": "model"}}),
-        serde_json::json!({"retry": {"partial_response": {"content": "discarded partial", "thinking": ""}, "error": "successful retry error", "cost": null}}),
-        serde_json::json!({"response": {"content": "completed response", "thinking": "", "tool_calls": [], "provider_items": [], "statistics": {"prompt_tokens": 1, "cached_tokens": 0, "completion_tokens": 1, "usage_available": true, "response_time": null, "cost": null}}}),
-        serde_json::json!({"user_message": {"content": "third request", "provider": "llama", "model": "model"}}),
-        serde_json::json!({"retry": {"partial_response": {"content": "pending partial", "thinking": ""}, "error": "pending retry error", "cost": null}}),
-    ] {
-        writeln!(file, "{record}").expect("the session transition is written");
-    }
-    drop(file);
-    let settings = build_settings(
-        home.path().to_owned(),
-        ["--session", "0"].map(str::to_owned),
-    )
-    .expect("the session can be resumed");
-    let mut application = run_test_application_with_size(settings, 160, 80);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    let session = super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl");
+    super::support::build_app_snapshot(home.path())
+        .build_llama(&address)
+        .build_file(
+            session,
+            include_str!("fixtures/sessions/user_resumes_session_with_interrupted_retries.jsonl"),
+        )
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = super::support::build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .with_terminal_size(160, 80)
+        .run();
     let screen = application
         .wait_for_screen(|screen| read_history(screen).contains("pending retry error"))
         .await;
@@ -314,13 +245,13 @@ async fn user_resumes_session_with_interrupted_retries() {
     assert!(history.contains("earlier partial"));
     assert!(history.contains("earlier retry error"));
     assert!(history.contains("successful retry error"));
-    assert!(history.contains("completed response"));
+    assert!(history.contains("Hello! How can I help you today?"));
     assert!(history.contains("pending partial"));
     assert!(!history.contains("discarded partial"));
     application.send_message("continue");
     let request = receive_request(&mut requests).await;
     let messages = request.body["messages"].to_string();
-    assert!(messages.contains("completed response"));
+    assert!(messages.contains("Hello! How can I help you today?"));
     assert!(!messages.contains("pending partial"));
     assert!(!messages.contains("retry error"));
 }
@@ -328,13 +259,13 @@ async fn user_resumes_session_with_interrupted_retries() {
 #[tokio::test]
 async fn user_selects_older_session() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(
-        serde_json::json!({"default_provider":"llama", "providers":{"llama":{"address":address, "default_model":"model", "models":[{"name":"model"}]}}}),
-    );
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({"default_provider":"llama", "providers":{"llama":{"address":address, "default_model":"model", "models":[{"name":"model"}]}}}))
+        .write()
+        .expect("the application snapshot can be written");
     for message in ["first message", "second message"] {
-        let settings =
-            build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-        let mut application = run_test_application(settings);
+        let mut application = build_test_app(home.path()).run();
         application.send_message(message);
         let request = receive_request(&mut requests).await;
         send_recorded_response(&request).await;
@@ -344,12 +275,9 @@ async fn user_selects_older_session() {
         application.stop().await;
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
-    let settings = build_settings(
-        home.path().to_owned(),
-        vec!["--session".to_owned(), "1".to_owned()],
-    )
-    .expect("settings are valid");
-    let mut application = run_test_application(settings);
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--session", "1"])
+        .run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("llama model"))
         .await;
@@ -367,12 +295,9 @@ async fn user_selects_older_session() {
         .await;
     application.stop().await;
     super::support::wait_for_session_unlock(home.path()).await;
-    let settings = build_settings(
-        home.path().to_owned(),
-        vec!["--session".to_owned(), "0".to_owned()],
-    )
-    .expect("settings are valid");
-    let mut application = run_test_application(settings);
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("llama model"))
         .await;
@@ -393,14 +318,33 @@ async fn user_selects_older_session() {
     );
 }
 
+fn assert_project_session_count(home: &std::path::Path, project: &std::path::Path) {
+    let directory = home
+        .join(".shodan/sessions")
+        .join(project.strip_prefix("/").expect("project path is absolute"));
+    assert_eq!(
+        std::fs::read_dir(directory)
+            .expect("the project sessions exist")
+            .filter(|entry| entry.as_ref().is_ok_and(|entry| entry
+                .path()
+                .extension()
+                .is_some_and(|extension| extension == "jsonl")))
+            .count(),
+        1
+    );
+}
+
 #[tokio::test]
 async fn user_resumes_project_session_with_its_prompt_model_and_tool_results() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(
-        serde_json::json!({"default_provider":"llama", "providers":{"llama":{"address":address, "default_model":"model", "models":[{"name":"model"}, {"name":"another"}]}}}),
-    );
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({"default_provider":"llama", "providers":{"llama":{"address":address, "default_model":"model", "models":[{"name":"model"}, {"name":"another"}]}}}))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--tools", "read"])
+        .run();
     application.press_control_key(' ');
     application
         .wait_for_screen(|screen| {
@@ -434,28 +378,11 @@ async fn user_resumes_project_session_with_its_prompt_model_and_tool_results() {
     assert!(process.wait().await.expect("Shodan exits").success());
     let project_directory = std::env::current_dir().expect("the project directory exists");
     for directory in [&project_directory, &other_project] {
-        let directory = home.path().join(".shodan/sessions").join(
-            directory
-                .strip_prefix("/")
-                .expect("project path is absolute"),
-        );
-        assert_eq!(
-            std::fs::read_dir(directory)
-                .expect("the project sessions exist")
-                .filter(|entry| entry.as_ref().is_ok_and(|entry| entry
-                    .path()
-                    .extension()
-                    .is_some_and(|extension| extension == "jsonl")))
-                .count(),
-            1
-        );
+        assert_project_session_count(home.path(), directory);
     }
-    let settings = build_settings(
-        home.path().to_owned(),
-        vec!["--session".to_owned(), "0".to_owned()],
-    )
-    .expect("settings are valid");
-    let mut application = run_test_application(settings);
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .run();
     application
         .wait_for_screen(|screen| {
             read_screen(screen).starts_with("╰─ blank ")
@@ -500,9 +427,11 @@ async fn user_resumes_project_session_with_its_prompt_model_and_tool_results() {
 #[tokio::test]
 async fn user_selects_unavailable_session() {
     let (address, _requests) = RecordedProvider::new().start().await;
-    let home = create_home(
-        serde_json::json!({"default_provider":"llama", "providers":{"llama":{"address":address, "default_model":"model", "models":[{"name":"model"}]}}}),
-    );
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({"default_provider":"llama", "providers":{"llama":{"address":address, "default_model":"model", "models":[{"name":"model"}]}}}))
+        .write()
+        .expect("the application snapshot can be written");
     let error = build_settings(
         home.path().to_owned(),
         vec!["--session".to_owned(), "8".to_owned()],
@@ -515,9 +444,11 @@ async fn user_selects_unavailable_session() {
 #[tokio::test]
 async fn user_resumes_active_session() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(
-        serde_json::json!({"default_provider":"llama", "providers":{"llama":{"address":address, "default_model":"model", "models":[{"name":"model"}]}}}),
-    );
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({"default_provider":"llama", "providers":{"llama":{"address":address, "default_model":"model", "models":[{"name":"model"}]}}}))
+        .write()
+        .expect("the application snapshot can be written");
     let mut first_process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
         .current_dir(home.path())
         .env("HOME", home.path())

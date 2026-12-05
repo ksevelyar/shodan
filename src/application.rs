@@ -56,7 +56,7 @@ pub struct Application {
     pub(crate) response_started: Option<Instant>,
     pub(crate) retry_delays: Vec<std::time::Duration>,
     pub(crate) pending_tool_calls: std::collections::VecDeque<crate::tools::ToolCall>,
-    home_directory: std::path::PathBuf,
+    state_directory: std::path::PathBuf,
     pub(crate) mode: Mode,
     pub(crate) pending_authorization: Option<mpsc::UnboundedSender<String>>,
     pub(crate) clipboard_command: Option<Vec<String>>,
@@ -87,7 +87,7 @@ pub async fn build(
     };
     let mut providers = providers::Providers::build(settings.provider, settings.other_providers)?;
     let mut session = Session::build(
-        &settings.home_directory,
+        &settings.state_directory,
         settings.selected_session,
         selection,
         settings.system_prompts,
@@ -110,7 +110,7 @@ pub async fn build(
         response_started: None,
         retry_delays: settings.retry_delays,
         pending_tool_calls: std::collections::VecDeque::new(),
-        home_directory: settings.home_directory,
+        state_directory: settings.state_directory,
         clipboard_command: settings.clipboard_command,
         mcp_servers: crate::mcp::Servers::default(),
         tools: crate::tools::Tools::new(settings.webpage_proxy),
@@ -229,7 +229,7 @@ where
         if matches!(application.mode, Mode::OpenaiLogin) {
             let (sender, input) = mpsc::unbounded_channel();
             application.pending_authorization = Some(sender);
-            let home_directory = application.home_directory.clone();
+            let state_directory = application.state_directory.clone();
             let clipboard_command = application.clipboard_command.clone();
             let event_sender = application.event_sender.clone();
             let connection = application
@@ -245,7 +245,7 @@ where
                 .to_owned();
             application.active_request = Some(tokio::spawn(async move {
                 let result = providers::perform_openai_login(
-                    &home_directory,
+                    &state_directory,
                     input,
                     &event_sender,
                     &connection,
@@ -282,7 +282,7 @@ where
         Some(interface::Action::Exit) => return Ok(true),
         Some(interface::Action::EditInput) => interface::edit_input(interface).await?,
         Some(interface::Action::PrepareHandoff) => {
-            match crate::handoff::read(&application.home_directory) {
+            match crate::handoff::read(&application.state_directory) {
                 Ok(request) => {
                     let request = request.trim_end();
                     if !request.is_empty() {

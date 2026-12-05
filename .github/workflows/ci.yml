@@ -37,3 +37,5 @@ jobs:
         run: nix develop --command cargo clippy --all-features --workspace --all-targets -- -D warnings
       - name: Run tests
         run: nix develop --command cargo test --all-features --workspace
+      - name: Run benchmarks
+        run: nix develop --command cargo bench --all-features --workspace

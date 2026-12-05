@@ -1,10 +1,9 @@
+use crate::features::support::{build_app_snapshot, build_test_app};
 use std::fmt::Write as _;
 
-use shodan::settings::build_settings;
-
 use super::super::support::{
-    RecordedProvider, create_home, read_bottom_line, read_history, read_screen,
-    receive_request_or_error, run_test_application, send_response_bytes,
+    RecordedProvider, read_bottom_line, read_history, read_screen, receive_request_or_error,
+    send_response_bytes,
 };
 
 fn inkling_server() -> RecordedProvider {
@@ -52,10 +51,14 @@ fn assert_command_and_result_are_visible(screen: &ratatui::buffer::Buffer) {
 #[tokio::test]
 async fn user_reads_full_command_output() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = super::super::support::create_openai_home(&address);
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let application = build_test_app(home.path())
+        .with_arguments(&["--tools", "bash"])
+        .run();
     application.send_message("Run the command and report whether output was truncated.");
     let request = super::super::support::receive_request(&mut requests).await;
     send_response_bytes(
@@ -95,10 +98,14 @@ async fn user_reads_full_command_output() {
 #[tokio::test]
 async fn user_reads_end_of_long_command_output() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = super::super::support::create_openai_home(&address);
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let application = build_test_app(home.path())
+        .with_arguments(&["--tools", "bash"])
+        .run();
     application.send_message("Run seq 1 1200 and report whether output was truncated.");
     let request = super::super::support::receive_request(&mut requests).await;
     send_response_bytes(
@@ -148,28 +155,32 @@ async fn user_runs_command() {
         )
         .start()
         .await;
-    let home = create_home(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {
-                "address": address,
-                "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
-                "models": [
-                    {
-                        "name": "Inkling-2-Mini-UD-IQ3_XXS",
-                        "thinking_level": "low"
-                    },
-                    {
-                        "name": "Qwen3.8-27B-UD-IQ4_XS",
-                        "thinking_level": "low"
-                    }
-                ]
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
+            "default_provider": "llama",
+            "providers": {
+                "llama": {
+                    "address": address,
+                    "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                    "models": [
+                        {
+                            "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                            "thinking_level": "low"
+                        },
+                        {
+                            "name": "Qwen3.8-27B-UD-IQ4_XS",
+                            "thinking_level": "low"
+                        }
+                    ]
+                }
             }
-        }
-    }));
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+        }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path())
+        .with_arguments(&["--tools", "bash"])
+        .run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
         .await;
@@ -262,28 +273,32 @@ async fn user_is_informed_when_command_fails() {
         )
         .start()
         .await;
-    let home = create_home(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {
-                "address": address,
-                "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
-                "models": [
-                    {
-                        "name": "Inkling-2-Mini-UD-IQ3_XXS",
-                        "thinking_level": "low"
-                    },
-                    {
-                        "name": "Qwen3.8-27B-UD-IQ4_XS",
-                        "thinking_level": "low"
-                    }
-                ]
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
+            "default_provider": "llama",
+            "providers": {
+                "llama": {
+                    "address": address,
+                    "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                    "models": [
+                        {
+                            "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                            "thinking_level": "low"
+                        },
+                        {
+                            "name": "Qwen3.8-27B-UD-IQ4_XS",
+                            "thinking_level": "low"
+                        }
+                    ]
+                }
             }
-        }
-    }));
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+        }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path())
+        .with_arguments(&["--tools", "bash"])
+        .run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
         .await;

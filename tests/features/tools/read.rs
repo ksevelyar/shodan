@@ -1,16 +1,12 @@
+use crate::features::support::{build_app_snapshot, build_test_app};
 use crossterm::event::{MouseButton, MouseEventKind};
-use shodan::settings::build_settings;
 
 use super::{
-    super::support::{read_tool_history, send_scenario_response},
-    super::{
-        support::create_openai_home,
-        support::{
-            RecordedProvider, create_home, read_bottom_line, read_history, read_screen,
-            receive_request, receive_request_or_error, run_test_application,
-            run_test_application_with_size, send_response_bytes,
-        },
+    super::support::{
+        RecordedProvider, read_bottom_line, read_history, read_screen, receive_request,
+        receive_request_or_error, send_response_bytes,
     },
+    super::support::{read_tool_history, send_scenario_response},
 };
 
 fn get_last_read_result(request: &super::super::support::CapturedRequest) -> &str {
@@ -33,10 +29,14 @@ async fn user_continues_reading_large_file() {
     let content = "hello\n".repeat(1002);
     std::fs::write(path, &content).expect("the file can be written");
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--tools", "read"])
+        .run();
     application.send_message("Read the entire large file.");
     let request = receive_request(&mut requests).await;
     send_response_bytes(
@@ -71,10 +71,14 @@ async fn user_continues_reading_long_line() {
     let content = format!("{}\n", "é".repeat(11000));
     std::fs::write(path, &content).expect("the file can be written");
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let application = build_test_app(home.path())
+        .with_arguments(&["--tools", "read"])
+        .run();
     application.send_message("Read the entire long line.");
     let request = receive_request(&mut requests).await;
     send_response_bytes(
@@ -146,17 +150,22 @@ async fn select_read_result(application: &mut super::super::support::TestApplica
 #[tokio::test]
 async fn user_reads_file() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(
-        serde_json::json!({"default_provider":"llama", "providers": {"llama": {
-            "address": address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [
-                {"name":"Inkling-2-Mini-UD-IQ3_XXS", "thinking_level":"low"},
-                {"name":"Qwen3.8-27B-UD-IQ4_XS", "thinking_level":"low"}
-            ]
-        }}}),
-    );
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(
+            serde_json::json!({"default_provider":"llama", "providers": {"llama": {
+                "address": address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [
+                    {"name":"Inkling-2-Mini-UD-IQ3_XXS", "thinking_level":"low"},
+                    {"name":"Qwen3.8-27B-UD-IQ4_XS", "thinking_level":"low"}
+                ]
+            }}}),
+        )
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path())
+        .with_arguments(&["--tools", "read"])
+        .build_clipboard_command(vec!["true".to_owned()])
+        .run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
         .await;
@@ -187,16 +196,13 @@ async fn user_reads_file() {
     let calls = assistant["tool_calls"]
         .as_array()
         .expect("the model returned tool calls");
-    let expected_tool_results: &[&str] = &["Hello, Shodan!"];
     for call in calls {
         let tool_result = messages
             .iter()
             .find(|message| message["role"] == "tool" && message["tool_call_id"] == call["id"])
             .expect("the conversation contains the result for the tool call");
         let tool_content = tool_result["content"].as_str().expect("the result is text");
-        for expected in expected_tool_results {
-            assert!(tool_content.contains(expected), "{tool_content}");
-        }
+        assert!(tool_content.contains("Hello, Shodan!"), "{tool_content}");
     }
     let tool_path = expected_arguments["path"]
         .as_str()
@@ -236,13 +242,10 @@ async fn user_reads_file() {
         .wait_for_screen(|screen| !read_tool_history(screen).contains("1  Hello, Shodan!"))
         .await;
     send_scenario_response(&second_request, "user_reads_file", 2).await;
-    let expected_responses: &[&str] = &["The exact contents", "Hello, Shodan!"];
     application
         .wait_for_screen(|screen| {
             let screen = read_screen(screen);
-            expected_responses
-                .iter()
-                .all(|expected| screen.contains(expected))
+            screen.contains("The exact contents") && screen.contains("Hello, Shodan!")
         })
         .await;
 }
@@ -250,10 +253,15 @@ async fn user_reads_file() {
 #[tokio::test]
 async fn user_reads_multiple_files() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application_with_size(settings, 120, 1400);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--tools", "read"])
+        .with_terminal_size(120, 1400)
+        .run();
     application.send_message("what do you think is biggest tech debt? write plan with all details");
     let request = receive_request(&mut requests).await;
     send_response_bytes(
@@ -300,17 +308,22 @@ async fn user_reads_multiple_files() {
 #[tokio::test]
 async fn user_reads_part_of_file() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(
-        serde_json::json!({"default_provider":"llama", "providers": {"llama": {
-            "address": address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [
-                {"name":"Inkling-2-Mini-UD-IQ3_XXS", "thinking_level":"low"},
-                {"name":"Qwen3.8-27B-UD-IQ4_XS", "thinking_level":"low"}
-            ]
-        }}}),
-    );
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(
+            serde_json::json!({"default_provider":"llama", "providers": {"llama": {
+                "address": address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [
+                    {"name":"Inkling-2-Mini-UD-IQ3_XXS", "thinking_level":"low"},
+                    {"name":"Qwen3.8-27B-UD-IQ4_XS", "thinking_level":"low"}
+                ]
+            }}}),
+        )
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path())
+        .with_arguments(&["--tools", "read"])
+        .build_clipboard_command(vec!["true".to_owned()])
+        .run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
         .await;
@@ -385,10 +398,15 @@ async fn user_reads_part_of_file() {
 #[tokio::test]
 async fn user_scrolls_through_file_read_and_aborts_response() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--tools", "read"])
+        .build_clipboard_command(vec!["true".to_owned()])
+        .run();
     application.send_message("what do you think is biggest tech debt? write plan with all details");
     let request = receive_request(&mut requests).await;
     send_response_bytes(
@@ -462,10 +480,15 @@ async fn user_scrolls_through_file_read_and_aborts_response() {
 #[tokio::test]
 async fn user_reads_source_file() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--tools", "read"])
+        .build_clipboard_command(vec!["true".to_owned()])
+        .run();
     application.send_message("Read tests/features/fixtures/tools/user_reads_source_file/fibonacci.rs using the read tool and show its exact contents.");
     let request = receive_request(&mut requests).await;
     send_response_bytes(
@@ -537,17 +560,21 @@ async fn user_reads_source_file() {
 #[tokio::test]
 async fn user_reads_nonexistent_file() {
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(
-        serde_json::json!({"default_provider":"llama", "providers": {"llama": {
-            "address": address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [
-                {"name":"Inkling-2-Mini-UD-IQ3_XXS", "thinking_level":"low"},
-                {"name":"Qwen3.8-27B-UD-IQ4_XS", "thinking_level":"low"}
-            ]
-        }}}),
-    );
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(
+            serde_json::json!({"default_provider":"llama", "providers": {"llama": {
+                "address": address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [
+                    {"name":"Inkling-2-Mini-UD-IQ3_XXS", "thinking_level":"low"},
+                    {"name":"Qwen3.8-27B-UD-IQ4_XS", "thinking_level":"low"}
+                ]
+            }}}),
+        )
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path())
+        .with_arguments(&["--tools", "read"])
+        .run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
         .await;
@@ -619,10 +646,15 @@ async fn user_asks_model_to_describe_image_with_one_word() {
     use base64::Engine;
 
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--tools", "read"])
+        .build_clipboard_command(vec!["true".to_owned()])
+        .run();
     let path = "tests/features/fixtures/mcp/blender/describe-image-with-one-word.png";
     application.send_message(&format!(
         "Read {path} using the read tool and describe the image in one word."
@@ -700,10 +732,15 @@ async fn verify_converted_image(
     use image::GenericImageView;
 
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--tools", "read"])
+        .build_clipboard_command(vec!["true".to_owned()])
+        .run();
     application.send_message(&format!(
         "Read {path} using the read tool and describe the image in one word."
     ));
@@ -822,9 +859,14 @@ async fn user_asks_model_to_read_image_exceeding_dimension_limit() {
 
 async fn verify_image_limit_error(path: &std::path::Path, response: &str, expected_error: &str) {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--tools", "read"])
+        .run();
     application.send_message(&format!(
         "Read {} using the read tool and describe the image.",
         path.display()

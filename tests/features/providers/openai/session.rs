@@ -1,42 +1,28 @@
+use crate::features::support::{build_app_snapshot, build_test_app};
 use crossterm::event::KeyCode;
-use shodan::settings::build_settings;
 
 use super::super::super::support::{
-    RecordedProvider, create_openai_home, read_bottom_line, read_history, receive_request,
-    run_test_application, send_response_bytes, wait_for_tool_process_death,
-    wait_for_tool_process_start,
+    RecordedProvider, read_bottom_line, read_history, receive_request, send_response_bytes,
+    wait_for_tool_process_death, wait_for_tool_process_start,
 };
 
 #[tokio::test]
 async fn user_views_openai_context_usage_after_restoring_session_and_switching_model() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
-    application.send_message("Greet me");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(&request, include_str!("../../fixtures/openai/chat.txt")).await;
-    application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑13 ↓8 CH0% CX0%/272k"))
-        .await;
-    application.send_message("Continue");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!("../../fixtures/openai/continuation.txt"),
-    )
-    .await;
-    application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑46 ↓16 CH0% CX0%/272k"))
-        .await;
-    application.stop().await;
-    super::super::super::support::wait_for_session_unlock(home.path()).await;
-    let settings = build_settings(
-        home.path().to_owned(),
-        ["--session", "0"].map(str::to_owned),
-    )
-    .expect("session can be restored");
-    let mut application = run_test_application(settings);
+    let (address, _requests) = RecordedProvider::new().start_openai().await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    let session =
+        super::super::super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl");
+    super::super::super::support::build_app_snapshot(home.path())
+        .build_openai(&address)
+        .build_file(
+            session,
+            include_str!("../../fixtures/sessions/user_restores_openai_context_usage.jsonl"),
+        )
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = super::super::super::support::build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("↑46 ↓16 CH0% CX0%/272k"))
         .await;
@@ -52,10 +38,12 @@ async fn user_views_openai_context_usage_after_restoring_session_and_switching_m
 #[tokio::test]
 async fn user_chats_with_default_openai_model() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
     application.send_message("Greet me");
     let request = receive_request(&mut requests).await;
     assert_eq!(request.body["model"], "gpt-6.1-terra");
@@ -66,12 +54,7 @@ async fn user_chats_with_default_openai_model() {
         .iter()
         .map(|tool| tool["name"].as_str().expect("tool has a name"))
         .collect();
-    assert_eq!(
-        tool_names,
-        [
-            "bash", "edit", "fetch", "find", "grep", "ls", "read", "write"
-        ]
-    );
+    assert_eq!(tool_names.len(), 0);
     assert_eq!(request.body["store"], false);
     assert_eq!(request.body["stream"], true);
     assert_eq!(request.body["reasoning"]["effort"], "high");
@@ -109,10 +92,14 @@ fn get_session_identifier(request: &super::super::super::support::CapturedReques
 #[tokio::test]
 async fn user_continues_openai_conversation_with_tool() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--tools", "read"])
+        .run();
     application.send_message("Read the greeting file");
     let request = receive_request(&mut requests).await;
     let identifier = get_session_identifier(&request);
@@ -144,9 +131,14 @@ async fn user_continues_openai_conversation_with_tool() {
 #[tokio::test]
 async fn user_aborts_running_command() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--tools", "bash"])
+        .run();
     application.send_message(
         "Use the bash tool to run exactly this command: sleep 31. After it finishes, say done.",
     );
@@ -170,12 +162,9 @@ async fn user_aborts_running_command() {
     wait_for_tool_process_death("sleep 31").await;
     application.stop().await;
     super::super::super::support::wait_for_session_unlock(home.path()).await;
-    let settings = build_settings(
-        home.path().to_owned(),
-        ["--session", "0"].map(str::to_owned),
-    )
-    .expect("the saved session can be selected");
-    let mut application = run_test_application(settings);
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .run();
     application
         .wait_for_screen(|screen| read_history(screen).contains(interruption))
         .await;
@@ -204,10 +193,12 @@ async fn user_aborts_running_command() {
 #[tokio::test]
 async fn user_resumes_openai_conversation() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
     application.send_message("Greet me");
     let request = receive_request(&mut requests).await;
     let identifier = get_session_identifier(&request);
@@ -217,12 +208,9 @@ async fn user_resumes_openai_conversation() {
         .await;
     application.stop().await;
     super::super::super::support::wait_for_session_unlock(home.path()).await;
-    let settings = build_settings(
-        home.path().to_owned(),
-        ["--session", "0"].map(str::to_owned),
-    )
-    .expect("the saved session can be selected");
-    let application = run_test_application(settings);
+    let application = build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .run();
     application.send_message("Continue");
     let request = receive_request(&mut requests).await;
     assert_eq!(get_session_identifier(&request), identifier);
@@ -236,12 +224,14 @@ async fn user_resumes_openai_conversation() {
 #[tokio::test]
 async fn user_starts_separate_openai_sessions() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
     let mut identifiers = Vec::new();
     for message in ["First conversation", "Second conversation"] {
-        let settings =
-            build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-        let mut application = run_test_application(settings);
+        let mut application = build_test_app(home.path()).run();
         application.send_message(message);
         let request = receive_request(&mut requests).await;
         identifiers.push(get_session_identifier(&request));
@@ -257,10 +247,12 @@ async fn user_starts_separate_openai_sessions() {
 #[tokio::test]
 async fn user_cycles_to_luna() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
     application.press_control_key(' ');
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("openai gpt-6-luna max"))
@@ -278,10 +270,12 @@ async fn user_cycles_to_luna() {
 #[tokio::test]
 async fn user_watches_openai_thinking() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
     application.send_message("Solve the puzzle");
     let request = receive_request(&mut requests).await;
     let response = include_str!("../../fixtures/openai/thinking.txt");
@@ -322,10 +316,12 @@ async fn user_watches_openai_thinking() {
 #[tokio::test]
 async fn user_watches_separate_openai_thinking_blocks() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
     application.send_message("Check line breaks");
     let request = receive_request(&mut requests).await;
     send_response_bytes(
@@ -364,10 +360,12 @@ async fn user_watches_separate_openai_thinking_blocks() {
 #[tokio::test]
 async fn user_continues_after_openai_thinking() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
     application.send_message("Solve the puzzle");
     let request = receive_request(&mut requests).await;
     send_response_bytes(&request, include_str!("../../fixtures/openai/thinking.txt")).await;
@@ -399,10 +397,14 @@ async fn user_continues_after_openai_thinking() {
 #[tokio::test]
 async fn user_uses_tool_with_openai() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--tools", "read"])
+        .run();
     application.send_message("Read the greeting file");
     let request = receive_request(&mut requests).await;
     send_response_bytes(
@@ -438,10 +440,12 @@ async fn user_uses_tool_with_openai() {
 #[tokio::test]
 async fn user_views_openai_usage() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
     application.send_message("Greet me");
     let request = receive_request(&mut requests).await;
     send_response_bytes(&request, include_str!("../../fixtures/openai/chat.txt")).await;

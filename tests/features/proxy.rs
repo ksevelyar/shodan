@@ -1,3 +1,4 @@
+use crate::features::support::build_test_app;
 use std::time::Duration;
 
 use serde_json::json;
@@ -6,16 +7,14 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use super::support::{
     LOGIN_PORT, RecordedProvider, read_bottom_line, read_history, receive_request,
-    run_test_application, send_response_bytes,
+    send_response_bytes,
 };
 
 #[tokio::test]
 async fn user_starts_with_default_proxy() {
     let home_directory = std::env::temp_dir().join(format!("shodan-home-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&home_directory).expect("the home directory can be created");
-    let mut application = run_test_application(
-        build_settings(home_directory.clone(), Vec::new()).expect("the settings can be built"),
-    );
+    let mut application = build_test_app(&home_directory).run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
         .await;
@@ -66,9 +65,7 @@ async fn user_connects_to_local_server_while_openai_uses_proxy() {
         configuration.to_string(),
     )
     .expect("the configuration can be written");
-    let mut application = run_test_application(
-        build_settings(home_directory.clone(), Vec::new()).expect("the settings can be built"),
-    );
+    let mut application = build_test_app(&home_directory).run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
         .await;
@@ -180,9 +177,7 @@ async fn user_connects_to_llama_through_proxy() {
         configuration.to_string(),
     )
     .expect("the configuration can be written");
-    let mut application = run_test_application(
-        build_settings(home_directory.clone(), Vec::new()).expect("the settings can be built"),
-    );
+    let mut application = build_test_app(&home_directory).run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
         .await;
@@ -287,13 +282,10 @@ async fn user_sees_proxy_connection_error() {
             .expect("the proxy reports a connection error");
         (hostname, u16::from_be_bytes(port))
     });
-    let mut application = run_test_application(
-        build_settings(
-            home_directory.clone(),
-            ["login", "openai"].map(str::to_owned),
-        )
-        .expect("the settings can be built"),
-    );
+    let mut application = build_test_app(&home_directory)
+        .with_arguments(&["login", "openai"])
+        .build_clipboard_command(vec!["true".to_owned()])
+        .run();
     let screen = application
         .wait_for_screen(|screen| read_history(screen).contains("auth.openai.com"))
         .await;
@@ -356,9 +348,7 @@ async fn user_connects_with_existing_configuration() {
     .to_string();
     let path = configuration_directory.join("settings.json");
     std::fs::write(&path, &configuration).expect("the configuration can be written");
-    let mut application = run_test_application(
-        build_settings(home_directory.clone(), Vec::new()).expect("the settings can be built"),
-    );
+    let mut application = build_test_app(&home_directory).run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
         .await;

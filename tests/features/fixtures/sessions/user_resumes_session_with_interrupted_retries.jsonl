@@ -1,0 +1,9 @@
+{"system_message":{"system_prompt_name":"blank","content":"","tools":[],"mcp_servers":[]}}
+{"user_message":{"content":"first request","provider":"llama","model":"model"}}
+{"retry":{"partial_response":{"content":"earlier partial","thinking":""},"error":"earlier retry error","cost":null}}
+{"failure":{"partial_response":null,"error":"earlier failure","cost":null}}
+{"user_message":{"content":"second request","provider":"llama","model":"model"}}
+{"retry":{"partial_response":{"content":"discarded partial","thinking":""},"error":"successful retry error","cost":null}}
+{"response":{"content":"Hello! How can I help you today?","thinking":"","tool_calls":[],"provider_items":[],"statistics":{"prompt_tokens":1,"cached_tokens":0,"completion_tokens":1,"usage_available":true,"response_time":null,"cost":null}}}
+{"user_message":{"content":"third request","provider":"llama","model":"model"}}
+{"retry":{"partial_response":{"content":"pending partial","thinking":""},"error":"pending retry error","cost":null}}

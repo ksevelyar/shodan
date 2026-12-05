@@ -117,7 +117,7 @@ pub(crate) enum Mode {
 }
 
 pub struct ApplicationSettings {
-    pub(crate) home_directory: PathBuf,
+    pub(crate) state_directory: PathBuf,
     pub(crate) provider: ProviderSettings,
     pub(crate) other_providers: Vec<ProviderSettings>,
     pub(crate) record: bool,
@@ -132,11 +132,6 @@ pub struct ApplicationSettings {
 }
 
 impl ApplicationSettings {
-    pub fn with_retry_delays(mut self, delays: Vec<std::time::Duration>) -> Self {
-        self.retry_delays = delays;
-        self
-    }
-
     pub fn with_clipboard_command(mut self, command: Vec<String>) -> Self {
         self.clipboard_command = Some(command);
         self
@@ -157,6 +152,7 @@ pub enum CommandLine {
 
 #[derive(Default)]
 pub struct Arguments {
+    state: Option<PathBuf>,
     provider: Option<String>,
     model: Option<String>,
     record: bool,
@@ -164,11 +160,26 @@ pub struct Arguments {
     prompt: Option<String>,
     session_number: Option<usize>,
     system_prompt: Option<String>,
+    tools: Option<Vec<String>>,
+    mcp: Option<Vec<String>>,
 }
 
 fn validate_arguments(arguments: &Arguments) -> Result<(), ApplicationError> {
-    if arguments.session_number.is_some() && arguments.system_prompt.is_some() {
-        return Err(ApplicationError::Arguments("--system-prompt cannot be combined with --session because overriding a saved session's prompt could invalidate its cache".to_owned()));
+    if arguments.session_number.is_some() {
+        let conflict = if arguments.system_prompt.is_some() {
+            Some(("--system-prompt", "the system prompt"))
+        } else if arguments.tools.is_some() {
+            Some(("--tools", "tools"))
+        } else if arguments.mcp.is_some() {
+            Some(("--mcp", "MCP servers"))
+        } else {
+            None
+        };
+        if let Some((option, selection)) = conflict {
+            return Err(ApplicationError::Arguments(format!(
+                "{option} cannot be combined with --session because changing {selection} would cause a cache miss. Resume the session, ask the model to summarize it, and start a new session."
+            )));
+        }
     }
     if arguments.login && arguments.session_number.is_some() {
         return Err(ApplicationError::Arguments(
@@ -183,9 +194,40 @@ fn validate_arguments(arguments: &Arguments) -> Result<(), ApplicationError> {
     Ok(())
 }
 
+fn validate_tool_selections(
+    arguments: &Arguments,
+    settings: &Settings,
+) -> Result<(), ApplicationError> {
+    if let Some(tools) = &arguments.tools {
+        for name in tools {
+            if !crate::tools::is_builtin(name) {
+                return Err(ApplicationError::Arguments(format!(
+                    "Unknown built-in tool: {name}"
+                )));
+            }
+        }
+    }
+    if let Some(servers) = &arguments.mcp {
+        let mut selected = std::collections::BTreeSet::new();
+        for name in servers {
+            if !settings.mcp.contains_key(name) {
+                return Err(ApplicationError::Arguments(format!(
+                    "Unknown MCP server: {name}"
+                )));
+            }
+            if !selected.insert(name) {
+                return Err(ApplicationError::Arguments(format!(
+                    "Duplicate MCP server: {name}"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
 #[doc = "# Errors\nReturns an error if arguments or configuration are invalid."]
 pub fn build_settings(
-    home_directory: PathBuf,
+    mut home_directory: PathBuf,
     arguments: impl IntoIterator<Item = String>,
 ) -> Result<ApplicationSettings, ApplicationError> {
     let CommandLine::Run(arguments) = parse_command_line(arguments)? else {
@@ -193,19 +235,23 @@ pub fn build_settings(
             "help and version do not start the application".to_owned(),
         ));
     };
+    home_directory.push(".shodan");
     build_settings_from_arguments(home_directory, arguments)
 }
 
 #[doc = "# Errors\nReturns an error if arguments or configuration are invalid."]
 pub fn build_settings_from_arguments(
-    home_directory: PathBuf,
+    state_directory: PathBuf,
     arguments: Arguments,
 ) -> Result<ApplicationSettings, ApplicationError> {
     validate_arguments(&arguments)?;
-    let settings = load_settings(&home_directory).map_err(|error| {
+    let state_directory = arguments.state.clone().unwrap_or(state_directory);
+    let settings = load_settings(&state_directory).map_err(|error| {
         ApplicationError::Configuration(format!("Failed to load configuration: {error}"))
     })?;
-    let system_prompts = SystemPrompts::load(&home_directory, &settings.mcp)?;
+    validate_tool_selections(&arguments, &settings)?;
+    let mut system_prompts = SystemPrompts::load(&state_directory, &settings.mcp)?;
+    system_prompts.override_selections(arguments.tools.as_deref(), arguments.mcp.as_deref());
     if let Some(name) = &arguments.system_prompt
         && system_prompts.get_position(name).is_none()
     {
@@ -215,7 +261,7 @@ pub fn build_settings_from_arguments(
     }
     let selected_session = arguments
         .session_number
-        .map(|number| Session::select_saved_session(&home_directory, number))
+        .map(|number| Session::select_saved_session(&state_directory, number))
         .transpose()?;
     let saved_selection = selected_session
         .as_ref()
@@ -257,7 +303,7 @@ pub fn build_settings_from_arguments(
                     ApplicationError::Configuration(format!("Invalid provider selection: {error}"))
                 })?;
             other_providers.push(ProviderSettings {
-                home_directory: home_directory.clone(),
+                state_directory: state_directory.clone(),
                 proxy: settings
                     .proxy
                     .as_ref()
@@ -271,9 +317,9 @@ pub fn build_settings_from_arguments(
         }
     }
     let application_settings = ApplicationSettings {
-        home_directory: home_directory.clone(),
+        state_directory: state_directory.clone(),
         provider: ProviderSettings {
-            home_directory,
+            state_directory,
             models: selection.models,
             default_model: selection.default_model,
             model_override: saved_selection
@@ -327,6 +373,18 @@ fn parse_arguments(arguments: impl IntoIterator<Item = String>) -> io::Result<Co
                 }
                 parsed.login = true;
             }
+            "--state" => {
+                let value = arguments.next().ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "--state requires a path")
+                })?;
+                if value.is_empty() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "--state requires a nonempty path",
+                    ));
+                }
+                parsed.state = Some(PathBuf::from(value));
+            }
             "--provider" => {
                 parsed.provider = Some(arguments.next().ok_or_else(|| {
                     io::Error::new(io::ErrorKind::InvalidInput, "--provider requires a value")
@@ -349,6 +407,24 @@ fn parse_arguments(arguments: impl IntoIterator<Item = String>) -> io::Result<Co
                         "--system-prompt requires a value",
                     )
                 })?);
+            }
+            "--tools" | "--mcp" => {
+                let value = arguments.next().ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        format!("{argument} requires a value"),
+                    )
+                })?;
+                let names = if value.is_empty() {
+                    Vec::new()
+                } else {
+                    value.split(',').map(str::to_owned).collect()
+                };
+                if argument == "--tools" {
+                    parsed.tools = Some(names);
+                } else {
+                    parsed.mcp = Some(names);
+                }
             }
             "--session" => {
                 let value = arguments.next().ok_or_else(|| {
@@ -463,10 +539,10 @@ impl Settings {
     }
 }
 
-fn create_configuration(home_directory: &Path) -> io::Result<()> {
-    let directory = home_directory.join(".shodan");
+fn create_configuration(state_directory: &Path) -> io::Result<()> {
+    let directory = state_directory.to_path_buf();
     fs::create_dir_all(&directory)?;
-    crate::handoff::create(home_directory)?;
+    crate::handoff::create(state_directory)?;
     let path = directory.join("settings.json");
     let configuration = json!({
         "default_provider": "llama",
@@ -527,9 +603,9 @@ fn validate_model_slot_types(path: &Path, configuration: &Value) -> io::Result<(
     Ok(())
 }
 
-pub(crate) fn load_settings(home_directory: &Path) -> io::Result<Settings> {
-    create_configuration(home_directory)?;
-    let path = home_directory.join(".shodan/settings.json");
+pub(crate) fn load_settings(state_directory: &Path) -> io::Result<Settings> {
+    create_configuration(state_directory)?;
+    let path = state_directory.join("settings.json");
     let configuration = read_configuration(&path)?;
     validate_model_slot_types(&path, &configuration)?;
     let settings: Settings = serde_json::from_value(configuration)

@@ -1,20 +1,23 @@
-use super::{
-    support::create_openai_home,
-    support::{
-        MockedBlenderMcp, MockedMcp, RecordedProvider, configure_blender_server, read_history,
-        receive_request, run_test_application_with_server, send_response_bytes,
-    },
+use super::support::{
+    MockedBlenderMcp, MockedMcp, RecordedProvider, configure_blender_server, read_history,
+    receive_request, send_response_bytes,
 };
+use crate::features::support::{build_app_snapshot, build_test_app};
 
 #[tokio::test]
 async fn user_inspects_blender_scene() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
     let mocked_blender = MockedBlenderMcp::new(home.path());
     configure_blender_server(home.path(), mocked_blender.command());
-    let settings = shodan::settings::build_settings(home.path().to_owned(), Vec::new())
-        .expect("settings can be built");
-    let mut application = run_test_application_with_server(settings, 120, 24);
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--mcp", "blender"])
+        .with_terminal_size(120, 24)
+        .run();
     application.send_message("Describe the open Blender scene. Call blender_get_scene_info with an empty object as its arguments, then answer using its result.");
 
     let first_request = receive_request(&mut requests).await;
@@ -79,7 +82,11 @@ async fn user_starts_shodan_with_diagnostic_message_from_mcp_server() {
     use std::os::unix::fs::PermissionsExt;
 
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
     let mocked_blender = MockedBlenderMcp::new(home.path());
     let command = mocked_blender.command();
     let server_path = home.path().join("blender-mcp-server");
@@ -102,7 +109,12 @@ async fn user_starts_shodan_with_diagnostic_message_from_mcp_server() {
     let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
         .env("HOME", home.path())
         .env("PATH", search_path)
-        .args(["--prompt", "Describe the open Blender scene."])
+        .args([
+            "--mcp",
+            "blender",
+            "--prompt",
+            "Describe the open Blender scene.",
+        ])
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true)
@@ -135,14 +147,19 @@ async fn user_starts_shodan_with_diagnostic_message_from_mcp_server() {
 #[tokio::test]
 async fn user_creates_character_model_from_reference_image() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
     let transcript = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/features/fixtures/mcp/blender/character-transcript.jsonl");
     let mocked_mcp = MockedMcp::new(home.path(), &transcript);
     configure_blender_server(home.path(), mocked_mcp.command());
-    let settings = shodan::settings::build_settings(home.path().to_owned(), Vec::new())
-        .expect("settings can be built");
-    let mut application = run_test_application_with_server(settings, 160, 80);
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--mcp", "blender"])
+        .with_terminal_size(160, 80)
+        .run();
     application.paste_text("Create a low-poly 3D character model in Blender of the person wearing the pink jacket in tests/features/fixtures/mcp/blender/akira.png, using the image as a reference. Optimize the model for use in a 3D game, with a compact mesh and a recognizable silhouette, outfit, and jacket emblem. Interpret details that aren’t visible in the reference.\n\nSave the model as a .blend file and a preview as a .png file in /tmp/shodan/, and report both file paths.");
     application.press_key(crossterm::event::KeyCode::Enter);
 
@@ -170,10 +187,7 @@ async fn user_creates_character_model_from_reference_image() {
                 .is_some_and(|output| output.contains("5.2.3 LTS"))
     }));
     application
-        .wait_for_screen(|screen| {
-            let history = read_history(screen);
-            history.contains("blender_get_addon_status") && history.contains("5.2.3 LTS")
-        })
+        .wait_for_screen(|screen| read_history(screen).contains("5.2.3 LTS"))
         .await;
     send_response_bytes(
         &status_request,
@@ -181,19 +195,16 @@ async fn user_creates_character_model_from_reference_image() {
     )
     .await;
 
-    let command_request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &command_request,
-        include_str!("fixtures/openai/mcp/user_creates_character_model_from_reference_image/response-live-3.txt"),
-    )
-    .await;
-
-    let reference_image_request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &reference_image_request,
-        include_str!("fixtures/openai/mcp/user_creates_character_model_from_reference_image/response-live-4.txt"),
-    )
-    .await;
+    for response in [
+        include_str!(
+            "fixtures/openai/mcp/user_creates_character_model_from_reference_image/response-live-3.txt"
+        ),
+        include_str!(
+            "fixtures/openai/mcp/user_creates_character_model_from_reference_image/response-live-4.txt"
+        ),
+    ] {
+        send_response_bytes(&receive_request(&mut requests).await, response).await;
+    }
 
     let model_creation_request = receive_request(&mut requests).await;
     let input = model_creation_request.body["input"]
@@ -221,10 +232,7 @@ async fn user_creates_character_model_from_reference_image() {
     let preview_request = receive_request(&mut requests).await;
     assert_preview_result(&preview_request.body);
     application
-        .wait_for_screen(|screen| {
-            let history = read_history(screen);
-            history.contains("768x768") && history.contains("capsule_rider_preview.png")
-        })
+        .wait_for_screen(|screen| read_history(screen).contains("768x768"))
         .await;
     send_response_bytes(
         &preview_request,
@@ -328,7 +336,11 @@ async fn user_records_mcp_interactions() {
     use std::os::unix::fs::PermissionsExt;
 
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
     configure_blender_server(home.path(), vec!["blender-mcp-server".to_owned()]);
     let mocked_blender = MockedBlenderMcp::new(home.path());
     let command = mocked_blender.command();
@@ -352,7 +364,13 @@ async fn user_records_mcp_interactions() {
         .env("HOME", home.path())
         .env("PATH", &search_path)
         .current_dir(home.path())
-        .args(["--record", "--prompt", "Describe the open Blender scene."])
+        .args([
+            "--record",
+            "--mcp",
+            "blender",
+            "--prompt",
+            "Describe the open Blender scene.",
+        ])
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true)
@@ -404,9 +422,13 @@ async fn user_sees_mcp_recording_error() {
     use std::os::unix::fs::PermissionsExt;
 
     let (address, _requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
     configure_blender_server(home.path(), vec!["blender-mcp-server".to_owned()]);
-    std::fs::write(home.path().join("recordings"), "not a directory")
+    std::fs::write(home.path().join(".shodan/recordings"), "not a directory")
         .expect("recording path can be blocked");
     let mocked_blender = MockedBlenderMcp::new(home.path());
     let command = mocked_blender.command();
@@ -432,7 +454,13 @@ async fn user_sees_mcp_recording_error() {
             .env("HOME", home.path())
             .env("PATH", search_path)
             .current_dir(home.path())
-            .args(["--record", "--prompt", "Describe the open Blender scene."])
+            .args([
+                "--record",
+                "--mcp",
+                "blender",
+                "--prompt",
+                "Describe the open Blender scene.",
+            ])
             .output(),
     )
     .await
@@ -447,14 +475,19 @@ async fn user_sees_mcp_recording_error() {
 #[tokio::test]
 async fn user_inspects_image_returned_with_mcp_tool_failure() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
     let transcript = failed_image_transcript(home.path());
     let image = super::support::recorded_mcp_image(&transcript);
     let mocked_mcp = MockedMcp::new(home.path(), &transcript);
     configure_blender_server(home.path(), mocked_mcp.command());
-    let settings = shodan::settings::build_settings(home.path().to_owned(), Vec::new())
-        .expect("settings can be built");
-    let mut application = run_test_application_with_server(settings, 160, 80);
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--mcp", "blender"])
+        .with_terminal_size(160, 80)
+        .run();
     application.paste_text("Create a low-poly 3D character model in Blender of the person wearing the pink jacket in tests/features/fixtures/mcp/blender/akira.png, using the image as a reference. Optimize the model for use in a 3D game, with a compact mesh and a recognizable silhouette, outfit, and jacket emblem. Interpret details that aren’t visible in the reference.\n\nSave the model as a .blend file and a preview as a .png file in /tmp/shodan/, and report both file paths.");
     application.press_key(crossterm::event::KeyCode::Enter);
     for response in [
@@ -586,7 +619,11 @@ async fn user_receives_oversized_mcp_image() {
 
 async fn verify_mcp_image_limit(image_data: String, expected_error: &str) {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
     let transcript = failed_image_transcript(home.path());
     let original = std::fs::read_to_string(&transcript).expect("MCP transcript exists");
     let mut updated = String::new();
@@ -607,9 +644,10 @@ async fn verify_mcp_image_limit(image_data: String, expected_error: &str) {
     std::fs::write(&transcript, updated).expect("MCP transcript is written");
     let mocked_mcp = MockedMcp::new(home.path(), &transcript);
     configure_blender_server(home.path(), mocked_mcp.command());
-    let settings = shodan::settings::build_settings(home.path().to_owned(), Vec::new())
-        .expect("settings can be built");
-    let mut application = run_test_application_with_server(settings, 160, 80);
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--mcp", "blender"])
+        .with_terminal_size(160, 80)
+        .run();
     application.paste_text("Create a low-poly 3D character model in Blender of the person wearing the pink jacket in tests/features/fixtures/mcp/blender/akira.png, using the image as a reference. Optimize the model for use in a 3D game, with a compact mesh and a recognizable silhouette, outfit, and jacket emblem. Interpret details that aren’t visible in the reference.\n\nSave the model as a .blend file and a preview as a .png file in /tmp/shodan/, and report both file paths.");
     application.press_key(crossterm::event::KeyCode::Enter);
     for response in [

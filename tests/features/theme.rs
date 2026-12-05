@@ -1,17 +1,19 @@
 use super::support::{
-    RecordedProvider, create_home, create_openai_home, read_bottom_line, read_history,
-    receive_request, run_test_application, send_response_bytes,
+    RecordedProvider, read_bottom_line, read_history, receive_request, send_response_bytes,
 };
+use crate::features::support::{build_app_snapshot, build_test_app};
 use crossterm::event::{MouseButton, MouseEventKind};
 use ratatui::style::Color;
-use shodan::settings::build_settings;
 
 #[tokio::test]
 async fn user_reads_conversation_with_highlighted_messages() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
     application.send_message("Greet me");
     let request = receive_request(&mut requests).await;
     send_response_bytes(&request, include_str!("fixtures/openai/chat.txt")).await;
@@ -59,12 +61,17 @@ async fn user_reads_conversation_with_highlighted_messages() {
 
 #[tokio::test]
 async fn user_composes_message() {
-    let home = create_home(serde_json::json!({
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": "http://127.0.0.1:8080", "default_model": "model", "models": [{"name": "model"}]}}
-    }));
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path())
+        .build_clipboard_command(vec!["true".to_owned()])
+        .run();
     let screen = application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("llama model"))
         .await;

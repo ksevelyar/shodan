@@ -88,7 +88,7 @@
 
 ### 11. User resumes a session after sending a message to another provider
 
-* User has a conversation, selects a model from another provider, and sends a message.
-* User exits Shodan and resumes the session.
+* User has an existing session whose last message used a model from another provider.
+* User resumes the session.
 * User sees the conversation and the last-used provider and model.
 

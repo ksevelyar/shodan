@@ -9,10 +9,9 @@ use std::{
 use criterion::{BenchmarkId, Criterion, criterion_group};
 use crossterm::event::{MouseButton, MouseEventKind};
 use serde_json::json;
-use shodan::settings::build_settings;
 use support::{
-    CapturedRequest, RecordedProvider, TestApplication, TestHome, create_home, read_bottom_line,
-    read_screen, receive_request, run_test_application_with_size, send_response_bytes,
+    CapturedRequest, RecordedProvider, TestApplication, read_bottom_line, read_screen,
+    receive_request, send_response_bytes,
 };
 
 #[derive(Clone, Copy)]
@@ -25,7 +24,7 @@ enum RecordedConversation {
 
 struct Conversation {
     application: TestApplication,
-    _home: TestHome,
+    _home: tempfile::TempDir,
     scroll_up: bool,
     _pending_request: Option<CapturedRequest>,
 }
@@ -42,21 +41,18 @@ impl Conversation {
         } else {
             provider.start().await
         };
-        let provider_name = if openai { "openai" } else { "llama" };
-        let home = create_home(
-            json!({"default_provider": provider_name, "providers": {provider_name: {"address": address, "default_model": "model", "models": [{"name": "model"}]}}}),
-        );
+        let home = tempfile::tempdir().expect("the benchmark home can be created");
+        let snapshot = support::build_app_snapshot(home.path());
         if openai {
-            let credentials = json!({"type":"oauth", "access":"recorded-access", "refresh":"recorded-refresh", "expires":4_102_444_800_000_u64, "clientId":"recorded-client", "scopes":["chatgpt.tokens.use.direct"]});
-            std::fs::write(
-                home.path().join(".shodan/openai.json"),
-                credentials.to_string(),
-            )
-            .expect("the benchmark credentials can be written");
+            snapshot.build_openai(&address)
+        } else {
+            snapshot.build_llama(&address)
         }
-        let settings = build_settings(home.path().to_owned(), Vec::new())
-            .expect("the benchmark settings are valid");
-        let mut application = run_test_application_with_size(settings, 120, 24);
+        .write()
+        .expect("the benchmark snapshot can be written");
+        let mut application = support::build_test_app(home.path())
+            .with_arguments(&["--tools", "bash,ls,read"])
+            .run();
         application.wait_for_next_frame().await;
         let mut pending_request = None;
         for _ in 0..turns {
@@ -225,13 +221,10 @@ fn benchmark_conversation_redraw(criterion: &mut Criterion) {
 fn measure_session_restore(home: &Path) {
     let runtime = tokio::runtime::Runtime::new().expect("the benchmark runtime starts");
     let started = Instant::now();
-    let settings = build_settings(
-        home.to_owned(),
-        vec!["--session".to_owned(), "0".to_owned()],
-    )
-    .expect("the saved session settings are valid");
     let application = runtime.enter();
-    let mut restored = run_test_application_with_size(settings, 120, 24);
+    let mut restored = support::build_test_app(home)
+        .with_arguments(&["--session", "0"])
+        .run();
     drop(application);
     let screen = runtime.block_on(restored.wait_for_next_frame());
     let elapsed = started.elapsed();
@@ -243,26 +236,16 @@ fn measure_session_restore(home: &Path) {
     println!("{}", elapsed.as_nanos());
 }
 
-fn prepare_saved_session() -> TestHome {
-    let home = create_home(
-        json!({"default_provider": "openai", "providers": {"openai": {"address": "http://127.0.0.1:1", "default_model": "model", "models": [{"name": "model"}]}}}),
-    );
+fn prepare_saved_session() -> tempfile::TempDir {
+    let home = tempfile::tempdir().expect("the benchmark home can be created");
     let credentials = json!({"type":"oauth", "access":"recorded-access", "refresh":"recorded-refresh", "expires":4_102_444_800_000_u64, "clientId":"recorded-client", "scopes":["chatgpt.tokens.use.direct"]});
-    std::fs::write(
-        home.path().join(".shodan/openai.json"),
-        credentials.to_string(),
-    )
-    .expect("the benchmark credentials can be written");
-    let directory = home.path().join(".shodan/sessions").join(
-        std::env::current_dir()
-            .expect("the project directory exists")
-            .strip_prefix("/")
-            .expect("the project directory is absolute"),
-    );
-    std::fs::create_dir_all(&directory).expect("the session directory can be created");
     let contents = include_str!("fixtures/technical_debt/session.jsonl");
-    std::fs::write(directory.join("26-01-01_00-00-00-000.jsonl"), contents)
-        .expect("the benchmark session can be written");
+    support::build_app_snapshot(home.path())
+        .build_configuration(json!({"default_provider": "openai", "providers": {"openai": {"address": "http://127.0.0.1:1", "default_model": "model", "models": [{"name": "model"}]}}}))
+        .build_file(".shodan/openai.json", credentials.to_string())
+        .build_file(support::get_project_session_path("26-01-01_00-00-00-000.jsonl"), contents)
+        .write()
+        .expect("the benchmark snapshot can be written");
     let read_results = contents
         .lines()
         .map(|line| {

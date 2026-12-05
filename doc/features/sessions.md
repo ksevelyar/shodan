@@ -10,27 +10,27 @@
 * Shodan saves user messages, completed model messages, tool results, and application errors as they occur.
 * User can resume a session after an incomplete final save and continue from the last complete saved activity.
 * User sees application errors in the conversation and the model does not receive them.
-* Shodan saves the selected system prompt with the session.
+* Shodan saves the selected system prompt, built-in tools, and MCP servers with the session.
 * When user sends a message, Shodan saves the selected provider and model with the session.
 * User can resume a session with `--session <number>`.
 * Session `0` is the most recently updated session for the current working directory.
 * Each higher number selects the next most recently updated session for that directory.
 * Resuming restores the conversation, saved system message, selected prompt, and last-used provider and model.
-* Resuming uses the selected prompt's current tool and MCP server lists, or selects blank if the prompt no longer exists.
-* User cannot combine `--session` with `--system-prompt`.
+* Resuming restores the session's selected built-in tools and MCP servers.
+* User cannot combine `--session` with `--system-prompt`, `--tools`, or `--mcp`. User sees an error explaining that changing the selection would cause a cache miss and suggesting that they resume the session, ask the model to summarize it, and start a new session.
+* If a saved MCP server is no longer configured, user sees an error identifying the server and can restore its configuration before resuming.
 * User sees an actionable error when the selected session is unavailable or active in another Shodan process.
 
 ## User scenarios
 
 ### 1. User resumes a session
 
-* User starts Shodan in `~/projects/shodan` and sends a message.
-* Model responds and user exits Shodan.
-* User sees the session file at `~/.shodan/sessions/<home-path>/projects/shodan/<session-id>.jsonl`, where `<home-path>` is the absolute home path without its leading slash.
+* User has an existing session for `~/projects/shodan`.
 * User starts Shodan in `~/projects/shodan` with `--session 0`.
 * User sees the previous conversation.
 * User sends another message.
 * Model receives the previous conversation and the new message.
+* The new message is saved in the session.
 
 ### 2. User selects an older session
 
@@ -59,9 +59,8 @@
 
 ### 4. User resumes a session with an MCP image result
 
-* User asks Shodan to create a Blender character and preview.
-* Model receives the preview image and accompanying text from an MCP tool.
-* User exits and resumes the session.
+* User has an existing session containing a Blender MCP preview image and accompanying text.
+* User resumes the session.
 * User sees the preview image dimensions and accompanying text in the conversation.
 * User sends a follow-up message.
 * Model receives the previous image and accompanying text along with the follow-up.
@@ -86,7 +85,28 @@
 * User sends another message and receives a response.
 * User resumes the session again and continues the conversation.
 
-### 8. User resumes a session with interrupted retries
+### 8. User resumes a session with saved tool selections
+
+* User has an existing session with `read`, `grep`, and the Blender MCP server selected.
+* The selected prompt's tool and MCP server lists have since changed.
+* User resumes the session and sends another message.
+* Model receives the originally selected built-in tools and Blender's tools.
+
+### 9. User attempts to change tools when resuming a session
+
+* User starts Shodan with `--session 0 --tools write`.
+* User sees an error explaining the cache miss and how to start a new session.
+* User starts Shodan with `--session 0 --mcp blender`.
+* User sees an error explaining the cache miss and how to start a new session.
+
+### 10. User resumes a session after removing an MCP server
+
+* User has an existing session using the Blender MCP server.
+* Blender is no longer in the MCP server configuration.
+* User resumes the session.
+* User sees `Saved MCP server is not configured: blender`.
+
+### 11. User resumes a session with interrupted retries
 
 * User has an earlier failed request with partial output and a retry error.
 * A later request succeeds after a retry with partial output.

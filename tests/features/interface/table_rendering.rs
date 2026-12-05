@@ -1,19 +1,22 @@
-use crate::features::support::{
-    RecordedProvider, create_home, read_history, run_test_application_with_size,
-};
+use crate::features::support::{RecordedProvider, read_history};
+use crate::features::support::{build_app_snapshot, build_test_app};
 use crossterm::event::KeyCode;
 use ratatui::style::Modifier;
-use shodan::settings::build_settings;
 
 #[tokio::test]
 async fn user_reads_table_in_message() {
     let (address, _requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application_with_size(settings, 100, 40);
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path())
+        .with_terminal_size(100, 40)
+        .run();
     application.paste_text("| Crate | Purpose | Version |\n| --- | --- | --- |\n| **ratatui** | Terminal interface | 0.30 |\n| tokio | Asynchronous runtime | 1 |\n| serde | Serialization | 1 |");
     application.press_key(KeyCode::Enter);
     let screen = application
@@ -43,12 +46,17 @@ async fn user_reads_table_in_message() {
 #[tokio::test]
 async fn user_reads_table_on_narrow_terminal() {
     let (address, _requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application_with_size(settings, 24, 40);
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path())
+        .with_terminal_size(24, 40)
+        .run();
     application.paste_text("| Crate | Purpose |\n| --- | --- |\n| 字 | Terminal interface |\n| tokio | Async runtime |");
     application.press_key(KeyCode::Enter);
     let screen = application

@@ -1,21 +1,24 @@
+use crate::features::support::{build_app_snapshot, build_test_app};
 use crossterm::event::KeyCode;
-use shodan::settings::build_settings;
 
 use super::super::support::{
-    RecordedProvider, create_home, create_openai_home, read_screen, receive_request,
-    run_test_application, run_test_application_with_size, send_recorded_response,
-    send_response_bytes,
+    RecordedProvider, read_screen, receive_request, send_recorded_response,
 };
 
 #[tokio::test]
 async fn user_sees_prompt_heading_and_rounded_input() {
     let (server_address, _requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application_with_size(settings, 30, 20);
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path())
+        .with_terminal_size(30, 20)
+        .run();
     application.enter_text("hello");
     application
         .wait_for_screen(|screen| {
@@ -34,12 +37,15 @@ async fn user_sees_prompt_heading_and_rounded_input() {
 #[tokio::test]
 async fn user_queues_multiple_messages_during_response() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path()).run();
     application.send_message("initial");
     let request = receive_request(&mut requests).await;
     application.send_message("first queued");
@@ -64,12 +70,15 @@ async fn user_queues_multiple_messages_during_response() {
 #[tokio::test]
 async fn user_clears_input_while_message_is_queued() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path()).run();
     application.send_message("initial");
     let request = receive_request(&mut requests).await;
     application.send_message("follow up");
@@ -107,12 +116,15 @@ async fn user_clears_input_while_message_is_queued() {
 #[tokio::test]
 async fn user_edits_queued_messages() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path()).run();
     application.send_message("initial");
     let request = receive_request(&mut requests).await;
     application.send_message("first queued");
@@ -142,12 +154,15 @@ async fn user_edits_queued_messages() {
 #[tokio::test]
 async fn user_aborts_response_with_queued_message() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let application = run_test_application(settings);
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    let application = build_test_app(application_home.path()).run();
     application.send_message("initial");
     let _request = receive_request(&mut requests).await;
     application.send_message("follow up");
@@ -167,11 +182,12 @@ async fn user_aborts_response_with_queued_message() {
 #[tokio::test]
 async fn user_recovers_queued_message_after_provider_failure() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = create_openai_home(&address);
-    let settings = build_settings(home.path().to_owned(), Vec::new())
-        .expect("settings are valid")
-        .with_retry_delays(Vec::new());
-    let mut application = run_test_application(settings);
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
     application.send_message("initial");
     let request = receive_request(&mut requests).await;
     application.send_message("follow up");
@@ -182,16 +198,15 @@ async fn user_recovers_queued_message_after_provider_failure() {
                 && get_input_line(screen).contains("draft")
         })
         .await;
-    send_response_bytes(
-        &request,
-        include_str!("../fixtures/openai/server-overload.txt"),
-    )
-    .await;
+    drop(request);
     application
         .wait_for_screen(|screen| {
             let history = super::super::support::read_history(screen);
             let text = read_screen(screen);
-            !history.contains("follow up") && text.contains("follow up") && text.contains("draft")
+            history.contains("Request failed")
+                && !history.contains("follow up")
+                && text.contains("follow up")
+                && text.contains("draft")
         })
         .await;
 }
@@ -254,10 +269,14 @@ async fn verify_editor(
     };
 
     let (address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
+    }))
+        .write()
+        .expect("the application snapshot can be written");
     let editor = home.path().join("editor");
     if let Some(script) = editor_script {
         std::fs::write(&editor, script).expect("editor is written");
@@ -366,12 +385,15 @@ async fn wait_for_terminal_output(
 #[tokio::test]
 async fn user_edits_message_with_horizontal_arrow_keys() {
     let (server_address, _requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path()).run();
     application.enter_text("ac");
     application.press_key(KeyCode::Left);
     application.enter_text("b");
@@ -394,12 +416,15 @@ async fn user_edits_message_with_horizontal_arrow_keys() {
 #[tokio::test]
 async fn user_sends_multiline_message() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(serde_json::json!({
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}
-    }));
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
+    }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
     application.enter_text("first");
     application.press_shift_enter();
     application.enter_text("second");
@@ -498,11 +523,12 @@ async fn verify_multiline_message_in_managed_terminal(
 #[tokio::test]
 async fn user_edits_multiline_message_with_vertical_arrow_keys() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(
-        serde_json::json!({"default_provider": "llama", "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}}),
-    );
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({"default_provider": "llama", "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}}))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path()).run();
     application.enter_text("first");
     application.press_shift_enter();
     application.enter_text("third");
@@ -531,11 +557,14 @@ async fn user_edits_multiline_message_with_vertical_arrow_keys() {
 #[tokio::test]
 async fn user_edits_wrapped_message_with_vertical_arrow_keys() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(
-        serde_json::json!({"default_provider": "llama", "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}}),
-    );
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let application = run_test_application_with_size(settings, 30, 20);
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({"default_provider": "llama", "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}}))
+        .write()
+        .expect("the application snapshot can be written");
+    let application = build_test_app(application_home.path())
+        .with_terminal_size(30, 20)
+        .run();
     application.enter_text(&format!("{}bbb", "a".repeat(30)));
     application.press_key(KeyCode::Up);
     application.enter_text("X");
@@ -550,11 +579,12 @@ async fn user_edits_wrapped_message_with_vertical_arrow_keys() {
 #[tokio::test]
 async fn user_navigates_message_history_and_restores_draft() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(
-        serde_json::json!({"default_provider": "llama", "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}}),
-    );
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({"default_provider": "llama", "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}}))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path()).run();
     for message in ["first message", "second message"] {
         application.send_message(message);
         let request = receive_request(&mut requests).await;
@@ -592,11 +622,12 @@ fn get_input_line(screen: &ratatui::buffer::Buffer) -> String {
 #[tokio::test]
 async fn user_pastes_multiline_text_at_cursor() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(
-        serde_json::json!({"default_provider": "llama", "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}}),
-    );
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({"default_provider": "llama", "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}}))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path()).run();
     application.enter_text("start end");
     for _ in 0..4 {
         application.press_key(KeyCode::Left);
@@ -622,11 +653,14 @@ async fn user_pastes_multiline_text_at_cursor() {
 #[tokio::test]
 async fn user_grows_and_shrinks_message_input() {
     let (server_address, _requests) = RecordedProvider::new().start().await;
-    let home = create_home(
-        serde_json::json!({"default_provider": "llama", "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}}),
-    );
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application_with_size(settings, 30, 20);
+    let application_home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(application_home.path())
+        .build_configuration(serde_json::json!({"default_provider": "llama", "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}}))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(application_home.path())
+        .with_terminal_size(30, 20)
+        .run();
     application.enter_text(&"a".repeat(29));
     application
         .wait_for_screen(|screen| {
@@ -646,9 +680,11 @@ async fn user_grows_and_shrinks_message_input() {
 #[tokio::test]
 async fn user_edits_input_beyond_height_limit() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;
-    let home = create_home(
-        serde_json::json!({"default_provider": "llama", "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}}),
-    );
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({"default_provider": "llama", "providers": {"llama": {"address": server_address, "default_model": "model", "models": [{"name": "model"}]}}}))
+        .write()
+        .expect("the application snapshot can be written");
     let directory = home.path().join(".shodan/system-prompts");
     std::fs::create_dir_all(&directory).expect("prompt directory can be created");
     std::fs::write(
@@ -659,8 +695,7 @@ async fn user_edits_input_beyond_height_limit() {
         ),
     )
     .expect("the instructions can be written");
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application_with_size(settings, 30, 20);
+    let mut application = build_test_app(home.path()).with_terminal_size(30, 20).run();
     application
         .wait_for_screen(|screen| read_screen(screen).contains("Long instructions"))
         .await;

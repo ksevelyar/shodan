@@ -1,6 +1,27 @@
+use crate::features::support::{build_app_snapshot, build_test_app};
 use shodan::settings::build_settings;
 
-use super::support::{read_bottom_line, run_test_application};
+use super::support::read_bottom_line;
+
+#[test]
+fn user_views_command_line_help() {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+        .arg("--help")
+        .output()
+        .expect("Shodan starts");
+    assert!(output.status.success());
+    let help = String::from_utf8(output.stdout).expect("help is text");
+    assert!(
+        help.contains("--tools <NAMES>         Override built-in tools with comma-separated names")
+    );
+    assert!(
+        help.contains("--mcp <NAMES>           Override MCP servers with comma-separated names")
+    );
+    assert!(help.contains("Pass an empty value to --tools or --mcp to select none."));
+    assert!(help.contains("--session cannot be combined with --system-prompt, --tools, or --mcp:"));
+    assert!(help.contains("changing these selections would cause a cache miss"));
+    assert!(help.contains("ask the model to summarize it, and start a new session"));
+}
 
 #[test]
 fn user_starts_with_invalid_configuration() {
@@ -46,9 +67,7 @@ async fn user_starts_with_existing_settings() {
     .to_string();
     let path = directory.join("settings.json");
     std::fs::write(&path, &settings).expect("the settings can be written");
-    let mut application = run_test_application(
-        build_settings(home_directory.clone(), Vec::new()).expect("the settings can be built"),
-    );
+    let mut application = build_test_app(&home_directory).run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
         .await;
@@ -66,9 +85,7 @@ async fn user_starts_with_existing_shodan_directory() {
     let configuration_directory = home_directory.join(".shodan");
     std::fs::create_dir_all(&configuration_directory)
         .expect("the configuration directory can be created");
-    let mut application = run_test_application(
-        build_settings(home_directory.clone(), Vec::new()).expect("the settings can be built"),
-    );
+    let mut application = build_test_app(&home_directory).run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
         .await;
@@ -88,17 +105,16 @@ async fn user_starts_with_existing_shodan_directory() {
 
 #[tokio::test]
 async fn user_starts_shodan_for_first_time() {
-    let home_directory = std::env::temp_dir().join(format!("shodan-home-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&home_directory).expect("the home directory can be created");
-    let mut application = run_test_application(
-        build_settings(home_directory.clone(), Vec::new()).expect("the settings can be built"),
-    );
+    let home = tempfile::tempdir().expect("the test home can be created");
+    let mut application = build_test_app(home.path()).run();
     application
         .wait_for_screen(|screen| {
             read_bottom_line(screen).contains("llama Inkling-2-Mini-UD-IQ3_XXS low")
         })
         .await;
-    let path = home_directory.join(".shodan/settings.json");
+    let path = application
+        .get_home_directory()
+        .join(".shodan/settings.json");
     let configuration: serde_json::Value =
         serde_json::from_slice(&std::fs::read(path).expect("the provider configuration exists"))
             .expect("the provider configuration is JSON");
@@ -115,31 +131,31 @@ async fn user_starts_shodan_for_first_time() {
         configuration["providers"]["llama"]["models"],
         serde_json::json!([{"name": "Inkling-2-Mini-UD-IQ3_XXS", "thinking_level": "low"}])
     );
-    drop(application);
-    std::fs::remove_dir_all(home_directory).expect("the home directory can be removed");
 }
 
 #[tokio::test]
 async fn user_chats_with_inkling_at_its_configured_thinking_level() {
     let (address, mut requests) = super::support::RecordedProvider::new().start().await;
-    let home = super::support::create_home(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {
-                "address": address,
-                "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
-                "models": [
-                    {
-                        "name": "Inkling-2-Mini-UD-IQ3_XXS",
-                        "thinking_level": "low"
-                    }
-                ]
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
+            "default_provider": "llama",
+            "providers": {
+                "llama": {
+                    "address": address,
+                    "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                    "models": [
+                        {
+                            "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                            "thinking_level": "low"
+                        }
+                    ]
+                }
             }
-        }
-    }));
-    let settings =
-        build_settings(home.path().to_owned(), Vec::new()).expect("the settings can be built");
-    let mut application = run_test_application(settings);
+        }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
         .await;
@@ -161,10 +177,14 @@ async fn user_chats_with_inkling_at_its_configured_thinking_level() {
 
 #[test]
 fn user_starts_with_model_slot_configured_as_text() {
-    let home = super::support::create_home(serde_json::json!({
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "openai",
         "providers": {"openai": {"default_model": "gpt-6.1-terra", "models": [{"name": "gpt-6.1-terra", "slot": "1"}]}}
-    }));
+    }))
+        .write()
+        .expect("the application snapshot can be written");
     let Err(error) = build_settings(home.path().to_owned(), Vec::new()) else {
         panic!("text slot must fail");
     };
@@ -176,10 +196,14 @@ fn user_starts_with_model_slot_configured_as_text() {
 
 #[test]
 fn user_starts_with_fractional_model_slot() {
-    let home = super::support::create_home(serde_json::json!({
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": "http://localhost:8080", "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [{"name": "Inkling-2-Mini-UD-IQ3_XXS", "slot": 1.5}]}}
-    }));
+    }))
+        .write()
+        .expect("the application snapshot can be written");
     let Err(error) = build_settings(home.path().to_owned(), Vec::new()) else {
         panic!("fractional slot must fail");
     };
@@ -191,10 +215,14 @@ fn user_starts_with_fractional_model_slot() {
 
 #[test]
 fn user_starts_with_model_slot_outside_supported_range() {
-    let home = super::support::create_home(serde_json::json!({
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": "http://localhost:8080", "default_model": "model", "models": [{"name": "model", "slot": 10}]}}
-    }));
+    }))
+        .write()
+        .expect("the application snapshot can be written");
     let Err(error) = build_settings(home.path().to_owned(), Vec::new()) else {
         panic!("invalid slot must fail");
     };
@@ -204,13 +232,17 @@ fn user_starts_with_model_slot_outside_supported_range() {
 
 #[test]
 fn user_starts_with_duplicated_model_slot() {
-    let home = super::support::create_home(serde_json::json!({
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {
             "llama": {"address": "http://localhost:8080", "default_model": "local", "models": [{"name": "local", "slot": 1}]},
             "openai": {"default_model": "remote", "models": [{"name": "remote", "slot": 1}]}
         }
-    }));
+    }))
+        .write()
+        .expect("the application snapshot can be written");
     let Err(error) = build_settings(home.path().to_owned(), Vec::new()) else {
         panic!("duplicate slot must fail");
     };
@@ -220,14 +252,17 @@ fn user_starts_with_duplicated_model_slot() {
 
 #[tokio::test]
 async fn user_starts_with_existing_provider_configuration() {
-    let home = super::support::create_home(serde_json::json!({
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
         "default_provider": "openai",
         "providers": {"openai": {"default_model": "gpt-6.1-terra", "models": [{"name": "gpt-6.1-terra", "thinking_level": "high"}]}}
-    }));
+    }))
+        .write()
+        .expect("the application snapshot can be written");
     let path = home.path().join(".shodan/settings.json");
     let original = std::fs::read_to_string(&path).expect("settings are readable");
-    let settings = build_settings(home.path().to_owned(), Vec::new()).expect("settings are valid");
-    let mut application = run_test_application(settings);
+    let mut application = build_test_app(home.path()).run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("openai gpt-6.1-terra high"))
         .await;
