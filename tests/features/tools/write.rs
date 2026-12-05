@@ -166,6 +166,10 @@ async fn user_writes_to_invalid_path() {
     }
     assert_eq!(
         screen[(0, call_row)].fg,
+        ratatui::style::Color::Rgb(202, 169, 250)
+    );
+    assert_eq!(
+        screen[(6, call_row)].fg,
         ratatui::style::Color::Rgb(200, 195, 185)
     );
     assert_eq!(
