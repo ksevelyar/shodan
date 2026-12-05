@@ -3,7 +3,7 @@ use std::{ffi::OsStr, fs};
 pub(super) async fn edit_input(editor: &OsStr, input: &str) -> Result<String, String> {
     let directory =
         tempfile::tempdir().map_err(|error| format!("Cannot create editor file: {error}"))?;
-    let path = directory.path().join("message.txt");
+    let path = directory.path().join("message.md");
     fs::write(&path, input).map_err(|error| format!("Cannot write editor file: {error}"))?;
     let status = tokio::process::Command::new(editor)
         .arg(&path)

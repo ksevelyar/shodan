@@ -1,6 +1,5 @@
 * your role is rust expert, who value simple, idiomatic solutions
-* read doc/contributing.md to fetch project rules
 
+* read doc/contributing.md to fetch project rules
 * don't use #[allow] to bypass clippy
-* document what features do, not discarded ideas or arbitrary non-behaviors; include only meaningful restrictions
-* avoid broad searches in fixtures and recordings
+* avoid broad searches in fixtures
