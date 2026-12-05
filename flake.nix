@@ -51,7 +51,6 @@
             cargo fmt --all -- --check --color always
             cargo clippy --all-features --workspace --all-targets -- -D warnings
             cargo test --all-features --workspace
-            cargo bench
           '')
         ];
       };

@@ -266,7 +266,9 @@ async fn user_reads_multiple_files() {
     let request = receive_request(&mut requests).await;
     send_response_bytes(
         &request,
-        include_str!("../../../benches/fixtures/technical_debt/response-3.txt"),
+        include_str!(
+            "../fixtures/openai/tools/user_asks_model_to_write_technical_debt_plan/response-3.txt"
+        ),
     )
     .await;
     let _request = receive_request(&mut requests).await;
@@ -411,11 +413,15 @@ async fn user_scrolls_through_file_read_and_aborts_response() {
     let request = receive_request(&mut requests).await;
     send_response_bytes(
         &request,
-        include_str!("../../../benches/fixtures/technical_debt/response-3.txt"),
+        include_str!(
+            "../fixtures/openai/tools/user_asks_model_to_write_technical_debt_plan/response-3.txt"
+        ),
     )
     .await;
     let request = receive_request(&mut requests).await;
-    let response = include_str!("../../../benches/fixtures/technical_debt/response-6.txt");
+    let response = include_str!(
+        "../fixtures/openai/tools/user_asks_model_to_write_technical_debt_plan/response-6.txt"
+    );
     let streamed_events = response
         .split("\n\n")
         .take(16)
