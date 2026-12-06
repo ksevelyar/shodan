@@ -10,7 +10,7 @@ use tokio::{
 use super::support::{RecordedProvider, receive_request, send_response_bytes};
 
 fn start_shodan(home_directory: &std::path::Path, arguments: &[&str]) -> Child {
-    Command::new(env!("CARGO_BIN_EXE_shodan"))
+    Command::new(env!("CARGO_BIN_EXE_shdn"))
         .env("HOME", home_directory)
         .args(arguments)
         .stdout(Stdio::piped())
@@ -21,7 +21,7 @@ fn start_shodan(home_directory: &std::path::Path, arguments: &[&str]) -> Child {
 }
 
 fn start_recorded_prompt(home_directory: &std::path::Path) -> Child {
-    Command::new(env!("CARGO_BIN_EXE_shodan"))
+    Command::new(env!("CARGO_BIN_EXE_shdn"))
         .env("HOME", home_directory)
         .current_dir(home_directory)
         .args(["--record", "--prompt", "Say hello."])

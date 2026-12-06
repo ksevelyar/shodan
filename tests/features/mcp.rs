@@ -106,7 +106,7 @@ async fn user_starts_shodan_with_diagnostic_message_from_mcp_server() {
         home.path().display(),
         std::env::var("PATH").expect("the executable search path is available")
     );
-    let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+    let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
         .env("HOME", home.path())
         .env("PATH", search_path)
         .args([
@@ -360,7 +360,7 @@ async fn user_records_mcp_interactions() {
         home.path().display(),
         std::env::var("PATH").expect("the executable search path is available")
     );
-    let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+    let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
         .env("HOME", home.path())
         .env("PATH", &search_path)
         .current_dir(home.path())
@@ -450,7 +450,7 @@ async fn user_sees_mcp_recording_error() {
     );
     let output = tokio::time::timeout(
         std::time::Duration::from_secs(5),
-        tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+        tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
             .env("HOME", home.path())
             .env("PATH", search_path)
             .current_dir(home.path())

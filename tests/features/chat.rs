@@ -80,8 +80,10 @@ async fn user_copies_multiple_lines() {
     }))
         .write()
         .expect("the application snapshot can be written");
-    let mut application = build_test_app(home.path()).run();
-    application.paste_text("```\nfirst\n  second\n```");
+    let mut application = build_test_app(home.path())
+        .with_terminal_size(160, 24)
+        .run();
+    application.paste_text("```\nfirst  line\n\n  界 second\n```");
     application.press_key(KeyCode::Enter);
     let screen = application
         .wait_for_screen(|screen| read_history(screen).contains("second"))
@@ -92,15 +94,33 @@ async fn user_copies_multiple_lines() {
                 .map(|column| screen[(column, row)].symbol())
                 .collect::<String>()
                 .trim()
-                == "first"
+                == "first  line"
         })
         .expect("the first line is visible");
-    application.scroll_mouse(MouseEventKind::Down(MouseButton::Left), 0, first_row);
-    application.scroll_mouse(MouseEventKind::Drag(MouseButton::Left), 12, first_row + 1);
-    application.scroll_mouse(MouseEventKind::Up(MouseButton::Left), 12, first_row + 1);
+    let last_row = first_row + 2;
+    application.scroll_mouse(MouseEventKind::Down(MouseButton::Left), 159, last_row);
+    application.scroll_mouse(MouseEventKind::Drag(MouseButton::Left), 0, first_row);
+    application.scroll_mouse(MouseEventKind::Up(MouseButton::Left), 0, first_row);
+    application
+        .wait_for_screen(|screen| {
+            let highlight = Color::Rgb(213, 170, 42);
+            screen[(0, first_row)].bg == highlight
+                && screen[(5, first_row)].bg == highlight
+                && screen[(10, first_row)].bg == highlight
+                && screen[(11, first_row)].bg != highlight
+                && screen[(159, first_row)].bg != highlight
+                && screen[(0, first_row + 1)].bg != highlight
+                && screen[(0, last_row)].bg == highlight
+                && screen[(2, last_row)].bg == highlight
+                && screen[(10, last_row)].bg == highlight
+                && screen[(11, last_row)].bg != highlight
+                && screen[(159, last_row)].bg != highlight
+        })
+        .await;
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            if std::fs::read_to_string(&clipboard_path).is_ok_and(|text| text == "first\n  second")
+            if std::fs::read_to_string(&clipboard_path)
+                .is_ok_and(|text| text == "first  line\n\n  界 second")
             {
                 break;
             }
@@ -756,12 +776,10 @@ async fn user_selects_visible_text() {
     application.scroll_mouse(MouseEventKind::Up(MouseButton::Left), 5, 11);
     application
         .wait_for_screen(|screen| {
-            [(2, 0), (0, 8), (0, 9), (0, 10), (5, 11)]
-                .iter()
-                .all(|position| {
-                    screen[*position].bg == Color::Rgb(213, 170, 42)
-                        && screen[*position].fg == Color::Rgb(27, 22, 31)
-                })
+            [(2, 0), (0, 3), (0, 4), (0, 5)].iter().all(|position| {
+                screen[*position].bg == Color::Rgb(213, 170, 42)
+                    && screen[*position].fg == Color::Rgb(27, 22, 31)
+            }) && screen[(0, 2)].bg != Color::Rgb(213, 170, 42)
         })
         .await;
 
@@ -814,11 +832,11 @@ async fn user_scrolls_with_conversation_selection() {
         .wait_for_screen(|screen| read_history(screen).contains("restart the game."))
         .await;
     let original_history = read_history(&screen);
-    application.scroll_mouse(MouseEventKind::Down(MouseButton::Left), 0, 2);
-    application.scroll_mouse(MouseEventKind::Drag(MouseButton::Left), 4, 2);
-    application.scroll_mouse(MouseEventKind::Up(MouseButton::Left), 4, 2);
+    application.scroll_mouse(MouseEventKind::Down(MouseButton::Left), 0, 3);
+    application.scroll_mouse(MouseEventKind::Drag(MouseButton::Left), 4, 3);
+    application.scroll_mouse(MouseEventKind::Up(MouseButton::Left), 4, 3);
     application
-        .wait_for_screen(|screen| screen[(0, 2)].bg == Color::Rgb(213, 170, 42))
+        .wait_for_screen(|screen| screen[(0, 3)].bg == Color::Rgb(213, 170, 42))
         .await;
     application.scroll_mouse(MouseEventKind::ScrollUp, 0, 9);
     application
@@ -828,8 +846,8 @@ async fn user_scrolls_with_conversation_selection() {
     application
         .wait_for_screen(|screen| {
             read_history(screen) == original_history
-                && screen[(0, 2)].bg == Color::Rgb(213, 170, 42)
-                && screen[(4, 2)].bg == Color::Rgb(213, 170, 42)
+                && screen[(0, 3)].bg == Color::Rgb(213, 170, 42)
+                && screen[(4, 3)].bg == Color::Rgb(213, 170, 42)
         })
         .await;
 }
@@ -1012,7 +1030,7 @@ fn user_exits_with_ctrl_c() {
         .expect("the pseudo-terminal exposes its settings");
     let home_directory = std::env::temp_dir().join(format!("shodan-home-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&home_directory).expect("the home directory can be created");
-    let mut command = CommandBuilder::new(env!("CARGO_BIN_EXE_shodan"));
+    let mut command = CommandBuilder::new(env!("CARGO_BIN_EXE_shdn"));
     command.env("HOME", &home_directory);
     command.env("TERM", "xterm-256color");
     let mut application = terminal

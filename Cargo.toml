@@ -1,15 +1,19 @@
 [package]
-name = "shodan"
-default-run = "shodan"
-version = "0.35.0"
+name = "shdn"
+default-run = "shdn"
+version = "0.35.2"
 edition = "2024"
+description = "A console agent built around switchable system prompts"
+license = "MIT"
+repository = "https://github.com/ksevelyar/shodan"
+readme = "readme.md"
 
 [lib]
 test = false
 doctest = false
 
 [[bin]]
-name = "shodan"
+name = "shdn"
 test = false
 
 [[bin]]

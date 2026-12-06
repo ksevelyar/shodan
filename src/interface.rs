@@ -287,13 +287,18 @@ struct SelectionPosition {
     column: u16,
 }
 
+struct SelectedCell {
+    symbol: String,
+    contains_content: bool,
+}
+
 struct ScreenSelection {
     anchor: SelectionPosition,
     focus: SelectionPosition,
     dragging: bool,
     drag_pointer: Option<MouseEvent>,
     moved: bool,
-    selected_content: std::collections::BTreeMap<SelectionPosition, String>,
+    selected_content: std::collections::BTreeMap<SelectionPosition, SelectedCell>,
     copy_pending: bool,
 }
 
@@ -654,7 +659,7 @@ fn get_selected_text(selection: &ScreenSelection) -> String {
     let mut current_row = None;
     let mut line = String::new();
     let mut next_column = 0;
-    for (position, content) in &selection.selected_content {
+    for (position, cell) in &selection.selected_content {
         if current_row != Some(position.row) {
             if current_row.is_some() {
                 lines.push(std::mem::take(&mut line));
@@ -662,21 +667,19 @@ fn get_selected_text(selection: &ScreenSelection) -> String {
             current_row = Some(position.row);
             next_column = 0;
         }
-        if position.column < next_column {
+        if !cell.contains_content || position.column < next_column {
             continue;
         }
-        line.push_str(content);
-        let width = u16::try_from(content.width()).unwrap_or(u16::MAX).max(1);
+        line.push_str(&cell.symbol);
+        let width = u16::try_from(cell.symbol.width())
+            .unwrap_or(u16::MAX)
+            .max(1);
         next_column = position.column.saturating_add(width);
     }
     if current_row.is_some() {
         lines.push(line);
     }
-    lines
-        .iter()
-        .map(|line| line.trim_end_matches(' '))
-        .collect::<Vec<_>>()
-        .join("\n")
+    lines.join("\n")
 }
 
 pub(crate) fn is_selection_dragging<BackendType: Backend, EventSource>(
@@ -743,6 +746,13 @@ fn draw_selection(
         } else {
             SelectionRow::Panel(row - conversation_height - 2)
         };
+        let last_content_column = (0..area.width).rev().find_map(|column| {
+            let symbol = buffer[(area.x + column, area.y + row)].symbol();
+            (symbol != " ").then(|| {
+                let width = u16::try_from(symbol.width()).unwrap_or(u16::MAX).max(1);
+                column.saturating_add(width - 1)
+            })
+        });
         for column in 0..area.width {
             let position = SelectionPosition {
                 row: selection_row,
@@ -762,15 +772,22 @@ fn draw_selection(
             if active_selection
                 .selected_content
                 .get(&position)
-                .is_some_and(|previous| previous != cell.symbol())
+                .is_some_and(|previous| previous.symbol != cell.symbol())
             {
                 *selection = None;
                 return;
             }
-            active_selection
-                .selected_content
-                .insert(position, cell.symbol().to_owned());
-            positions.push((area.x + column, area.y + row));
+            let contains_content = last_content_column.is_some_and(|last| column <= last);
+            active_selection.selected_content.insert(
+                position,
+                SelectedCell {
+                    symbol: cell.symbol().to_owned(),
+                    contains_content,
+                },
+            );
+            if contains_content {
+                positions.push((area.x + column, area.y + row));
+            }
         }
     }
     for position in positions {

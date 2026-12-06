@@ -2,7 +2,7 @@ use crate::features::support::{build_app_snapshot, build_test_app};
 use std::fs;
 
 use serde_json::json;
-use shodan::settings::build_settings;
+use shdn::settings::build_settings;
 
 use super::super::support::{
     CapturedRequest, RecordedProvider, read_bottom_line, read_screen, receive_request,
@@ -322,7 +322,7 @@ fn assert_selection_error(provider: Option<&str>, model: Option<&str>, expected:
     };
     assert!(matches!(
         error,
-        shodan::application::ApplicationError::Configuration(_)
+        shdn::application::ApplicationError::Configuration(_)
     ));
     assert!(error.to_string().contains(expected), "{error}");
     assert_preserved(&home, &configuration);

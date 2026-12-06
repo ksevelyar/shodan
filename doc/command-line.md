@@ -1,8 +1,8 @@
 # Command line
 
 ```text
-shodan [OPTIONS]
-shodan login openai [OPTIONS]
+shdn [OPTIONS]
+shdn login openai [OPTIONS]
 ```
 
 Without a command or `--prompt`, Shodan starts an interactive session.

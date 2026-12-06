@@ -70,7 +70,7 @@ async fn user_records_openai_requests_and_responses() {
         .build_openai(&address)
         .write()
         .expect("the application snapshot can be written");
-    let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+    let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
         .current_dir(home.path())
         .env("HOME", home.path())
         .args([
@@ -115,7 +115,7 @@ async fn user_records_session_in_custom_state_directory() {
         .write()
         .expect("the application snapshot can be written");
     std::fs::rename(home.path().join(".shodan"), &state).expect("the state directory can be moved");
-    let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+    let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
         .current_dir(home.path())
         .env("HOME", home.path())
         .arg("--state")
@@ -162,7 +162,7 @@ async fn user_records_llama_request_and_response() {
         }}}))
         .write()
         .expect("the application snapshot can be written");
-    let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+    let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
         .current_dir(home.path())
         .env("HOME", home.path())
         .args(["--record", "--prompt", "Say hello."])
@@ -195,7 +195,7 @@ async fn user_resumes_recorded_session() {
         .write()
         .expect("the application snapshot can be written");
     let response = include_str!("fixtures/openai/chat.txt");
-    let first_process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+    let first_process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
         .current_dir(home.path())
         .env("HOME", home.path())
         .args(["--provider", "openai", "--record", "--prompt", "Greet me"])
@@ -215,7 +215,7 @@ async fn user_resumes_recorded_session() {
     );
     let directory = get_session_recording_directory(home.path()).join("openai/v1-responses");
     assert_recorded_exchange(&directory, "0001", &first_request, response);
-    let second_process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+    let second_process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
         .current_dir(home.path())
         .env("HOME", home.path())
         .args(["--session", "0", "--record", "--prompt", "Greet me again"])
@@ -252,7 +252,7 @@ async fn user_records_provider_error_response() {
         .build_openai(&address)
         .write()
         .expect("the application snapshot can be written");
-    let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+    let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
         .current_dir(home.path())
         .env("HOME", home.path())
         .args(["--provider", "openai", "--record", "--prompt", "Greet me"])

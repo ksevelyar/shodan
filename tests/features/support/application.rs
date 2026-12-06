@@ -4,7 +4,7 @@ use ratatui::{
     buffer::{Buffer, Cell},
     layout::{Position, Size},
 };
-use shodan::{application::run, interface::TerminalMode};
+use shdn::{application::run, interface::TerminalMode};
 use std::{convert::Infallible, io, time::Duration};
 use tokio::{
     sync::{mpsc, watch},
@@ -74,7 +74,7 @@ impl Backend for SharedTerminal {
 pub struct TestApplication {
     pub(super) events: mpsc::UnboundedSender<io::Result<Event>>,
     frames: watch::Receiver<Buffer>,
-    task: JoinHandle<Result<(), shodan::application::ApplicationError>>,
+    task: JoinHandle<Result<(), shdn::application::ApplicationError>>,
     home_directory: std::path::PathBuf,
 }
 
@@ -126,7 +126,7 @@ impl TestApplicationBuilder {
 
     pub fn run(self) -> TestApplication {
         let home_directory = self.home_directory;
-        let mut settings = shodan::settings::build_settings(home_directory.clone(), self.arguments)
+        let mut settings = shdn::settings::build_settings(home_directory.clone(), self.arguments)
             .expect("test application settings are valid");
         if let Some(command) = self.clipboard_command {
             settings = settings.with_clipboard_command(command);

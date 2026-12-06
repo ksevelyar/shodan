@@ -219,9 +219,7 @@ async fn classify_error_response(
         (reqwest::StatusCode::UNAUTHORIZED, ResponsesProvider::Openrouter) => {
             ". Check OPENROUTER_API_KEY"
         }
-        (reqwest::StatusCode::UNAUTHORIZED, ResponsesProvider::Openai) => {
-            ". Run shodan login openai"
-        }
+        (reqwest::StatusCode::UNAUTHORIZED, ResponsesProvider::Openai) => ". Run shdn login openai",
         (reqwest::StatusCode::PAYMENT_REQUIRED, ResponsesProvider::Openrouter) => {
             ". Check your OpenRouter credits"
         }

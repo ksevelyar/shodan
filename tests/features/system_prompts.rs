@@ -1,7 +1,7 @@
 use crate::features::support::{build_app_snapshot, build_test_app};
 use crossterm::event::KeyCode;
 use ratatui::style::{Color, Modifier};
-use shodan::settings::build_settings;
+use shdn::settings::build_settings;
 use std::path::Path;
 
 use super::support::{
@@ -118,7 +118,7 @@ async fn user_starts_session_with_workspace_and_project_instructions() {
         "Project instructions\n",
     )
     .expect("project instructions can be written");
-    let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+    let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
         .env("HOME", home.path())
         .current_dir(&project_directory)
         .args(["--prompt", "Hello"])
@@ -286,7 +286,7 @@ async fn user_starts_without_prompt_files() {
 #[tokio::test]
 async fn user_attempts_to_override_saved_session_prompt() {
     let home = tempfile::tempdir().expect("the test home can be created");
-    let output = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+    let output = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
         .env("HOME", home.path())
         .args(["--session", "0", "--system-prompt", "inspect"])
         .output()
@@ -807,7 +807,7 @@ async fn user_resumes_session_after_removing_mcp_server() {
         )
         .write()
         .expect("the application snapshot can be written");
-    let output = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+    let output = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
         .env("HOME", home.path())
         .args(["--session", "0", "--prompt", "Continue"])
         .output()

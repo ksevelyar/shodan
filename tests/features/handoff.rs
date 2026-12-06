@@ -1,6 +1,6 @@
 use crate::features::support::{build_app_snapshot, build_test_app};
 use crossterm::event::KeyCode;
-use shodan::settings::build_settings;
+use shdn::settings::build_settings;
 
 use super::support::{RecordedProvider, read_screen, receive_request};
 

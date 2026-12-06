@@ -1,5 +1,5 @@
 use crate::features::support::{build_app_snapshot, build_test_app};
-use shodan::settings::build_settings;
+use shdn::settings::build_settings;
 
 use super::super::super::support::{
     LOGIN_PORT, RecordedProvider, read_bottom_line, read_history, receive_request,
@@ -144,7 +144,7 @@ async fn user_sees_authentication_error() {
     application.send_message("Hello");
     application
         .wait_for_screen(|screen| {
-            super::super::super::support::read_screen(screen).contains("shodan login openai")
+            super::super::super::support::read_screen(screen).contains("shdn login openai")
         })
         .await;
 }

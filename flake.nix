@@ -21,21 +21,21 @@
       cargoToml = builtins.fromTOML (builtins.readFile ./Cargo.toml);
 
       package = pkgs.rustPlatform.buildRustPackage {
-        pname = "shodan";
+        pname = "shdn";
         src = ./.;
         version = cargoToml.package.version;
         nativeBuildInputs = [ pkgs.pkg-config ];
         buildInputs = [ pkgs.oniguruma pkgs.aws-lc ];
         PKG_CONFIG_PATH = "${pkgs.oniguruma}/lib/pkgconfig:${pkgs.aws-lc}/lib/pkgconfig";
         doCheck = false;
-        cargoBuildFlags = [ "--bin" "shodan" ];
+        cargoBuildFlags = [ "--bin" "shdn" ];
         cargoLock.lockFile = ./Cargo.lock;
       };
     in {
       packages.default = package;
       apps.default = {
         type = "app";
-        program = "${package}/bin/shodan";
+        program = "${package}/bin/shdn";
       };
 
       devShells.default = pkgs.mkShell {

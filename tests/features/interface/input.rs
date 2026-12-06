@@ -291,7 +291,7 @@ async fn verify_editor(
             pixel_height: 0,
         })
         .expect("terminal opens");
-    let mut command = portable_pty::CommandBuilder::new(env!("CARGO_BIN_EXE_shodan"));
+    let mut command = portable_pty::CommandBuilder::new(env!("CARGO_BIN_EXE_shdn"));
     command.env("HOME", home.path());
     command.env("TERM", "xterm-256color");
     if editor_script.is_some() {
@@ -463,7 +463,7 @@ async fn verify_multiline_message_in_managed_terminal(
             pixel_height: 0,
         })
         .expect("the feature test creates a terminal");
-    let mut command = portable_pty::CommandBuilder::new(env!("CARGO_BIN_EXE_shodan"));
+    let mut command = portable_pty::CommandBuilder::new(env!("CARGO_BIN_EXE_shdn"));
     command.env("HOME", home_directory);
     command.env("TERM", "xterm-256color");
     let mut process = terminal

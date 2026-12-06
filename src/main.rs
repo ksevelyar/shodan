@@ -2,16 +2,16 @@ use std::io;
 
 use crossterm::event::EventStream;
 use ratatui::backend::CrosstermBackend;
-use shodan::{
+use shdn::{
     application::run,
     interface::TerminalMode,
     settings::{CommandLine, build_settings_from_arguments, parse_command_line},
 };
 
-const HELP: &str = "Shodan is a console agent.
+const HELP: &str = "shdn is a console agent.
 
-Usage: shodan [OPTIONS]
-       shodan login openai [OPTIONS]
+Usage: shdn [OPTIONS]
+       shdn login openai [OPTIONS]
 
 Options:
   -h, --help                  Show help
@@ -39,7 +39,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             return Ok(());
         }
         CommandLine::Version => {
-            println!("shodan {}", env!("CARGO_PKG_VERSION"));
+            println!("shdn {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
         CommandLine::Run(arguments) => arguments,

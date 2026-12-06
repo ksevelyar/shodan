@@ -42,7 +42,7 @@ Shodan reads `~/.shodan/settings.json` and creates a default configuration on fi
 
 ### OpenAI
 
-Run `shodan login openai` to sign in with a ChatGPT subscription. First login adds OpenAI to the configuration if needed without changing the default provider. Subsequent logins preserve the existing provider configuration. Credentials are stored in `~/.shodan/openai.json`.
+Run `shdn login openai` to sign in with a ChatGPT subscription. First login adds OpenAI to the configuration if needed without changing the default provider. Subsequent logins preserve the existing provider configuration. Credentials are stored in `~/.shodan/openai.json`.
 
 ### llama.cpp
 Set `address` to the URL of the llama server and configure the models it serves. The example uses a local server at `http://127.0.0.1:8080`.
@@ -52,7 +52,7 @@ Configure OpenRouter model slugs as model names and set the API key in the envir
 
 ```sh
 export OPENROUTER_API_KEY='your-api-key'
-shodan --provider openrouter --model z-ai/glm-5.3-flash --prompt 'Say hello.'
+shdn --provider openrouter --model z-ai/glm-5.3-flash --prompt 'Say hello.'
 ```
 
 ## Proxy

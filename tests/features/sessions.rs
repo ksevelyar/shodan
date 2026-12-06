@@ -5,7 +5,7 @@ use super::support::{
     RecordedProvider, read_bottom_line, read_screen, receive_request, send_recorded_response,
 };
 use crossterm::event::KeyCode;
-use shodan::settings::build_settings;
+use shdn::settings::build_settings;
 
 #[tokio::test]
 async fn user_resumes_session_with_mcp_image_result() {
@@ -364,7 +364,7 @@ async fn user_resumes_project_session_with_its_prompt_model_and_tool_results() {
     super::support::wait_for_session_unlock(home.path()).await;
     let other_project = home.path().join("other-project");
     std::fs::create_dir(&other_project).expect("the other project exists");
-    let mut process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+    let mut process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
         .env("HOME", home.path())
         .current_dir(&other_project)
         .args(["--prompt", "other project message"])
@@ -406,7 +406,7 @@ async fn user_resumes_project_session_with_its_prompt_model_and_tool_results() {
                 .is_some_and(|text| text.contains("Hello, Shodan!"))
     }));
     assert_eq!(request.body["model"], "another");
-    let mut process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+    let mut process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
         .env("HOME", home.path())
         .current_dir(&other_project)
         .args(["--session", "0", "--prompt", "other continuation"])
@@ -449,7 +449,7 @@ async fn user_resumes_active_session() {
         .build_configuration(serde_json::json!({"default_provider":"llama", "providers":{"llama":{"address":address, "default_model":"model", "models":[{"name":"model"}]}}}))
         .write()
         .expect("the application snapshot can be written");
-    let mut first_process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+    let mut first_process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
         .current_dir(home.path())
         .env("HOME", home.path())
         .args(["--prompt", "first message"])
@@ -461,7 +461,7 @@ async fn user_resumes_active_session() {
     let first_request = receive_request(&mut requests).await;
     let output = tokio::time::timeout(
         std::time::Duration::from_secs(5),
-        tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+        tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
             .current_dir(home.path())
             .env("HOME", home.path())
             .args(["--session", "0", "--prompt", "second message"])
@@ -474,7 +474,7 @@ async fn user_resumes_active_session() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("locked by another Shodan process"));
     send_recorded_response(&first_request).await;
     assert!(first_process.wait().await.expect("Shodan exits").success());
-    let mut resumed = tokio::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+    let mut resumed = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
         .current_dir(home.path())
         .env("HOME", home.path())
         .args(["--session", "0", "--prompt", "continue"])

@@ -1,11 +1,11 @@
 use crate::features::support::{build_app_snapshot, build_test_app};
-use shodan::settings::build_settings;
+use shdn::settings::build_settings;
 
 use super::support::read_bottom_line;
 
 #[test]
 fn user_views_command_line_help() {
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_shodan"))
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
         .arg("--help")
         .output()
         .expect("Shodan starts");
@@ -36,7 +36,7 @@ fn user_starts_with_invalid_configuration() {
     };
     assert!(matches!(
         error,
-        shodan::application::ApplicationError::Configuration(_)
+        shdn::application::ApplicationError::Configuration(_)
     ));
     assert!(error.to_string().starts_with("configuration: "));
     assert!(error.to_string().contains("settings.json"));

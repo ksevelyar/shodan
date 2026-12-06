@@ -18,7 +18,7 @@ fn configuration(address: &str) -> Value {
 }
 
 fn start_prompt(home: &Path, prompt: &str) -> tokio::process::Child {
-    Command::new(env!("CARGO_BIN_EXE_shodan"))
+    Command::new(env!("CARGO_BIN_EXE_shdn"))
         .env("HOME", home)
         .env("OPENROUTER_API_KEY", "test-key")
         .current_dir(home)
@@ -132,7 +132,7 @@ async fn user_resumes_openrouter_conversation_with_tool() {
         })
         .expect("session exists");
     assert!((saved_openrouter_cost(&session) - 0.000_101_967).abs() < 0.000_000_000_1);
-    let process = Command::new(env!("CARGO_BIN_EXE_shodan"))
+    let process = Command::new(env!("CARGO_BIN_EXE_shdn"))
         .env("HOME", home.path())
         .env("OPENROUTER_API_KEY", "test-key")
         .current_dir(home.path())
@@ -194,7 +194,7 @@ async fn user_views_openrouter_billing() {
             pixel_height: 0,
         })
         .expect("terminal opens");
-    let mut command = CommandBuilder::new(env!("CARGO_BIN_EXE_shodan"));
+    let mut command = CommandBuilder::new(env!("CARGO_BIN_EXE_shdn"));
     command.env("HOME", home.path());
     command.env("OPENROUTER_API_KEY", "test-key");
     command.env("TERM", "xterm-256color");
@@ -330,7 +330,7 @@ async fn user_sees_missing_openrouter_key_error() {
         .build_configuration(configuration("http://127.0.0.1:1"))
         .write()
         .expect("the application snapshot can be written");
-    let output = Command::new(env!("CARGO_BIN_EXE_shodan"))
+    let output = Command::new(env!("CARGO_BIN_EXE_shdn"))
         .env("HOME", home.path())
         .env_remove("OPENROUTER_API_KEY")
         .args(["--prompt", "Say hello."])

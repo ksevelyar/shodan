@@ -2,7 +2,7 @@ use crate::features::support::build_test_app;
 use std::time::Duration;
 
 use serde_json::json;
-use shodan::settings::build_settings;
+use shdn::settings::build_settings;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use super::support::{
