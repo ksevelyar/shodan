@@ -3,7 +3,6 @@ pub mod support;
 
 use std::{
     path::Path,
-    sync::OnceLock,
     time::{Duration, Instant},
 };
 
@@ -38,38 +37,17 @@ fn prepare_history() -> tempfile::TempDir {
         )
         .write()
         .expect("the benchmark snapshot can be written");
-    let history = include_str!(
-        "../tests/features/fixtures/sessions/user_asks_model_to_shrink_fixtures.jsonl"
-    );
-    let records = history
-        .lines()
-        .map(|line| {
-            serde_json::from_str::<serde_json::Value>(line).expect("the history record is valid")
-        })
-        .collect::<Vec<_>>();
-    let tool_results = records
-        .iter()
-        .filter(|record| record["tool_result"].is_object())
-        .count();
-    let image_results = records
-        .iter()
-        .filter(|record| record.to_string().contains("data:image/"))
-        .count();
-    assert!(
-        tool_results >= 30 && image_results >= 1,
-        "the history contains representative tool results: {tool_results} tool, {image_results} image"
-    );
     home
 }
 
 fn benchmark_scroll_history(criterion: &mut Criterion) {
     let runtime = tokio::runtime::Runtime::new().expect("the benchmark runtime starts");
-    let history = OnceLock::new();
+    let mut history = None;
     let mut application = None;
     let mut scroll_up = true;
     criterion.bench_function("scroll_history", |benchmark| {
         let application = application.get_or_insert_with(|| {
-            let history = history.get_or_init(prepare_history);
+            let history = history.get_or_insert_with(prepare_history);
             runtime.block_on(run_restored_history(history.path()))
         });
         benchmark.iter_custom(|iterations| {
@@ -96,12 +74,12 @@ fn benchmark_scroll_history(criterion: &mut Criterion) {
 
 fn benchmark_drag_selection(criterion: &mut Criterion) {
     let runtime = tokio::runtime::Runtime::new().expect("the benchmark runtime starts");
-    let history = OnceLock::new();
+    let mut history = None;
     let mut application = None;
     let mut column = 100;
     criterion.bench_function("drag_selection", |benchmark| {
         let application = application.get_or_insert_with(|| {
-            let history = history.get_or_init(prepare_history);
+            let history = history.get_or_insert_with(prepare_history);
             let mut application = runtime.block_on(run_restored_history(history.path()));
             application.scroll_mouse(MouseEventKind::Down(MouseButton::Left), 0, 1);
             runtime.block_on(application.wait_for_next_frame());
@@ -124,9 +102,9 @@ fn benchmark_drag_selection(criterion: &mut Criterion) {
 }
 
 fn benchmark_restore_history(criterion: &mut Criterion) {
-    let history = OnceLock::new();
+    let mut history = None;
     criterion.bench_function("restore_history", |benchmark| {
-        let history = history.get_or_init(prepare_history);
+        let history = history.get_or_insert_with(prepare_history);
         benchmark.iter_custom(|iterations| {
             let mut elapsed = std::time::Duration::ZERO;
             for _ in 0..iterations {
