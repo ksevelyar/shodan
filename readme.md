@@ -1,4 +1,4 @@
-# shdn [![CI](https://github.com/ksevelyar/shodan/actions/workflows/ci.yml/badge.svg)](https://github.com/ksevelyar/shodan/actions/workflows/ci.yml)
+# shdn [![CI](https://github.com/ksevelyar/shodan/actions/workflows/ci.yml/badge.svg)](https://github.com/ksevelyar/shodan/actions/workflows/ci.yml) [![crates.io](https://img.shields.io/crates/v/shdn.svg)](https://crates.io/crates/shdn)
 
 ![](doc/shodan-1.png)
 ![](doc/shodan-2.png)
