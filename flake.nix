@@ -45,6 +45,7 @@
           })
 
           pkgs.python3
+          pkgs.cargo-release
 
           (pkgs.writeShellScriptBin "ci" ''
             set -euo pipefail

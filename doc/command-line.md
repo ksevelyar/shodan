@@ -9,7 +9,7 @@ Without a command or `--prompt`, Shodan starts an interactive session.
 
 ## Options
 
-* `-h`, `--help`: Print usage and available options, then exit.
+* `-h`, `--help`: Print usage, available options, and hotkeys, then exit.
 * `-v`, `--version`: Print the Shodan version, then exit.
 * `--state <path>`: Store settings, credentials, prompts, sessions, and recordings in this directory. Defaults to `~/.shodan`.
 * `--provider <provider>`: Select a configured provider: `llama`, `openai`, or `openrouter`.

@@ -17,10 +17,32 @@ fn user_views_command_line_help() {
     assert!(
         help.contains("--mcp <NAMES>           Override MCP servers with comma-separated names")
     );
+    assert!(help.contains(
+        "--session <NUMBER>      Resume a saved session, starting with 0 for the latest"
+    ));
     assert!(help.contains("Pass an empty value to --tools or --mcp to select none."));
     assert!(help.contains("--session cannot be combined with --system-prompt, --tools, or --mcp:"));
     assert!(help.contains("changing these selections would cause a cache miss"));
     assert!(help.contains("ask the model to summarize it, and start a new session"));
+    for hotkey in [
+        "Enter",
+        "Shift+Enter",
+        "Escape",
+        "Ctrl+C",
+        "Tab",
+        "Ctrl+S",
+        "Ctrl+E",
+        "Ctrl+L",
+        "Ctrl+Space",
+        "Ctrl+0–Ctrl+9",
+        "Page Up / Page Down",
+        "Ctrl+End",
+        "Left / Right",
+        "Up / Down",
+        "Backspace",
+    ] {
+        assert!(help.contains(hotkey), "help includes {hotkey}");
+    }
 }
 
 #[test]

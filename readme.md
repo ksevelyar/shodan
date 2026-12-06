@@ -3,34 +3,102 @@
 ![](doc/shodan-1.png)
 ![](doc/shodan-2.png)
 
-shdn is a console agent built around switchable system prompts and efficient token use.
+shdn is a console agent built around switchable system prompts.
 
-## Installation
+## System prompts
 
-```sh
-cargo install shdn --bin shdn
+A system prompt is a Markdown file in `~/.shodan/system-prompts`. For example, `edit.md`:
+
+```markdown
+---
+order: 0
+tools: [edit, bash, ls, read, grep, find, write, fetch]
+mcp_servers: []
+---
+
+Use Nix to run missing dependencies, for example: nix run nixpkgs#python3.
+
+Keep responses concise and use at most one numbered list.
+
+Do not introduce similarly named symbols, such as modules, functions, or types, that serve similar purposes.
+
+Before changing code, research the relevant source code and documentation. Propose a concrete, idiomatic numbered plan and obtain approval before making changes.
 ```
 
-The `--bin` option installs the application without the test-only mock MCP server. shdn stores its state in `~/.shodan`.
+Each [system prompt](doc/configuration.md#system-prompts) specifies its instructions, built-in tools, and MCP servers. This keeps the tools and instructions relevant to the task instead of sending every tool description with every request.
 
-[System prompts](doc/configuration.md#system-prompts) live in `~/.shodan/system-prompts`. Each prompt defines its own instructions, built-in tools, and MCP servers. To switch prompts, ask the model for a handoff, then press Tab. shdn starts a new session with the next prompt and copies the model’s last response into the input. Press Ctrl+E to edit the handoff in the editor specified by `$EDITOR`.
+For example, a `blender.md` prompt enables the Blender MCP server and includes Blender-specific instructions. A `read.md` prompt provides read-only instructions and a smaller set of tools for exploring a project.
 
-For example, a `blender.md` prompt can enable the Blender MCP server and include Blender-specific instructions. The Blender MCP server alone can add 10 tool descriptions to each request. Keeping them in a dedicated prompt avoids sending them in other sessions.
+To switch prompts, ask the model for a handoff, then press Tab. This starts a new session and places the handoff in the input field. Press [Ctrl+E](doc/hotkeys.md#input) to edit it in the editor specified by `$EDITOR`.
 
-A `read.md` prompt can provide read-only instructions and a smaller set of tools for exploring a project.
-
-For transparency, shdn displays the combined system prompt as the first message in the conversation.
+For transparency, the combined system prompt is shown as the first message in the conversation.
 
 ## Token-efficient tools
 
-shdn's built-in tools also help limit the amount of text sent to the model:
+* `fetch` converts HTML to Markdown, omitting scripts and styles while keeping links inline. Large or binary responses are saved to a temporary files.
+* `grep` finds matches in long lines and truncates the text before and after each match.
+* `read` limits text output and lets the model continue reading where it stopped.
+* `bash` limits command output and saves the full output to a temporary log when truncated.
 
-* `fetch` converts HTML to Markdown, omitting page elements such as scripts and styles while keeping links inline. This can substantially reduce the tokens needed to read a page compared with its raw HTML body.
-* `grep` limits long matching lines to an excerpt around the match. This keeps searches through files with very long lines, such as test fixtures, from filling the context with irrelevant text.
+## CLI mode
+
+Submit a single prompt and print the response:
+
+```sh
+shdn --system-prompt blank --tools read,grep --mcp blender \
+  --provider llama --model Inkling-2-Mini-UD-IQ3_XXS \
+  --prompt "Find accidental complexity that is easy to remove and propose two options."
+```
+
+```text
+Usage: shdn [OPTIONS]
+       shdn login openai [OPTIONS]
+
+Options:
+  -h, --help                  Show help
+  -v, --version               Show version
+      --state <PATH>          Select the state directory (default: ~/.shodan)
+      --provider <PROVIDER>   Select a configured provider
+      --model <MODEL>         Select a configured model
+      --prompt <PROMPT>       Submit a single prompt
+      --system-prompt <NAME>  Select a system prompt
+      --tools <NAMES>         Override built-in tools with comma-separated names
+      --mcp <NAMES>           Override MCP servers with comma-separated names
+      --session <NUMBER>      Resume a saved session, starting with 0 for the latest
+      --record                Record provider and MCP interactions
+
+Pass an empty value to --tools or --mcp to select none.
+--session cannot be combined with --system-prompt, --tools, or --mcp:
+changing these selections would cause a cache miss. To change them, resume
+the session, ask the model to summarize it, and start a new session.
+```
+
+## Installation
+
+With Cargo:
+
+```sh
+cargo install shdn
+```
+
+With Nix:
+
+```nix
+shdn.url = "github:ksevelyar/shodan";
+shdn.inputs.nixpkgs.follows = "nixpkgs";
+```
+
+```nix
+environment.systemPackages = [
+  inputs.shdn.packages.${pkgs.stdenv.hostPlatform.system}.default
+];
+```
+
 
 ## Documentation
 * [Configuration](doc/configuration.md)
 * [Command line](doc/command-line.md)
+* [Hotkeys](doc/hotkeys.md)
 * [Contributing](doc/contributing.md)
 * [Architecture](doc/architecture.md)
 * [Features](doc/features/)

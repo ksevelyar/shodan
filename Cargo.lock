@@ -2957,6 +2957,7 @@ dependencies = [
  "rmcp",
  "serde",
  "serde_json",
+ "shdn",
  "similar",
  "syntect",
  "tempfile",
