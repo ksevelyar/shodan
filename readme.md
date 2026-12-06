@@ -3,11 +3,11 @@
 ![](doc/shodan-1.png)
 ![](doc/shodan-2.png)
 
-shdn is a console agent built around switchable system prompts.
+A console agent built around switchable system prompts
 
 ## System prompts
 
-A system prompt is a Markdown file in `~/.shodan/system-prompts`. For example, `edit.md`:
+A Markdown file in `~/.shodan/system-prompts`. For example, `edit.md`:
 
 ```markdown
 ---
@@ -47,7 +47,7 @@ Submit a single prompt and print the response:
 ```sh
 shdn --system-prompt blank --tools read,grep --mcp blender \
   --provider llama --model Inkling-2-Mini-UD-IQ3_XXS \
-  --prompt "Find accidental complexity that is easy to remove and propose two options."
+  --prompt "find accidental complexity that is easy to remove and propose two options"
 ```
 
 ```text
