@@ -38,7 +38,7 @@ Shodan reads `~/.shodan/settings.json` and creates a default configuration on fi
 ```
 
 ## Providers
-`default_provider` selects the provider used for new sessions. Each configured provider has a `default_model` and an ordered `models` list. A model can specify a `thinking_level` (`minimal`, `low`, `medium`, `high`, `xhigh`, or `max`) and a `slot` from 0 to 9. Slots must be unique across providers. Press Ctrl+Space to cycle through the current provider's models, or Ctrl+0 through Ctrl+9 to select a model by slot.
+`default_provider` selects the provider used for new sessions. Each configured provider has a `default_model` and an ordered `models` list. A model can specify a `thinking_level` (`minimal`, `low`, `medium`, `high`, `xhigh`, or `max`) and a `slot` from 0 to 9. Slots must be unique. Press Ctrl+Space to cycle through the current provider's models, or Ctrl+0 through Ctrl+9 to select a model by slot.
 
 ### OpenAI
 

@@ -6,7 +6,6 @@
 A console agent built around switchable system prompts
 
 ## System prompts
-
 A Markdown file in `~/.shodan/system-prompts`. For example, `edit.md`:
 
 ```markdown
@@ -31,17 +30,13 @@ For example, a `blender.md` prompt enables the Blender MCP server and includes B
 
 To switch prompts, ask the model for a handoff, then press Tab. This starts a new session and places the handoff in the input field. Press [Ctrl+E](doc/hotkeys.md#input) to edit it in the editor specified by `$EDITOR`.
 
-For transparency, the combined system prompt is shown as the first message in the conversation.
-
 ## Token-efficient tools
-
 * `fetch` converts HTML to Markdown, omitting scripts and styles while keeping links inline. Large or binary responses are saved to a temporary files.
 * `grep` finds matches in long lines and truncates the text before and after each match.
 * `read` limits text output and lets the model continue reading where it stopped.
 * `bash` limits command output and saves the full output to a temporary log when truncated.
 
 ## CLI mode
-
 Submit a single prompt and print the response:
 
 ```sh
@@ -73,8 +68,11 @@ changing these selections would cause a cache miss. To change them, resume
 the session, ask the model to summarize it, and start a new session.
 ```
 
-## Installation
+## Observability
+* Use `--record` to capture provider requests/responses and MCP interactions in `~/.shodan/recordings/<session-id>/`. Shodan uses recorded responses in its behavioural tests.
+* The combined system prompt appears as the first message in the conversation.
 
+## Installation
 With Cargo:
 
 ```sh
@@ -93,7 +91,6 @@ environment.systemPackages = [
   inputs.shdn.packages.${pkgs.stdenv.hostPlatform.system}.default
 ];
 ```
-
 
 ## Documentation
 * [Configuration](doc/configuration.md)
