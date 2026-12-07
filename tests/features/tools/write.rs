@@ -41,7 +41,7 @@ async fn user_creates_file() {
     application
         .wait_for_screen(|screen| {
             super::super::support::read_history(screen).contains("Successfully wrote")
-                && super::super::support::read_bottom_line(screen).contains('⏱')
+                && super::super::support::read_bottom_line(screen).contains('⌛')
         })
         .await;
     assert_eq!(
@@ -90,7 +90,7 @@ async fn user_replaces_file() {
     application
         .wait_for_screen(|screen| {
             super::super::support::read_history(screen).contains("Successfully wrote")
-                && super::super::support::read_bottom_line(screen).contains('⏱')
+                && super::super::support::read_bottom_line(screen).contains('⌛')
         })
         .await;
     assert_eq!(
@@ -139,7 +139,7 @@ async fn user_writes_to_invalid_path() {
     application
         .wait_for_screen(|screen| {
             super::super::support::read_history(screen).contains("The write")
-                && super::super::support::read_bottom_line(screen).contains('⏱')
+                && super::super::support::read_bottom_line(screen).contains('⌛')
         })
         .await;
     assert!(output.contains("Is a directory"));
@@ -216,7 +216,7 @@ async fn user_writes_source_file() {
     application
         .wait_for_screen(|screen| {
             super::super::support::read_history(screen).contains("Successfully wrote")
-                && super::super::support::read_bottom_line(screen).contains('⏱')
+                && super::super::support::read_bottom_line(screen).contains('⌛')
         })
         .await;
     assert_eq!(

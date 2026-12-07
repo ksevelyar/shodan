@@ -158,7 +158,7 @@ async fn user_recovers_session_after_incomplete_save() {
     let request = receive_request(&mut requests).await;
     send_recorded_response(&request).await;
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
     application.stop().await;
     super::support::wait_for_session_unlock(home.path()).await;
@@ -190,7 +190,7 @@ async fn user_recovers_session_after_incomplete_save() {
     );
     send_recorded_response(&request).await;
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
     application.stop().await;
     super::support::wait_for_session_unlock(home.path()).await;
@@ -270,7 +270,7 @@ async fn user_selects_older_session() {
         let request = receive_request(&mut requests).await;
         send_recorded_response(&request).await;
         application
-            .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
+            .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
             .await;
         application.stop().await;
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
@@ -291,7 +291,7 @@ async fn user_selects_older_session() {
     let request = receive_request(&mut requests).await;
     send_recorded_response(&request).await;
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
     application.stop().await;
     super::support::wait_for_session_unlock(home.path()).await;
@@ -358,7 +358,7 @@ async fn user_resumes_project_session_with_its_prompt_model_and_tool_results() {
     let request = receive_request(&mut requests).await;
     super::support::send_scenario_response(&request, "user_reads_file", 2).await;
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
     application.stop().await;
     super::support::wait_for_session_unlock(home.path()).await;

@@ -54,7 +54,7 @@ async fn user_searches_file_contents() {
     application
         .wait_for_screen(|screen| {
             super::super::support::read_history(screen).contains("The search")
-                && super::super::support::read_bottom_line(screen).contains('⏱')
+                && super::super::support::read_bottom_line(screen).contains('⌛')
         })
         .await;
     let lines: Vec<_> = output.lines().collect();
@@ -113,7 +113,7 @@ async fn user_searches_with_file_filter() {
     application
         .wait_for_screen(|screen| {
             super::super::support::read_history(screen).contains("The search")
-                && super::super::support::read_bottom_line(screen).contains('⏱')
+                && super::super::support::read_bottom_line(screen).contains('⌛')
         })
         .await;
     assert_eq!(output, "main.rs:1:hello");
@@ -151,7 +151,7 @@ async fn user_searches_for_literal_text_without_regard_to_case() {
         .await;
     super::super::support::send_response_bytes(&request, include_str!("../fixtures/openai/tools/user_searches_for_literal_text_without_regard_to_case/response-2.txt")).await;
     application
-        .wait_for_screen(|screen| super::super::support::read_bottom_line(screen).contains('⏱'))
+        .wait_for_screen(|screen| super::super::support::read_bottom_line(screen).contains('⌛'))
         .await;
     assert!(output.contains("notes.txt:1:Version 1.0"));
     let history = super::super::support::read_history(&screen);
@@ -207,7 +207,7 @@ async fn user_searches_directory_with_ignored_files() {
     application
         .wait_for_screen(|screen| {
             super::super::support::read_history(screen).contains("The search")
-                && super::super::support::read_bottom_line(screen).contains('⏱')
+                && super::super::support::read_bottom_line(screen).contains('⌛')
         })
         .await;
     assert_eq!(output, ".notes:1:hello");
@@ -252,7 +252,7 @@ async fn user_sees_truncated_search_results() {
     application
         .wait_for_screen(|screen| {
             super::super::support::read_history(screen).contains("The search")
-                && super::super::support::read_bottom_line(screen).contains('⏱')
+                && super::super::support::read_bottom_line(screen).contains('⌛')
         })
         .await;
     assert_eq!(
@@ -313,7 +313,7 @@ async fn user_limits_search_results() {
     application
         .wait_for_screen(|screen| {
             read_history(screen).contains("The search returned")
-                && read_bottom_line(screen).contains('⏱')
+                && read_bottom_line(screen).contains('⌛')
         })
         .await;
 }
@@ -437,7 +437,7 @@ async fn user_searches_with_no_matches() {
     application
         .wait_for_screen(|screen| {
             super::super::support::read_history(screen).contains("No matches")
-                && super::super::support::read_bottom_line(screen).contains('⏱')
+                && super::super::support::read_bottom_line(screen).contains('⌛')
         })
         .await;
     assert_eq!(output, "No matches found");
@@ -481,7 +481,7 @@ async fn user_searches_invalid_path() {
     application
         .wait_for_screen(|screen| {
             super::super::support::read_history(screen).contains("The grep")
-                && super::super::support::read_bottom_line(screen).contains('⏱')
+                && super::super::support::read_bottom_line(screen).contains('⌛')
         })
         .await;
     assert!(output.contains("No such file"));

@@ -232,7 +232,7 @@ async fn user_runs_command() {
                         .collect::<String>()
                 })
                 .rfind(|line| !line.trim().is_empty());
-            read_bottom_line(screen).contains('⏱')
+            read_bottom_line(screen).contains('⌛')
                 && last_line.is_some_and(|line| line.trim() == "hello")
         })
         .await;

@@ -202,7 +202,7 @@ async fn user_selects_model_while_response_is_in_progress() {
     assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
     super::super::support::send_scenario_response(&request, "user_reads_file", 2).await;
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
     application.send_message("Hello again");
     let request = receive_request(&mut requests).await;

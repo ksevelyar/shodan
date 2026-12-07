@@ -69,7 +69,7 @@ async fn user_recovers_from_openai_server_overload() {
             history.contains("retry 1 of 5")
                 && history.contains("retry 2 of 5")
                 && history.contains("Hello, world!")
-                && read_bottom_line(screen).contains('⏱')
+                && read_bottom_line(screen).contains('⌛')
         })
         .await;
     application.stop().await;
@@ -92,7 +92,7 @@ async fn user_recovers_from_openai_server_overload() {
     )
     .await;
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
 }
 
@@ -204,7 +204,7 @@ async fn user_recovers_from_overload_after_completed_tool() {
     )
     .await;
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
     application.stop().await;
     super::super::super::support::wait_for_session_unlock(home.path()).await;

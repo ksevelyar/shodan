@@ -1,18 +1,12 @@
 # Status panel
 
 ## Requirements
-* A status panel appears on the bottom line of the console.
-* The left side displays the response indicator, sent tokens, received tokens, and cache hits.
-* The response indicator appears after the first message is sent, before the token statistics.
-* The response indicator shows elapsed time, updated every second while waiting.
-* The right side displays the provider and model name.
-* The rightmost element displays the selected model's thinking level when defined.
+* A status panel appears at the bottom of the console.
+* The left side displays the total sent tokens, received tokens, and cache hits.
+* The center displays the response time and a spinner while a response is in progress.
+* The right side displays the provider, model name, and thinking level.
 * Cache hits are displayed as a percentage rounded to the nearest whole number.
-* When available, `CX` displays the latest response's input and output tokens as a percentage of the selected model's context budget, rounded to the nearest whole number, followed by the abbreviated budget.
-* OpenRouter charges are accumulated for the session and displayed after `CX` in dollars rounded to three decimal places.
-* When a response does not report a charge, the session's reported total remains unchanged.
-* Session statistics and the latest response time are restored with the session.
-* A new session starts with empty statistics.
+* The accumulated session cost is displayed in dollars, rounded to three decimal places.
 
 ## User scenarios
 ### 1. User views session statistics
@@ -23,12 +17,13 @@
 
 ### 2. User views response time
 * User opens the application and sees `↑0 ↓0 CH0%` at the left of the bottom panel.
-* User sends a message and sees an animated spinner and `0s` before the token statistics.
-* After 5 seconds, user sees the spinner and `5s` while waiting.
-* User receives the response after 5.2 seconds and sees `⏱ 5s ↑82 ↓383 CH0%`.
-* User sends another message and sees the spinner and `1m 12s` while waiting.
-* User receives the response after 1 minute and 12 seconds.
-* User sees `⏱ 1m 12s ↑164 ↓766 CH0%`.
+* User sends a message and sees `0s`, an animated spinner, and `0s` in the center.
+* After 5 seconds, user sees `5s`, the spinner, and `5s`.
+* User receives the response after 5.2 seconds and sees `5s ⌛5s` in the center.
+* User sends another message.
+* After 1 minute and 12 seconds, user sees `1m17s`, the spinner, and `1m12s`.
+* User receives the response and sees `1m17s ⌛1m12s`.
+* User sees `↑164 ↓766 CH0%` on the left.
 
 ### 3. User scrolls the conversation
 * User receives a response longer than the conversation area.

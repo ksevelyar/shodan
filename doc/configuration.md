@@ -67,8 +67,8 @@ Add named MCP servers under `mcp`. Each server's `command` is a list containing 
 ## Statistics
 The bottom status panel shows statistics for the current session. Session statistics and the latest response time are restored when a session is resumed.
 
-### Response time `⏱ 16s`
-The elapsed time appears while waiting for a response. After completion, it shows the latest response time.
+### Response time `1m16s ⌛16s`
+The session total and current response time update while waiting. After completion, the latest response time remains visible.
 
 ### Input tokens `↑44k`
 

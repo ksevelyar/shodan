@@ -265,10 +265,15 @@ pub fn read_screen(buffer: &Buffer) -> String {
 pub fn read_bottom_line(buffer: &Buffer) -> String {
     let width = usize::from(buffer.area.width);
     let height = usize::from(buffer.area.height);
-    buffer.content()[(height - 1) * width..]
-        .iter()
-        .map(Cell::symbol)
-        .collect()
+    let cells = &buffer.content()[(height - 1) * width..];
+    let mut line = String::new();
+    let mut position = 0;
+    while position < cells.len() {
+        let symbol = cells[position].symbol();
+        line.push_str(symbol);
+        position += unicode_width::UnicodeWidthStr::width(symbol).max(1);
+    }
+    line
 }
 
 impl TestApplication {

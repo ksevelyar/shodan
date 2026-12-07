@@ -160,6 +160,8 @@ pub(crate) struct Statistics {
     pub cached_tokens: u64,
     pub completion_tokens: u64,
     pub response_time: Option<std::time::Duration>,
+    #[serde(default)]
+    pub total_response_time: std::time::Duration,
     pub context_usage: Option<u64>,
     pub cost: Option<f64>,
 }
@@ -631,6 +633,12 @@ impl Session {
         }
         if !has_tools {
             self.statistics.response_time = statistics.response_time;
+            if let Some(response_time) = statistics.response_time {
+                self.statistics.total_response_time = self
+                    .statistics
+                    .total_response_time
+                    .saturating_add(response_time);
+            }
         }
     }
 

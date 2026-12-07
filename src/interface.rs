@@ -25,7 +25,7 @@ use futures_util::{Stream, StreamExt};
 use ratatui::{
     Frame, Terminal,
     backend::Backend,
-    layout::{Constraint, Layout, Rect},
+    layout::{Constraint, Flex, Layout, Rect},
     style::{Color, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Paragraph},
@@ -1538,19 +1538,29 @@ fn draw_status(
         let frame_index =
             usize::try_from(started.elapsed().as_millis() / frame_duration % frame_count)
                 .expect("the spinner frame index fits in usize");
+        let elapsed = started.elapsed();
         Some(format!(
-            "{} {}",
+            "{} {} {}",
+            format_response_time(
+                statistics
+                    .total_response_time
+                    .as_secs()
+                    .saturating_add(elapsed.as_secs())
+            ),
             spinner_frames[frame_index],
-            format_response_time(started.elapsed())
+            format_response_time(elapsed.as_secs())
         ))
     } else {
-        statistics
-            .response_time
-            .map(|duration| format!("⏱ {}", format_response_time(duration)))
+        statistics.response_time.map(|duration| {
+            format!(
+                "{} ⌛{}",
+                format_response_time(statistics.total_response_time.as_secs()),
+                format_response_time(duration.as_secs())
+            )
+        })
     };
-    let response_prefix = response_status.map_or_else(String::new, |status| format!("{status} "));
     let left = format!(
-        "{response_prefix}↑{} ↓{} CH{cache_percentage}%",
+        "↑{} ↓{} CH{cache_percentage}%",
         format_count(sent),
         format_count(statistics.completion_tokens)
     );
@@ -1577,22 +1587,40 @@ fn draw_status(
         Block::default().style(Style::default().fg(Color::from(Palette::MutedGray))),
         area,
     );
-    let right_width = u16::try_from(right.width()).unwrap_or(u16::MAX);
-    let status_areas =
-        Layout::horizontal([Constraint::Min(0), Constraint::Length(right_width)]).split(area);
-    frame.render_widget(Paragraph::new(left), status_areas[0]);
-    frame.render_widget(Paragraph::new(right), status_areas[1]);
+    if let Some(response_status) = response_status {
+        let center_width = u16::try_from(response_status.width())
+            .unwrap_or(u16::MAX)
+            .min(area.width);
+        let [center_area] = Layout::horizontal([Constraint::Length(center_width)])
+            .flex(Flex::Center)
+            .areas(area);
+        let left_area = Rect::new(area.x, area.y, center_area.x - area.x, area.height);
+        let right_area = Rect::new(
+            center_area.right(),
+            area.y,
+            area.right() - center_area.right(),
+            area.height,
+        );
+        frame.render_widget(Paragraph::new(left), left_area);
+        frame.render_widget(Paragraph::new(response_status), center_area);
+        frame.render_widget(Paragraph::new(right).right_aligned(), right_area);
+    } else {
+        let right_width = u16::try_from(right.width()).unwrap_or(u16::MAX);
+        let status_areas =
+            Layout::horizontal([Constraint::Min(0), Constraint::Length(right_width)]).split(area);
+        frame.render_widget(Paragraph::new(left), status_areas[0]);
+        frame.render_widget(Paragraph::new(right), status_areas[1]);
+    }
 }
 
-fn format_response_time(duration: std::time::Duration) -> String {
-    let seconds = duration.as_secs();
+fn format_response_time(seconds: u64) -> String {
     let seconds_per_minute = 60;
     if seconds < seconds_per_minute {
         format!("{seconds}s")
     } else {
         let minutes = seconds / seconds_per_minute;
         let remaining_seconds = seconds % seconds_per_minute;
-        format!("{minutes}m {remaining_seconds}s")
+        format!("{minutes}m{remaining_seconds}s")
     }
 }
 

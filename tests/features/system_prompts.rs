@@ -197,7 +197,7 @@ async fn user_switches_system_prompts() {
     );
     send_recorded_response(&request).await;
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
     application.enter_text("Draft");
     application.press_key(KeyCode::Tab);
@@ -217,7 +217,7 @@ async fn user_switches_system_prompts() {
     assert!(input.len() > "\nDraft".len());
     send_recorded_response(&request).await;
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
     application.press_key(KeyCode::Tab);
     application
@@ -253,7 +253,7 @@ async fn user_presses_tab_during_response() {
     application.wait_for_next_frame().await;
     send_remaining_recorded_response(&request).await;
     let screen = application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
     assert!(read_screen(&screen).starts_with("╰─ inspect "));
     application.press_key(KeyCode::Tab);
@@ -335,7 +335,7 @@ async fn user_enables_mcp_server_for_prompt() {
     );
     send_recorded_response(&request).await;
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
     application.press_key(KeyCode::Tab);
     application
@@ -602,7 +602,7 @@ async fn user_connects_available_server_with_multiple_unavailable_servers() {
     assert!(names[2..].windows(2).all(|pair| pair[0] < pair[1]));
     send_recorded_response(&request).await;
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
     application.stop().await;
     wait_for_session_unlock(home.path()).await;

@@ -82,7 +82,7 @@ async fn user_finds_files() {
     application
         .wait_for_screen(|screen| {
             super::super::support::read_history(screen).contains("Found two")
-                && super::super::support::read_bottom_line(screen).contains('⏱')
+                && super::super::support::read_bottom_line(screen).contains('⌛')
         })
         .await;
     assert!(output.contains("main.rs"));
@@ -128,7 +128,7 @@ async fn user_finds_hidden_entries() {
     application
         .wait_for_screen(|screen| {
             super::super::support::read_history(screen).contains("The find")
-                && super::super::support::read_bottom_line(screen).contains('⏱')
+                && super::super::support::read_bottom_line(screen).contains('⌛')
         })
         .await;
     assert_eq!(output, ".gitignore\n.settings");
@@ -172,7 +172,7 @@ async fn user_finds_directory() {
         .wait_for_screen(|screen| {
             super::super::support::read_history(screen)
                 .contains("Found: target/find-scenarios/user_finds_directory/assets/")
-                && super::super::support::read_bottom_line(screen).contains('⏱')
+                && super::super::support::read_bottom_line(screen).contains('⌛')
         })
         .await;
     assert_eq!(output, "assets/");
@@ -219,7 +219,7 @@ async fn user_limits_results() {
     application
         .wait_for_screen(|screen| {
             super::super::support::read_history(screen).contains("The search")
-                && super::super::support::read_bottom_line(screen).contains('⏱')
+                && super::super::support::read_bottom_line(screen).contains('⌛')
         })
         .await;
     assert_eq!(output, "a.txt\nb.txt\n[results truncated]");
@@ -267,7 +267,7 @@ async fn user_finds_no_matching_paths() {
     application
         .wait_for_screen(|screen| {
             super::super::support::read_history(screen).contains("No paths")
-                && super::super::support::read_bottom_line(screen).contains('⏱')
+                && super::super::support::read_bottom_line(screen).contains('⌛')
         })
         .await;
     assert_eq!(output, "No paths found");
@@ -311,7 +311,7 @@ async fn user_searches_invalid_directory() {
     application
         .wait_for_screen(|screen| {
             super::super::support::read_history(screen).contains("The search")
-                && super::super::support::read_bottom_line(screen).contains('⏱')
+                && super::super::support::read_bottom_line(screen).contains('⌛')
         })
         .await;
     assert!(output.contains("No such file"));

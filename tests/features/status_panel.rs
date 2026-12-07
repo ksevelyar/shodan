@@ -211,7 +211,7 @@ async fn user_restores_session_statistics() {
         .run();
     application
         .wait_for_screen(|screen| {
-            read_bottom_line(screen).contains("⏱")
+            read_bottom_line(screen).contains("1s ⌛1s")
                 && read_bottom_line(screen).contains("↑82 ↓383 CH0%")
         })
         .await;
@@ -219,7 +219,10 @@ async fn user_restores_session_statistics() {
     let request = receive_request(&mut requests).await;
     send_recorded_response(&request).await;
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑164 ↓766 CH0%"))
+        .wait_for_screen(|screen| {
+            let status = read_bottom_line(screen);
+            status.contains("↑164 ↓766 CH0%") && status.contains("1s ⌛0s")
+        })
         .await;
     application.press_key(KeyCode::Tab);
     application
@@ -272,6 +275,38 @@ async fn user_scrolls_conversation() {
 }
 
 #[tokio::test]
+async fn user_views_response_time_on_narrow_terminal() {
+    let (address, mut requests) = RecordedProvider::new().start().await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
+            "default_provider": "llama",
+            "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
+        }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).with_terminal_size(40, 20).run();
+    application.send_message("Hello");
+    let request = receive_request(&mut requests).await;
+    send_recorded_response(&request).await;
+    let screen = application
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("0s ⌛0s"))
+        .await;
+    let status = read_bottom_line(&screen);
+    assert!(status.starts_with("↑82 ↓383 CH0%"));
+    assert!(status.ends_with("llama model"));
+    assert_eq!(
+        unicode_width::UnicodeWidthStr::width(
+            status
+                .split("0s ⌛0s")
+                .next()
+                .expect("indicator is present")
+        ),
+        (40 - unicode_width::UnicodeWidthStr::width("0s ⌛0s")).div_ceil(2)
+    );
+}
+
+#[tokio::test]
 async fn user_views_response_time() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -318,7 +353,18 @@ async fn user_views_response_time() {
         .chars()
         .find(|character| ('⠁'..='⣿').contains(character))
         .expect("the status panel displays a spinner");
-    assert!(status.starts_with(&format!("{spinner} 0s ↑0 ↓0 CH0%")));
+    assert!(status.starts_with("↑0 ↓0 CH0%"));
+    let indicator = format!("0s {spinner} 0s");
+    assert!(status.contains(&indicator));
+    assert_eq!(
+        unicode_width::UnicodeWidthStr::width(
+            status
+                .split(&indicator)
+                .next()
+                .expect("indicator is present")
+        ),
+        (120 - unicode_width::UnicodeWidthStr::width(indicator.as_str())).div_ceil(2)
+    );
     application
         .wait_for_screen(|screen| {
             read_bottom_line(screen)
@@ -330,11 +376,17 @@ async fn user_views_response_time() {
     tokio::time::pause();
     tokio::time::advance(Duration::from_millis(5200)).await;
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains(" 5s ↑0 ↓0 CH0%"))
+        .wait_for_screen(|screen| {
+            let status = read_bottom_line(screen);
+            ('⠁'..='⣿').any(|spinner| status.contains(&format!("5s {spinner} 5s")))
+        })
         .await;
     send_recorded_response(&request).await;
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).starts_with("⏱ 5s ↑82 ↓383 CH0%"))
+        .wait_for_screen(|screen| {
+            read_bottom_line(screen).contains("5s ⌛5s")
+                && read_bottom_line(screen).starts_with("↑82 ↓383 CH0%")
+        })
         .await;
     tokio::time::resume();
 
@@ -343,11 +395,17 @@ async fn user_views_response_time() {
     tokio::time::pause();
     tokio::time::advance(Duration::from_secs(72)).await;
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains(" 1m 12s ↑82 ↓383 CH0%"))
+        .wait_for_screen(|screen| {
+            let status = read_bottom_line(screen);
+            ('⠁'..='⣿').any(|spinner| status.contains(&format!("1m17s {spinner} 1m12s")))
+        })
         .await;
     send_recorded_response(&request).await;
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).starts_with("⏱ 1m 12s ↑164 ↓766 CH0%"))
+        .wait_for_screen(|screen| {
+            read_bottom_line(screen).contains("1m17s ⌛1m12s")
+                && read_bottom_line(screen).starts_with("↑164 ↓766 CH0%")
+        })
         .await;
     tokio::time::resume();
 }

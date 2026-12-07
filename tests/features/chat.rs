@@ -570,7 +570,7 @@ async fn interrupt_response_after_completed_tool(interruption: ResponseInterrupt
     assert!(!request.body["input"].to_string().contains("Hello, world!"));
     send_response_bytes(&request, include_str!("fixtures/openai/continuation.txt")).await;
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
 }
 

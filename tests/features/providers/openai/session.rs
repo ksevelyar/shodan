@@ -116,7 +116,7 @@ async fn user_continues_openai_conversation_with_tool() {
     )
     .await;
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
     application.send_message("What did the file say?");
     let request = receive_request(&mut requests).await;
@@ -204,7 +204,7 @@ async fn user_resumes_openai_conversation() {
     let identifier = get_session_identifier(&request);
     send_response_bytes(&request, include_str!("../../fixtures/openai/chat.txt")).await;
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
     application.stop().await;
     super::super::super::support::wait_for_session_unlock(home.path()).await;
@@ -237,7 +237,7 @@ async fn user_starts_separate_openai_sessions() {
         identifiers.push(get_session_identifier(&request));
         send_response_bytes(&request, include_str!("../../fixtures/openai/chat.txt")).await;
         application
-            .wait_for_screen(|screen| read_bottom_line(screen).contains('⏱'))
+            .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
             .await;
         application.stop().await;
     }
