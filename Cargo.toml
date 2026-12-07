@@ -10,6 +10,12 @@ readme = "readme.md"
 
 [package.metadata.release]
 pre-release-commit-message = "release {{version}}"
+tag-message = "release {{version}}"
+
+[[package.metadata.release.pre-release-replacements]]
+file = "changelog.md"
+search = "^## Unreleased$"
+replace = "## {{version}}"
 
 [lib]
 test = false
