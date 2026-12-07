@@ -19,6 +19,7 @@
 * Downloads are limited to 10 MiB and 30 seconds.
 * Fetches use the configured SOCKS5 proxy when present and connect directly otherwise.
 * The model is informed when a response cannot be fetched or processed, or when a download limit is exceeded.
+* When a response is forbidden, the model is prompted to try playwright-cli.
 
 ## User scenarios
 
@@ -64,3 +65,9 @@
 * A URL returns a response larger than 10 MiB.
 * User asks Shodan to fetch the response.
 * Model receives an error identifying the download limit.
+
+### 8. User fetches a forbidden webpage
+
+* A URL returns HTTP 403 Forbidden.
+* User asks Shodan to fetch the URL.
+* Model receives the HTTP error and a suggestion to try playwright-cli.

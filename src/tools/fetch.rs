@@ -62,8 +62,13 @@ async fn send_request(
         .await
         .map_err(|error| format!("Failed to fetch URL: {error}"))?;
     if !response.status().is_success() {
+        let hint = if response.status() == reqwest::StatusCode::FORBIDDEN {
+            ", try playwright-cli."
+        } else {
+            ""
+        };
         return Err(format!(
-            "Fetch failed: {} returned HTTP {}",
+            "Fetch failed: {} returned HTTP {}{hint}",
             response.url(),
             response.status()
         ));

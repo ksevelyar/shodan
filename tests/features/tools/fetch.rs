@@ -328,6 +328,41 @@ async fn user_fetches_unavailable_webpage() {
 }
 
 #[tokio::test]
+async fn user_fetches_forbidden_webpage() {
+    let _guard = WEB_SERVER.lock().await;
+    let router = Router::new().fallback(get(|| async { axum::http::StatusCode::FORBIDDEN }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:18365")
+        .await
+        .expect("the webpage server binds");
+    let server = tokio::spawn(async move {
+        axum::serve(listener, router)
+            .await
+            .expect("the webpage server runs");
+    });
+    let (provider_address, mut requests) = RecordedProvider::new().start_openai().await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&provider_address)
+        .write()
+        .expect("the application snapshot can be written");
+    let application = build_test_app(home.path())
+        .with_arguments(&["--tools", "fetch,read"])
+        .run();
+    application.send_message("Use fetch to retrieve http://127.0.0.1:18365/json.");
+    let request = receive_request(&mut requests).await;
+    send_response_bytes(&request, JSON_CALL).await;
+    let request = receive_request(&mut requests).await;
+    assert_eq!(
+        get_tool_output(&request, "fetch")
+            .as_str()
+            .expect("the result is text"),
+        "Error: Fetch failed: http://127.0.0.1:18365/json returned HTTP 403 Forbidden, try playwright-cli."
+    );
+    server.abort();
+    let _ = server.await;
+}
+
+#[tokio::test]
 async fn user_fetches_large_json() {
     let _guard = WEB_SERVER.lock().await;
     let content = format!("[\"{}\"]", "é".repeat(8000));
