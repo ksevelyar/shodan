@@ -71,6 +71,7 @@ the session, ask the model to summarize it, and start a new session.
 ## Observability
 * Use `--record` to capture provider requests/responses and MCP interactions in `~/.shodan/recordings/<session-id>/`. Shodan uses recorded responses in its behavioural tests.
 * The combined system prompt appears as the first message in the conversation.
+* **Ctrl+R** shows raw responses for copying Markdown.
 
 ## Installation
 With Cargo:
