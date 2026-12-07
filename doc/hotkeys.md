@@ -7,6 +7,7 @@
 * **Ctrl+C** exits shdn.
 * **Tab** switches to the next system prompt and starts a new session when no response is in progress. The last response is placed in the input.
 * **Ctrl+S** prepends the handoff request to the input.
+* **Ctrl+R** toggles rendered and raw model responses.
 * **Ctrl+Space** cycles through the current provider's configured models.
 * **Ctrl+0–Ctrl+9** selects the model and provider assigned to that slot.
 * **Page Up / Page Down** scrolls the conversation.

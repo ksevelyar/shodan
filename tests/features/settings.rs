@@ -31,6 +31,7 @@ fn user_views_command_line_help() {
         "Ctrl+C",
         "Tab",
         "Ctrl+S",
+        "Ctrl+R",
         "Ctrl+E",
         "Ctrl+L",
         "Ctrl+Space",

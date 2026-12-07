@@ -1,18 +1,20 @@
-use std::{path::Path, sync::OnceLock};
+use std::path::Path;
 
 use ratatui::{
     style::{Color, Style},
     text::{Line, Span},
 };
 use similar::{ChangeTag, TextDiff};
-use syntect::{easy::HighlightLines, parsing::SyntaxSet};
+use syntect::easy::HighlightLines;
 
-use super::theme::{Palette, get_syntax_theme};
+use super::{
+    get_syntaxes,
+    theme::{Palette, get_syntax_theme},
+};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 fn highlight_source(content: &str, path: &str) -> Vec<Vec<(syntect::highlighting::Style, String)>> {
-    static SYNTAXES: OnceLock<SyntaxSet> = OnceLock::new();
-    let syntaxes = SYNTAXES.get_or_init(SyntaxSet::load_defaults_newlines);
+    let syntaxes = get_syntaxes();
     let syntax = Path::new(path)
         .extension()
         .and_then(|extension| extension.to_str())

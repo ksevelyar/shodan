@@ -14,7 +14,7 @@
 * Selected text uses a `#D5AA2A` background and `#1B161F` text throughout the interface.
 * Error text and diff deletion markers use `#C84E4E`.
 * Diff addition markers use `#57A16D`.
-* Diff lines use the conversation background.
+* Diff deletions use a `#491E27` background and additions use a `#1E3427` background.
 * Inline code and variables use `#54C6B5`.
 * Functions use `#57A16D`.
 * Keywords use `#C84E4E`.

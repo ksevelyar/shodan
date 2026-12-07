@@ -8,6 +8,9 @@ license = "MIT"
 repository = "https://github.com/ksevelyar/shodan"
 readme = "readme.md"
 
+[package.metadata.release]
+pre-release-commit-message = "release {{version}}"
+
 [lib]
 test = false
 doctest = false
@@ -50,6 +53,7 @@ tempfile = "3"
 textwrap = "0.16.4"
 time = { version = "0.3", features = ["formatting", "macros"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util", "process", "net"] }
+two-face = "0.5.3"
 unicode-width = "0.2.3"
 uuid = { version = "1", features = ["v4"] }
 

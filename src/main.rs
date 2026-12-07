@@ -38,6 +38,7 @@ Hotkeys:
   Ctrl+C                      Exit
   Tab                         Switch system prompts when idle
   Ctrl+S                      Prepend the handoff request
+  Ctrl+R                      Toggle rendered and raw model responses
   Ctrl+E                      Edit the input with $EDITOR
   Ctrl+L                      Clear the input
   Ctrl+Space                  Cycle through configured models

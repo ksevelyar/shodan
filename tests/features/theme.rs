@@ -60,6 +60,110 @@ async fn user_reads_conversation_with_highlighted_messages() {
 }
 
 #[tokio::test]
+async fn user_reads_diff_in_model_response() {
+    let home = tempfile::tempdir().expect("the test home can be created");
+    let session = crate::features::support::get_project_session_path("26-01-01_00-00-00-000.jsonl");
+    let messages = [
+        serde_json::json!({"system_message": {"system_prompt_name": "blank", "content": "", "tools": [], "mcp_servers": []}}),
+        serde_json::json!({"user_message": {"content": "Show changes", "provider": "llama", "model": "model"}}),
+        serde_json::json!({"response": {
+            "content": "Proposed changes:\n\n```diff\n-* old text\n+* new text\n```",
+            "thinking": "", "tool_calls": [], "provider_items": [],
+            "statistics": {"prompt_tokens": 0, "cached_tokens": 0, "completion_tokens": 0, "usage_available": false, "response_time": null, "cost": null}
+        }}),
+    ];
+    let contents = messages
+        .iter()
+        .map(serde_json::Value::to_string)
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
+    build_app_snapshot(home.path())
+        .build_llama("http://127.0.0.1:8080")
+        .build_file(session, contents)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .run();
+    let screen = application
+        .wait_for_screen(|screen| read_history(screen).contains("+* new text"))
+        .await;
+    for (text, marker_color, background) in [
+        (
+            "-* old text",
+            Color::Rgb(200, 78, 78),
+            Color::Rgb(73, 30, 39),
+        ),
+        (
+            "+* new text",
+            Color::Rgb(87, 161, 109),
+            Color::Rgb(30, 52, 39),
+        ),
+    ] {
+        let row = (0..screen.area.height)
+            .find(|&row| {
+                (0..screen.area.width)
+                    .map(|column| screen[(column, row)].symbol())
+                    .collect::<String>()
+                    .starts_with(text)
+            })
+            .expect("the diff line is visible");
+        assert_eq!(screen[(0, row)].fg, marker_color);
+        assert_eq!(screen[(1, row)].fg, Color::Rgb(200, 214, 243));
+        for column in 0..screen.area.width {
+            assert_eq!(screen[(column, row)].bg, background);
+        }
+    }
+}
+
+#[tokio::test]
+async fn user_reads_elixir_and_typescript_code() {
+    let home = tempfile::tempdir().expect("the test home can be created");
+    let session = crate::features::support::get_project_session_path("26-01-01_00-00-00-000.jsonl");
+    let messages = [
+        serde_json::json!({"system_message": {"system_prompt_name": "blank", "content": "", "tools": [], "mcp_servers": []}}),
+        serde_json::json!({"user_message": {"content": "Show code", "provider": "llama", "model": "model"}}),
+        serde_json::json!({"response": {
+            "content": "```elixir\ndefmodule Greeter do\nend\n```\n\n```typescript\nfunction greet(name: string): string {\n  return name;\n}\n```",
+            "thinking": "", "tool_calls": [], "provider_items": [],
+            "statistics": {"prompt_tokens": 0, "cached_tokens": 0, "completion_tokens": 0, "usage_available": false, "response_time": null, "cost": null}
+        }}),
+    ];
+    let contents = messages
+        .iter()
+        .map(serde_json::Value::to_string)
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
+    build_app_snapshot(home.path())
+        .build_llama("http://127.0.0.1:8080")
+        .build_file(session, contents)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .run();
+    let screen = application
+        .wait_for_screen(|screen| read_history(screen).contains("return name;"))
+        .await;
+    for text in [
+        "defmodule Greeter do",
+        "function greet(name: string): string {",
+    ] {
+        let row = (0..screen.area.height)
+            .find(|&row| {
+                (0..screen.area.width)
+                    .map(|column| screen[(column, row)].symbol())
+                    .collect::<String>()
+                    .starts_with(text)
+            })
+            .expect("the code line is visible");
+        assert_eq!(screen[(0, row)].fg, Color::Rgb(200, 78, 78));
+    }
+}
+
+#[tokio::test]
 async fn user_composes_message() {
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())

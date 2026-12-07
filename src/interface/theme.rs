@@ -60,6 +60,14 @@ pub(super) fn get_syntax_theme() -> &'static Theme {
     THEME.get_or_init(|| {
         let colors = [
             ("comment", Color::from(Palette::DeepBlueGray)),
+            (
+                "punctuation.definition.deleted.diff",
+                Color::from(Palette::Red),
+            ),
+            (
+                "punctuation.definition.inserted.diff",
+                Color::from(Palette::MutedGreen),
+            ),
             ("entity.name.function", Color::from(Palette::MutedGreen)),
             (
                 "keyword, storage, storage.type.function",
@@ -89,6 +97,20 @@ pub(super) fn get_syntax_theme() -> &'static Theme {
                     ..StyleModifier::default()
                 },
             })
+            .chain(
+                [
+                    ("markup.deleted.diff", Palette::DarkRed),
+                    ("markup.inserted.diff", Palette::DarkGreen),
+                ]
+                .into_iter()
+                .map(|(selector, color)| ThemeItem {
+                    scope: selector.parse().expect("the syntax selector is valid"),
+                    style: StyleModifier {
+                        background: Some(get_syntax_color(Color::from(color))),
+                        ..StyleModifier::default()
+                    },
+                }),
+            )
             .collect();
         Theme {
             settings: ThemeSettings {

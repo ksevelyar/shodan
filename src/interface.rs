@@ -41,6 +41,11 @@ use crate::{
     tools::ToolCall,
 };
 
+fn get_syntaxes() -> &'static SyntaxSet {
+    static SYNTAXES: OnceLock<SyntaxSet> = OnceLock::new();
+    SYNTAXES.get_or_init(two_face::syntax::extra_newlines)
+}
+
 pub(crate) async fn copy_to_clipboard(text: &str, command: Option<&[String]>) -> bool {
     let automatic_command = if std::env::var_os("WAYLAND_DISPLAY").is_some() {
         vec!["wl-copy".to_owned()]
@@ -210,6 +215,7 @@ struct InterfaceState {
     maximum_scroll: usize,
     selection: Option<ScreenSelection>,
     expanded_reads: HashSet<String>,
+    raw_responses: bool,
     screen_area: Rect,
 }
 
@@ -257,6 +263,7 @@ where
             maximum_scroll: 0,
             selection: None,
             expanded_reads: HashSet::new(),
+            raw_responses: false,
             screen_area: Rect::default(),
         },
         clipboard_command,
@@ -510,6 +517,14 @@ pub(crate) fn handle_input<BackendType: Backend, EventSource>(
             if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) =>
         {
             Some(Action::Exit)
+        }
+        InterfaceInput::Key(key)
+            if key.code == KeyCode::Char('r') && key.modifiers == KeyModifiers::CONTROL =>
+        {
+            state.raw_responses = !state.raw_responses;
+            state.selection = None;
+            interface.formatted_messages.messages.clear();
+            None
         }
         InterfaceInput::Key(key) => handle_key(state, key, messages),
         InterfaceInput::Paste(text) => {
@@ -842,11 +857,10 @@ fn wrap_message_section(content: &str, style: Style, width: usize) -> Vec<Line<'
 }
 
 fn format_bash_command(command: &str, successful: bool, width: usize) -> Vec<Line<'static>> {
-    static SYNTAXES: OnceLock<SyntaxSet> = OnceLock::new();
     let background = get_tool_result_style(successful)
         .bg
         .expect("tool styles have a background");
-    let syntaxes = SYNTAXES.get_or_init(SyntaxSet::load_defaults_newlines);
+    let syntaxes = get_syntaxes();
     let syntax = syntaxes
         .find_syntax_by_extension("sh")
         .expect("Bash syntax is available");
@@ -914,8 +928,7 @@ fn format_read_result(
     preceding_content: &str,
     width: usize,
 ) -> Vec<Line<'static>> {
-    static SYNTAXES: OnceLock<SyntaxSet> = OnceLock::new();
-    let syntaxes = SYNTAXES.get_or_init(SyntaxSet::load_defaults_newlines);
+    let syntaxes = get_syntaxes();
     let syntax = Path::new(path)
         .extension()
         .and_then(|extension| extension.to_str())
@@ -1126,7 +1139,16 @@ fn format_conversation_section(
     user: bool,
     message: &Message,
     width: usize,
+    raw_responses: bool,
 ) -> Vec<Line<'static>> {
+    if raw_responses
+        && matches!(
+            message,
+            Message::ModelResponse { .. } | Message::InterruptedModelResponse { .. }
+        )
+    {
+        return wrap_message_section(content, style, width);
+    }
     let markdown_message = user
         || matches!(
             message,
@@ -1244,6 +1266,7 @@ fn format_messages(
     width: usize,
     expanded_reads: &HashSet<String>,
     read_calls: &mut Vec<(Range<usize>, String)>,
+    raw_responses: bool,
 ) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
     for message in messages {
@@ -1287,7 +1310,12 @@ fn format_messages(
                 lines.push(Line::default());
             }
             lines.extend(format_conversation_section(
-                &content, style, user, message, width,
+                &content,
+                style,
+                user,
+                message,
+                width,
+                raw_responses,
             ));
         }
         if let Message::ModelResponse { tool_calls, .. } = message {
@@ -1346,6 +1374,7 @@ impl FormattedMessages {
         queued_message: Option<&Message>,
         width: usize,
         expanded_reads: &HashSet<String>,
+        raw_responses: bool,
     ) {
         if self.width != width {
             self.messages.clear();
@@ -1374,6 +1403,7 @@ impl FormattedMessages {
                 width,
                 expanded_reads,
                 &mut read_calls,
+                raw_responses,
             );
             let formatted = FormattedMessage {
                 message: message.clone(),
@@ -1461,6 +1491,7 @@ fn draw_interface(
         queued_message.as_ref(),
         width,
         &state.expanded_reads,
+        state.raw_responses,
     );
     let line_count = formatted_messages
         .messages

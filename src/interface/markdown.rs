@@ -1,13 +1,16 @@
-use std::{collections::BTreeMap, ops::Range, sync::OnceLock};
+use std::{collections::BTreeMap, ops::Range};
 
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 use ratatui::{
     style::{Color, Modifier, Style},
     text::{Line, Span},
 };
-use syntect::{easy::HighlightLines, parsing::SyntaxSet};
+use syntect::easy::HighlightLines;
 
-use super::theme::{Palette, get_syntax_theme};
+use super::{
+    get_syntaxes,
+    theme::{Palette, get_syntax_theme},
+};
 use unicode_width::UnicodeWidthStr;
 
 fn hide_delimiters(visible: &mut [bool], range: Range<usize>, length: usize) {
@@ -17,9 +20,28 @@ fn hide_delimiters(visible: &mut [bool], range: Range<usize>, length: usize) {
     }
 }
 
+fn hide_code_fences(content: &str, range: Range<usize>, visible: &mut [bool]) {
+    let block = &content[range.clone()];
+    let marker = block.as_bytes()[0];
+    let length = block.bytes().take_while(|byte| *byte == marker).count();
+    let Some(opening_end) = block.find('\n') else {
+        visible[range].fill(false);
+        return;
+    };
+    visible[range.start..=range.start + opening_end].fill(false);
+    let remaining = &block[opening_end + 1..];
+    let closing_start = remaining.rfind('\n').map_or(0, |position| position + 1);
+    let closing = remaining[closing_start..].trim_start_matches([' ', '\t', '>']);
+    let marker_length = closing.bytes().take_while(|byte| *byte == marker).count();
+    if marker_length >= length && closing[marker_length..].trim().is_empty() {
+        let start = range.start + opening_end + 1 + closing_start;
+        let end = range.end + usize::from(content.as_bytes().get(range.end) == Some(&b'\n'));
+        visible[start..end].fill(false);
+    }
+}
+
 fn highlight_code(content: &str, range: Range<usize>, language: &str, styles: &mut [Style]) {
-    static SYNTAXES: OnceLock<SyntaxSet> = OnceLock::new();
-    let syntaxes = SYNTAXES.get_or_init(SyntaxSet::load_defaults_newlines);
+    let syntaxes = get_syntaxes();
     let Some(syntax) = syntaxes.find_syntax_by_token(language) else {
         return;
     };
@@ -30,8 +52,14 @@ fn highlight_code(content: &str, range: Range<usize>, language: &str, styles: &m
             for (style, segment) in segments {
                 let end = (position + segment.len()).min(range.end);
                 let color = style.foreground;
+                let background = style.background;
+                let background = (Some(background) != get_syntax_theme().settings.background)
+                    .then_some(Color::Rgb(background.r, background.g, background.b));
                 for character_style in &mut styles[position..end] {
                     *character_style = character_style.fg(Color::Rgb(color.r, color.g, color.b));
+                    if let Some(background) = background {
+                        *character_style = character_style.bg(background);
+                    }
                 }
                 position = end;
             }
@@ -196,6 +224,25 @@ pub(super) fn format_markdown(
     lines
 }
 
+fn format_line(
+    mut spans: Vec<Span<'static>>,
+    base_style: Style,
+    width: usize,
+    length: usize,
+) -> Line<'static> {
+    let style = spans
+        .first()
+        .and_then(|span| span.style.bg)
+        .map_or(base_style, |background| base_style.bg(background));
+    if style.bg.is_some() {
+        spans.push(Span::styled(
+            " ".repeat(width.saturating_sub(length)),
+            style,
+        ));
+    }
+    Line::from(spans).style(style)
+}
+
 fn format_plain_markdown(content: &str, base_style: Style, width: usize) -> Vec<Line<'static>> {
     let heading_color = Color::from(Palette::Yellow);
     let mut visible = vec![true; content.len()];
@@ -222,6 +269,7 @@ fn format_plain_markdown(content: &str, base_style: Style, width: usize) -> Vec<
                 replacements.insert(range.start, dest_url.into_string());
             }
             Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(language))) => {
+                hide_code_fences(content, range, &mut visible);
                 code_language = Some(
                     language
                         .split_whitespace()
@@ -286,13 +334,7 @@ fn format_plain_markdown(content: &str, base_style: Style, width: usize) -> Vec<
                 let style = rendered_styles[position + offset + character_position];
                 spans.push(Span::styled(character.to_string(), style));
             }
-            if base_style.bg.is_some() {
-                spans.push(Span::styled(
-                    " ".repeat(width.saturating_sub(part.width())),
-                    base_style,
-                ));
-            }
-            lines.push(Line::from(spans).style(base_style));
+            lines.push(format_line(spans, base_style, width, part.width()));
         }
         position += line.len() + 1;
     }

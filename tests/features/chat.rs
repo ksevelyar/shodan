@@ -316,7 +316,7 @@ async fn user_reads_code_block() {
     let screen = application
         .wait_for_screen(|screen| read_history(screen).contains("fn main() {}"))
         .await;
-    assert!(read_history(&screen).contains("```rust"));
+    assert!(!read_history(&screen).contains("```"));
     let row = (0..screen.area.height)
         .find(|&row| {
             (0..screen.area.width)
@@ -326,6 +326,54 @@ async fn user_reads_code_block() {
         })
         .expect("the code is visible");
     assert_ne!(screen[(0, row)].fg, Color::Reset);
+}
+
+#[tokio::test]
+async fn user_toggles_raw_model_responses() {
+    let home = tempfile::tempdir().expect("the test home can be created");
+    let session = super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl");
+    let messages = [
+        serde_json::json!({"system_message": {"system_prompt_name": "blank", "content": "", "tools": [], "mcp_servers": []}}),
+        serde_json::json!({"user_message": {"content": "**Show code**", "provider": "llama", "model": "model"}}),
+        serde_json::json!({"response": {
+            "content": "```rust\nfn main() {}\n```\n\n| Name | Value |\n| --- | --- |\n| answer | 42 |",
+            "thinking": "", "tool_calls": [], "provider_items": [],
+            "statistics": {"prompt_tokens": 0, "cached_tokens": 0, "completion_tokens": 0, "usage_available": false, "response_time": null, "cost": null}
+        }}),
+    ];
+    let contents = messages
+        .iter()
+        .map(serde_json::Value::to_string)
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
+    build_app_snapshot(home.path())
+        .build_llama("http://127.0.0.1:8080")
+        .build_file(session, contents)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .run();
+    let screen = application
+        .wait_for_screen(|screen| read_history(screen).contains("answer  42"))
+        .await;
+    assert!(read_history(&screen).contains("fn main() {}"));
+    assert!(!read_history(&screen).contains("```"));
+    application.press_control_key('r');
+    let screen = application
+        .wait_for_screen(|screen| read_history(screen).contains("```rust"))
+        .await;
+    let history = read_history(&screen);
+    assert!(history.contains("| Name | Value |"));
+    assert!(history.contains("| --- | --- |"));
+    assert!(history.contains("Show code"));
+    assert!(!history.contains("**Show code**"));
+    application.press_control_key('r');
+    let screen = application
+        .wait_for_screen(|screen| read_history(screen).contains("answer  42"))
+        .await;
+    assert!(!read_history(&screen).contains("```"));
 }
 
 #[tokio::test]
