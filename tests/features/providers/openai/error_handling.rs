@@ -4,7 +4,8 @@ use std::time::Duration;
 use crossterm::event::KeyCode;
 
 use super::super::super::support::{
-    RecordedProvider, read_bottom_line, read_history, receive_request, send_response_bytes,
+    RecordedProvider, forward_proxy_connection, interrupt_response, read_bottom_line, read_history,
+    receive_request, send_response_bytes,
 };
 
 #[tokio::test]
@@ -24,6 +25,97 @@ async fn user_sees_openai_bad_request_explanation() {
     application
         .wait_for_screen(|screen| read_history(screen).contains("Request failed: Bad Request"))
         .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn interrupted_response_retried() {
+    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
+    application.send_message("Greet me");
+    let request = receive_request(&mut requests).await;
+    let original_input = request.body.clone();
+    let response = include_str!("../../fixtures/openai/chat.txt");
+    let end = response.find("\n\n").expect("the recorded event ends") + 2;
+    send_response_bytes(&request, &response[..end]).await;
+    interrupt_response(&request).await;
+    application
+        .wait_for_screen(|screen| {
+            let history = read_history(screen);
+            history.contains("Failed to read provider response") && history.contains("retry 1 of 5")
+        })
+        .await;
+    tokio::time::advance(Duration::from_secs(4)).await;
+    let request = receive_request(&mut requests).await;
+    assert_eq!(request.body, original_input);
+    send_response_bytes(&request, response).await;
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("Hello, world!"))
+        .await;
+}
+
+#[tokio::test]
+async fn failed_proxy_request_retried() {
+    let home = tempfile::tempdir().expect("the test home can be created");
+    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let server_address = address
+        .trim_start_matches("http://")
+        .parse()
+        .expect("the server address is valid");
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("the proxy binds");
+    let proxy_address = listener.local_addr().expect("the proxy has an address");
+    let (connections, mut received_connections) = tokio::sync::mpsc::unbounded_channel();
+    let proxy = tokio::spawn(async move {
+        let (connection, _) = listener
+            .accept()
+            .await
+            .expect("the proxy receives a connection");
+        drop(connection);
+        while let Ok((connection, _)) = listener.accept().await {
+            tokio::spawn(forward_proxy_connection(
+                connection,
+                server_address,
+                connections.clone(),
+            ));
+        }
+    });
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the snapshot can be written");
+    let settings_path = home.path().join(".shodan/settings.json");
+    let mut configuration: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&settings_path).expect("settings exist"))
+            .expect("settings are valid");
+    configuration["proxy"] =
+        serde_json::json!({"url": format!("socks5h://{proxy_address}"), "providers": ["openai"]});
+    std::fs::write(settings_path, configuration.to_string())
+        .expect("the configuration can be written");
+    let mut application = build_test_app(home.path()).run();
+    application.send_message("Hello");
+    application
+        .wait_for_screen(|screen| {
+            let history = read_history(screen);
+            history.contains("Request through the configured proxy failed")
+                && history.contains("retry 1 of 5")
+        })
+        .await;
+    let request = receive_request(&mut requests).await;
+    send_response_bytes(&request, include_str!("../../fixtures/openai/chat.txt")).await;
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("Hello, world!"))
+        .await;
+    received_connections
+        .recv()
+        .await
+        .expect("the retry reaches the proxy");
+    proxy.abort();
 }
 
 #[tokio::test(start_paused = true)]

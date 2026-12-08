@@ -488,9 +488,17 @@ impl ProviderConnection {
             } else {
                 "Provider request failed"
             };
-            ProviderError::NonRecoverableRequest {
-                message: format!("{message}: {error}"),
-                cost: None,
+            let message = format!("{message}: {error}");
+            if error.is_request() {
+                ProviderError::RecoverableRequest {
+                    message,
+                    cost: None,
+                }
+            } else {
+                ProviderError::NonRecoverableRequest {
+                    message,
+                    cost: None,
+                }
             }
         })
     }
@@ -580,7 +588,7 @@ impl ProviderConnection {
         mut recording: Option<Recording>,
     ) -> impl Stream<Item = Result<impl AsRef<[u8]> + use<>, ProviderError>> + use<> {
         response.bytes_stream().map(move |chunk| {
-            let chunk = chunk.map_err(|error| ProviderError::NonRecoverableRequest {
+            let chunk = chunk.map_err(|error| ProviderError::RecoverableRequest {
                 message: format!("Failed to read provider response: {error}"),
                 cost: None,
             })?;

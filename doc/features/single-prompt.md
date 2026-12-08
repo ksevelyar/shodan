@@ -28,7 +28,7 @@
 
 ### 3. User sees a prompt error
 
-* User submits a prompt and the model connection fails.
+* User submits a prompt and the provider rejects the request.
 * User sees an error explaining the failure.
 * Shodan exits with an error.
 

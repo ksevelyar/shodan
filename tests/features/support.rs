@@ -4,6 +4,8 @@ mod application;
 mod mcp;
 #[path = "support/providers.rs"]
 mod providers;
+#[path = "support/proxy.rs"]
+mod proxy;
 #[path = "support/settings.rs"]
 mod settings;
 #[path = "support/tools.rs"]
@@ -12,6 +14,7 @@ mod tools;
 pub use application::*;
 pub use mcp::*;
 pub use providers::*;
+pub use proxy::*;
 pub use settings::*;
 pub use tools::*;
 

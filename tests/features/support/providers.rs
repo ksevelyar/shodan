@@ -10,18 +10,17 @@ use axum::{
 use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
-    convert::Infallible,
     sync::{Arc, Mutex},
     time::Duration,
 };
 use tokio::{net::TcpListener, sync::mpsc, time::timeout};
-use tokio_stream::{StreamExt, wrappers::ReceiverStream};
+use tokio_stream::wrappers::ReceiverStream;
 
 pub struct CapturedRequest {
     pub headers: HeaderMap,
     pub body: Value,
     pub raw_body: Bytes,
-    pub(super) response_chunks: mpsc::Sender<String>,
+    pub(super) response_chunks: mpsc::Sender<Result<String, std::io::Error>>,
 }
 
 #[derive(Default)]
@@ -141,7 +140,7 @@ async fn stream_response(
         .iter_mut()
         .find(|(streamed_model, _)| *streamed_model == requested_model)
         .and_then(|(_, streams)| streams.pop_front());
-    let (response_chunks, receiver) = mpsc::channel::<String>(8);
+    let (response_chunks, receiver) = mpsc::channel::<Result<String, std::io::Error>>(8);
     let captured_request = CapturedRequest {
         response_chunks: response_chunks.clone(),
         headers,
@@ -166,7 +165,7 @@ async fn stream_response(
             )))
             .expect("the recorded error response is valid");
     }
-    let stream = ReceiverStream::new(receiver).map(Ok::<_, Infallible>);
+    let stream = ReceiverStream::new(receiver);
     let mut response = Response::new(Body::from_stream(stream));
     response.headers_mut().insert(
         header::CONTENT_TYPE,
@@ -175,7 +174,10 @@ async fn stream_response(
     response
 }
 
-async fn stream_recorded_events(response_chunks: &mpsc::Sender<String>, stream_path: &str) {
+async fn stream_recorded_events(
+    response_chunks: &mpsc::Sender<Result<String, std::io::Error>>,
+    stream_path: &str,
+) {
     let response = std::fs::read_to_string(stream_path)
         .expect("the scenario has a recorded provider response");
     let event_delay = Duration::from_millis(5);
@@ -185,7 +187,7 @@ async fn stream_recorded_events(response_chunks: &mpsc::Sender<String>, stream_p
         if events.peek().is_some() {
             recorded_event.push_str("\n\n");
         }
-        if response_chunks.send(recorded_event).await.is_err() {
+        if response_chunks.send(Ok(recorded_event)).await.is_err() {
             return;
         }
         tokio::time::sleep(event_delay).await;
@@ -203,9 +205,17 @@ pub async fn receive_request(requests: &mut mpsc::Receiver<CapturedRequest>) -> 
 pub async fn send_response_bytes(request: &CapturedRequest, response: &str) {
     request
         .response_chunks
-        .send(response.to_owned())
+        .send(Ok(response.to_owned()))
         .await
         .expect("the application receives the recorded response");
+}
+
+pub async fn interrupt_response(request: &CapturedRequest) {
+    request
+        .response_chunks
+        .send(Err(std::io::Error::other("connection interrupted")))
+        .await
+        .expect("the application receives the interruption");
 }
 
 impl RecordedProvider {

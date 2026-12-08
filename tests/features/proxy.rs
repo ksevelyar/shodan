@@ -6,8 +6,8 @@ use shdn::settings::build_settings;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use super::support::{
-    LOGIN_PORT, RecordedProvider, read_bottom_line, read_history, receive_request,
-    send_response_bytes,
+    LOGIN_PORT, RecordedProvider, forward_proxy_connection, read_bottom_line, read_history,
+    receive_request, send_response_bytes,
 };
 
 #[tokio::test]
@@ -81,49 +81,6 @@ async fn user_connects_to_local_server_while_openai_uses_proxy() {
         .await;
     drop(application);
     std::fs::remove_dir_all(home_directory).expect("the home directory can be removed");
-}
-
-async fn forward_proxy_connection(
-    mut connection: tokio::net::TcpStream,
-    server_address: std::net::SocketAddr,
-    connections: tokio::sync::mpsc::UnboundedSender<()>,
-) {
-    let mut greeting = [0; 2];
-    connection
-        .read_exact(&mut greeting)
-        .await
-        .expect("the proxy receives a greeting");
-    let mut methods = vec![0; usize::from(greeting[1])];
-    connection
-        .read_exact(&mut methods)
-        .await
-        .expect("the proxy receives authentication methods");
-    connection
-        .write_all(&[5, 0])
-        .await
-        .expect("the proxy accepts unauthenticated connections");
-    let mut request = [0; 10];
-    connection
-        .read_exact(&mut request)
-        .await
-        .expect("the proxy receives the destination");
-    assert_eq!(&request[..4], &[5, 1, 0, 1]);
-    assert_eq!(&request[4..8], &[127, 0, 0, 1]);
-    assert_eq!(
-        u16::from_be_bytes([request[8], request[9]]),
-        server_address.port()
-    );
-    let mut server = tokio::net::TcpStream::connect(server_address)
-        .await
-        .expect("the proxy connects to llama");
-    connection
-        .write_all(&[5, 0, 0, 1, 127, 0, 0, 1, 0, 0])
-        .await
-        .expect("the proxy accepts the request");
-    connections
-        .send(())
-        .expect("the test receives the proxy connection");
-    let _ = tokio::io::copy_bidirectional(&mut connection, &mut server).await;
 }
 
 #[tokio::test]

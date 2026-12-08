@@ -202,24 +202,14 @@ async fn user_selects_provider_and_model() {
 
 #[tokio::test]
 async fn user_sees_prompt_error() {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("a local port is available");
-    let address = listener.local_addr().expect("the port has an address");
-    let server = tokio::spawn(async move {
-        let (connection, _) = listener
-            .accept()
-            .await
-            .expect("the provider receives a connection");
-        drop(connection);
-    });
+    let (address, mut requests) = RecordedProvider::new().with_error_response().start().await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(json!({
             "default_provider": "llama",
             "providers": {
                 "llama": {
-                    "address": format!("http://{address}"),
+                    "address": address,
                     "default_model": "model",
                     "models": [
                         {
@@ -232,11 +222,12 @@ async fn user_sees_prompt_error() {
         }))
         .write()
         .expect("the application snapshot can be written");
-    let output = collect_output(start_shodan(home.path(), &["--prompt", "Say hello."])).await;
+    let process = start_shodan(home.path(), &["--prompt", "Say hello."]);
+    receive_request(&mut requests).await;
+    let output = collect_output(process).await;
     assert!(!output.status.success());
     let error = String::from_utf8_lossy(&output.stderr);
-    assert!(error.contains("error sending request"), "{error}");
-    server.await.expect("the provider closes the connection");
+    assert!(error.contains("400 Bad Request"), "{error}");
 }
 
 #[tokio::test]
