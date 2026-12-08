@@ -6,7 +6,7 @@ use std::{
 
 use serde::Deserialize;
 
-use super::{replace_file_atomically, run_file_mutation};
+use super::{expand_home, replace_file_atomically, run_file_mutation};
 
 pub(super) fn describe() -> serde_json::Value {
     serde_json::json!({"type":"function","function":{"name":"write","description":"Create or overwrite a text file, creating missing parent directories. Prefer over bash.","parameters":{"type":"object","properties":{"path":{"type":"string","description":"File path"},"content":{"type":"string","description":"File contents"}},"required":["path","content"]}}})
@@ -26,13 +26,13 @@ fn write_contents(
     arguments: WriteArguments,
     cancelled: &AtomicBool,
 ) -> Result<(String, String), String> {
-    let path = Path::new(&arguments.path);
+    let path = expand_home(Path::new(&arguments.path))?;
     let parent = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-    let (destination, metadata) = match fs::canonicalize(path) {
+    let (destination, metadata) = match fs::canonicalize(&path) {
         Ok(destination) => {
             OpenOptions::new()
                 .write(true)
@@ -42,10 +42,10 @@ fn write_contents(
             (destination, Some(metadata))
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            if fs::symlink_metadata(path).is_ok() {
+            if fs::symlink_metadata(&path).is_ok() {
                 return Err(error.to_string());
             }
-            (path.to_owned(), None)
+            (path, None)
         }
         Err(error) => return Err(error.to_string()),
     };

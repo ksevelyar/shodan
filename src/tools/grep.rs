@@ -12,7 +12,7 @@ use regex::RegexBuilder;
 use serde::Deserialize;
 
 use super::{
-    Cancellation,
+    Cancellation, expand_home,
     search::{compile_glob, create_walker, matches_glob},
 };
 
@@ -70,7 +70,7 @@ fn format_matching_line(line: &str, matching_range: std::ops::Range<usize>) -> S
 }
 
 fn search_files(arguments: SearchArguments, cancelled: &AtomicBool) -> Result<String, String> {
-    let path = arguments.path.unwrap_or_else(|| PathBuf::from("."));
+    let path = expand_home(&arguments.path.unwrap_or_else(|| PathBuf::from(".")))?;
     let metadata =
         std::fs::metadata(&path).map_err(|error| format!("{}: {error}", path.display()))?;
     let pattern = if arguments.literal.unwrap_or(false) {

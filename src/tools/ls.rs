@@ -1,7 +1,7 @@
 use std::{io, path::Path};
 
 pub(super) fn describe() -> serde_json::Value {
-    serde_json::json!({"type":"function","function":{"name":"ls","description":"List directory contents.","parameters":{"type":"object","properties":{"path":{"type":"string","description":"Directory path"}},"required":["path"]}}})
+    serde_json::json!({"type":"function","function":{"name":"ls","description":"List directory contents.","parameters":{"type":"object","properties":{"path":{"type":"string","description":"Directory path, defaults to current directory"}}}}})
 }
 
 pub(super) async fn list_directory(path: &Path) -> io::Result<String> {

@@ -6,6 +6,7 @@
 
   > Find files and directories by glob. Respects .gitignore. Defaults to 100 paths and limits output to 20 KiB.
 
+* A leading `~` path component refers to the user’s home directory.
 * User can find paths matching a glob pattern within a directory.
 * Results show paths relative to the searched directory and distinguish directories from files.
 * Searches include hidden entries and respect `.gitignore`.
@@ -16,43 +17,49 @@
 
 ## User scenarios
 
-### 1. User finds files
+### 1. User finds files in home directory
+
+* A directory in the user’s home directory contains a matching file.
+* User asks Shodan to find the file using a `~/` path.
+* User sees the matching file.
+
+### 2. User finds files
 
 * `src` contains `main.rs` and `nested/lib.rs`.
 * User asks Shodan to find Rust files in `src`.
 * User sees the search request and the paths `main.rs` and `nested/lib.rs`.
 * Model responds using the results.
 
-### 2. User finds hidden entries
+### 3. User finds hidden entries
 
 * A directory contains `.settings` and an entry excluded by `.gitignore`.
 * User asks Shodan to find hidden entries in the directory.
 * User sees `.settings`, with ignored entries excluded from the search.
 
-### 3. User finds a directory
+### 4. User finds a directory
 
 * A directory contains a subdirectory named `assets`.
 * User asks Shodan to find `assets`.
 * User sees `assets` identified as a directory.
 
-### 4. User limits results
+### 5. User limits results
 
 * A directory contains more matching paths than the requested limit.
 * User asks Shodan to find paths with that limit.
 * User sees results up to the limit and is informed that results were truncated.
 
-### 5. User finds many paths
+### 6. User finds many paths
 
 * A directory contains more than 100 matching paths.
 * User asks Shodan to find the paths.
 * User sees up to 100 paths and is informed that results were truncated.
 
-### 6. User finds no matching paths
+### 7. User finds no matching paths
 
 * User asks Shodan to find paths matching a pattern with no matches.
 * User is informed that no paths were found.
 
-### 7. User searches an invalid directory
+### 8. User searches an invalid directory
 
 * User asks Shodan to find files in a nonexistent directory.
 * User sees the search request and its error.

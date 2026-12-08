@@ -89,78 +89,78 @@
 * User sends a message.
 * Model receives the selected built-in tools and both servers' tools.
 
-### User resumes a session after deleting its prompt
+### 10. User resumes a session after deleting its prompt
 
 * User has an existing session whose configured prompt has since been deleted.
 * User resumes the session.
 * User sees blank selected and sends another message.
 * Model receives the saved system message and originally selected tools and MCP servers' tools.
 
-### 10. User starts with invalid prompt configuration
+### 11. User starts with invalid prompt configuration
 
 * User starts Shodan with an invalid prompt file.
 * User sees an actionable configuration error identifying the problem.
 
-### 11. User starts with an unavailable MCP server
+### 12. User starts with an unavailable MCP server
 
 * User selects a prompt enabling an unavailable MCP server.
 * User sees a connection error and sends a message.
 * Model receives the selected built-in tools without the unavailable server's tools.
 
-### 12. User connects an available server with multiple unavailable servers
+### 13. User connects an available server with multiple unavailable servers
 
 * User selects a prompt enabling one available MCP server and two unavailable servers.
 * User sees an error for each unavailable server.
 * User sends a message and the model receives the available server's tools.
 * User resumes the session and sees the connection errors in the conversation.
 
-### 13. User starts with conflicting MCP tools
+### 14. User starts with conflicting MCP tools
 
 * User selects a prompt enabling MCP servers with conflicting tool names.
 * User sees an error identifying the conflict.
 * User sends a message and the model receives the selected built-in tools.
 
-### 14. User starts a session with workspace and project instructions
+### 15. User starts a session with workspace and project instructions
 
 * User starts Shodan in a project with an `AGENTS.md` and another `AGENTS.md` in its parent directory.
 * Model receives the selected prompt, followed by the parent directory's instructions and then the project instructions.
 
-### 15. User calls a tool from a selected MCP server
+### 16. User calls a tool from a selected MCP server
 
 * User enables two MCP servers in a prompt.
 * Model calls a tool from one server.
 * User sees the result from that server.
 
-### 16. User overrides a prompt's built-in tools
+### 17. User overrides a prompt's built-in tools
 
 * User configures a prompt with `write` and the Blender MCP server.
 * User selects the prompt with `--tools read,grep` and sends a message.
 * Model receives `read`, `grep`, and Blender's tools, but not `write`.
 
-### 17. User overrides a prompt's MCP servers
+### 18. User overrides a prompt's MCP servers
 
 * User configures a prompt with `read` and the Blender MCP server.
 * User selects the prompt with `--mcp playwright` and sends a message.
 * Model receives `read` and Playwright's tools, but not Blender's tools.
 
-### 18. User switches prompts with command-line selections
+### 19. User switches prompts with command-line selections
 
 * User starts with `--tools read --mcp blender` and sends a message.
 * Model receives `read` and Blender's tools.
 * User switches to another prompt with different tool and MCP server lists and sends a message.
 * Model receives `read` and Blender's tools in the new session.
 
-### 19. User selects an unknown built-in tool
+### 20. User selects an unknown built-in tool
 
 * User starts Shodan with `--tools read,unknown`.
 * User sees an error identifying the unknown tool.
 
-### 20. User selects an unknown MCP server
+### 21. User selects an unknown MCP server
 
 * User starts Shodan with `--mcp unknown`.
 * User sees an error identifying the unknown server.
 
-### 21. User disables a prompt's tools and MCP servers
+### 22. User disables a prompt's tools and MCP servers
 
 * User configures a prompt with built-in tools and an MCP server.
 * User selects the prompt with `--tools "" --mcp ""` and sends a message.

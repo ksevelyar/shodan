@@ -3,6 +3,7 @@ mod edit;
 mod fetch;
 mod find;
 mod grep;
+mod home;
 mod ls;
 mod read;
 mod write;

@@ -1081,6 +1081,8 @@ fn format_tool_calls(
                     }
                 }
                 content
+            } else if call.name == "ls" && path.is_none() {
+                "ls".to_owned()
             } else if matches!(call.name.as_str(), "find" | "grep") {
                 format_search_call(call)
             } else if call.name == "fetch" {

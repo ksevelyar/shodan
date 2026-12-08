@@ -1,0 +1,178 @@
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"role":"assistant","content":null}}],"created":1796721245,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":"The"}}],"created":1796721245,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" user"}}],"created":1796721245,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" wants"}}],"created":1796721245,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" me"}}],"created":1796721245,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" to"}}],"created":1796721245,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" use"}}],"created":1796721245,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" grep"}}],"created":1796721245,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" exactly"}}],"created":1796721245,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" once"}}],"created":1796721245,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" with"}}],"created":1796721245,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" path"}}],"created":1796721245,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" \""}}],"created":1796721245,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":"~"}}],"created":1796721245,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":"/"}}],"created":1796721245,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":"shod"}}],"created":1796721245,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":"an"}}],"created":1796721245,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":"-"}}],"created":1796721245,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":"feature"}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":"/"}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":"notes"}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":"."}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":"txt"}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":"\""}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" and"}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" pattern"}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" \""}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":"marker"}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":"\""}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":"."}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" I"}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" need"}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" to"}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" call"}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" the"}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" grep"}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" tool"}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":"."}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" Note"}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" the"}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" path"}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" uses"}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" ~"}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" —"}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" the"}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" tool"}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" may"}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" or"}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" may"}}],"created":1796721246,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" not"}}],"created":1796721247,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" expand"}}],"created":1796721247,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" "}}],"created":1796721247,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":"tilde"}}],"created":1796721247,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":"."}}],"created":1796721247,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" Just"}}],"created":1796721247,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" pass"}}],"created":1796721247,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" it"}}],"created":1796721247,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" as"}}],"created":1796721247,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":" given"}}],"created":1796721247,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"reasoning_content":"."}}],"created":1796721247,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"id":"ccY5Bc6uiyjpFoAnlB2Gu6PfvD37qweS","type":"function","function":{"name":"grep","arguments":"{"}}]}}],"created":1796721247,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\""}}]}}],"created":1796721247,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"path"}}]}}],"created":1796721247,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\""}}]}}],"created":1796721247,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":":"}}]}}],"created":1796721248,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\""}}]}}],"created":1796721248,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"~"}}]}}],"created":1796721248,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"/"}}]}}],"created":1796721248,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"shod"}}]}}],"created":1796721248,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"an"}}]}}],"created":1796721248,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"-"}}]}}],"created":1796721248,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"feature"}}]}}],"created":1796721248,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"/"}}]}}],"created":1796721248,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"notes"}}]}}],"created":1796721248,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"."}}]}}],"created":1796721248,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"txt"}}]}}],"created":1796721248,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\""}}]}}],"created":1796721248,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":","}}]}}],"created":1796721248,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\""}}]}}],"created":1796721248,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"pattern"}}]}}],"created":1796721248,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\""}}]}}],"created":1796721248,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":":"}}]}}],"created":1796721248,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\""}}]}}],"created":1796721248,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"marker"}}]}}],"created":1796721248,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\""}}]}}],"created":1796721248,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":null,"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"}"}}]}}],"created":1796721248,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[{"finish_reason":"tool_calls","index":0,"delta":{}}],"created":1796721248,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk"}
+
+data: {"choices":[],"created":1796721248,"id":"chatcmpl-3meY8VvPhC1EjzxrbuImqMxeKfdBJEd1","model":"Inkling-2-Mini-UD-IQ3_XXS","system_fingerprint":"b12774-1715275","object":"chat.completion.chunk","usage":{"completion_tokens":107,"prompt_tokens":325,"total_tokens":432,"prompt_tokens_details":{"cached_tokens":0}},"timings":{"cache_n":0,"prompt_n":325,"prompt_ms":4043.841,"prompt_per_token_ms":12.442587692307692,"prompt_per_second":80.36913419691822,"predicted_n":107,"predicted_ms":3547.154,"predicted_per_token_ms":33.46371698113207,"predicted_per_second":29.883111925786135}}
+
+data: [DONE]
+

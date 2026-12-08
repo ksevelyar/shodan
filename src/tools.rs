@@ -120,7 +120,7 @@ struct CommandArguments {
 
 #[derive(Deserialize)]
 struct DirectoryArguments {
-    path: String,
+    path: Option<String>,
 }
 
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -278,8 +278,8 @@ impl Tools {
                 }
                 "read" => {
                     let arguments: FileArguments = parse_arguments(arguments)?;
-                    let path = Path::new(&arguments.path);
-                    let image = read::read_image(path).await.map_err(|error| {
+                    let path = expand_home(Path::new(&arguments.path))?;
+                    let image = read::read_image(&path).await.map_err(|error| {
                         format!("tool: Failed to read file {}: {error}", arguments.path)
                     })?;
                     if let Some((content, image)) = image {
@@ -291,7 +291,7 @@ impl Tools {
                     } else {
                         let (content, preceding_content, line_count) =
                             read::read_file_with_context(
-                                path,
+                                &path,
                                 arguments.offset,
                                 arguments.limit,
                                 arguments.byte_offset,
@@ -311,7 +311,8 @@ impl Tools {
                 }
                 "ls" => {
                     let arguments: DirectoryArguments = parse_arguments(arguments)?;
-                    let content = list_directory(Path::new(&arguments.path))
+                    let path = expand_home(Path::new(arguments.path.as_deref().unwrap_or(".")))?;
+                    let content = list_directory(&path)
                         .await
                         .map_err(|error| error.to_string())?;
                     Ok(ToolOutput::Text { content })
@@ -356,6 +357,16 @@ pub(crate) fn describe_tools(selected: &[String]) -> Vec<Value> {
             .cmp(&right["function"]["name"].as_str())
     });
     tools
+}
+
+fn expand_home(path: &Path) -> Result<PathBuf, String> {
+    match path.strip_prefix("~") {
+        Ok(remainder) => std::env::var_os("HOME")
+            .filter(|home| !home.is_empty())
+            .map(|home| PathBuf::from(home).join(remainder))
+            .ok_or_else(|| "HOME is not set".to_owned()),
+        Err(_) => Ok(path.to_owned()),
+    }
 }
 
 fn parse_arguments<Arguments: serde::de::DeserializeOwned>(
