@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.37.0
 * display Bash ANSI colors for the user, strip them for the model
 * recover from overloads, connection failures, and response-read failures
 * support `~` in tool paths
