@@ -3,7 +3,7 @@
 ## Requirements
 * A status panel appears at the bottom of the console.
 * The left side displays the total sent tokens, received tokens, and cache hits.
-* The center displays the response time and a spinner while a response is in progress.
+* The center displays the response time and a spinner while a response is in progress. The session total is shown starting with the second timed response.
 * The right side displays the provider, model name, and thinking level.
 * Cache hits are displayed as a percentage rounded to the nearest whole number.
 * The accumulated session cost is displayed in dollars, rounded to three decimal places.
@@ -17,9 +17,9 @@
 
 ### 2. User views response time
 * User opens the application and sees `↑0 ↓0 CH0%` at the left of the bottom panel.
-* User sends a message and sees `0s`, an animated spinner, and `0s` in the center.
-* After 5 seconds, user sees `5s`, the spinner, and `5s`.
-* User receives the response after 5.2 seconds and sees `5s ⌛5s` in the center.
+* User sends a message and sees an animated spinner and `0s` in the center.
+* After 5 seconds, user sees the spinner and `5s`.
+* User receives the response after 5.2 seconds and sees `⌛5s` in the center.
 * User sends another message.
 * After 1 minute and 12 seconds, user sees `1m17s`, the spinner, and `1m12s`.
 * User receives the response and sees `1m17s ⌛1m12s`.
@@ -53,10 +53,10 @@
 
 * User asks Inkling to summarize the architecture documentation.
 * User receives a response with 1,410 input tokens and 272 output tokens. Inkling's context budget is 65,536 tokens.
-* User sees `CX3%/66k` alongside the session statistics.
+* User sees `CX3%/65k` alongside the session statistics.
 * User asks Inkling to review the chat implementation against the architecture.
 * User receives a response with 4,646 input tokens and 512 output tokens, including 1,521 cached input tokens.
-* User sees `CX8%/66k` while the session token totals include both responses.
+* User sees `CX8%/65k` while the session token totals include both responses.
 
 ### 8. User restores and switches models
 

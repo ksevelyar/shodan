@@ -280,3 +280,21 @@ impl Input {
         frame.set_cursor_position((area.x + column, area.y + row));
     }
 }
+
+pub(super) async fn edit_input(editor: &std::ffi::OsStr, input: &str) -> Result<String, String> {
+    let directory =
+        tempfile::tempdir().map_err(|error| format!("Cannot create editor file: {error}"))?;
+    let path = directory.path().join("message.md");
+    std::fs::write(&path, input).map_err(|error| format!("Cannot write editor file: {error}"))?;
+    let status = tokio::process::Command::new(editor)
+        .arg(&path)
+        .status()
+        .await
+        .map_err(|error| format!("Cannot start editor: {error}"))?;
+    if !status.success() {
+        return Err(format!("Editor exited unsuccessfully: {status}"));
+    }
+    let text = std::fs::read_to_string(&path)
+        .map_err(|error| format!("Cannot read editor file: {error}"))?;
+    Ok(text.trim_end_matches('\n').to_owned())
+}

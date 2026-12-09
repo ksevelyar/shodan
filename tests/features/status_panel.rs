@@ -33,7 +33,7 @@ async fn user_views_llama_context_usage_as_responses_replace_it() {
     )
     .await;
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑1k ↓272 CH0% CX3%/66k"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑1k ↓272 CH0% CX3%/65k"))
         .await;
     application.send_message(&format!(
         "Review this chat implementation against the architecture:\n{}",
@@ -46,7 +46,7 @@ async fn user_views_llama_context_usage_as_responses_replace_it() {
     )
     .await;
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑4k ↓784 CH25% CX8%/66k"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑4k ↓784 CH25% CX8%/65k"))
         .await;
 }
 
@@ -211,7 +211,8 @@ async fn user_restores_session_statistics() {
         .run();
     application
         .wait_for_screen(|screen| {
-            read_bottom_line(screen).contains("1s ⌛1s")
+            read_bottom_line(screen).contains("⌛1s")
+                && !read_bottom_line(screen).contains("1s ⌛1s")
                 && read_bottom_line(screen).contains("↑82 ↓383 CH0%")
         })
         .await;
@@ -290,19 +291,16 @@ async fn user_views_response_time_on_narrow_terminal() {
     let request = receive_request(&mut requests).await;
     send_recorded_response(&request).await;
     let screen = application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("0s ⌛0s"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("⌛0s"))
         .await;
     let status = read_bottom_line(&screen);
     assert!(status.starts_with("↑82 ↓383 CH0%"));
     assert!(status.ends_with("llama model"));
     assert_eq!(
         unicode_width::UnicodeWidthStr::width(
-            status
-                .split("0s ⌛0s")
-                .next()
-                .expect("indicator is present")
+            status.split("⌛0s").next().expect("indicator is present")
         ),
-        (40 - unicode_width::UnicodeWidthStr::width("0s ⌛0s")).div_ceil(2)
+        (40 - unicode_width::UnicodeWidthStr::width("⌛0s")).div_ceil(2)
     );
 }
 
@@ -317,14 +315,7 @@ async fn user_views_response_time() {
                 "llama": {
                     "address": server_address,
                     "default_model": "LFM3-Omni-2B-Q4_K_M",
-                    "models": [
-                        {
-                            "name": "LFM3-Omni-2B-Q4_K_M"
-                        },
-                        {
-                            "name": "MiniCPM5-2B-Q4_K_M"
-                        }
-                    ]
+                    "models": [{"name": "LFM3-Omni-2B-Q4_K_M"}]
                 }
             }
         }))
@@ -354,7 +345,7 @@ async fn user_views_response_time() {
         .find(|character| ('⠁'..='⣿').contains(character))
         .expect("the status panel displays a spinner");
     assert!(status.starts_with("↑0 ↓0 CH0%"));
-    let indicator = format!("0s {spinner} 0s");
+    let indicator = format!("{spinner} 0s");
     assert!(status.contains(&indicator));
     assert_eq!(
         unicode_width::UnicodeWidthStr::width(
@@ -378,13 +369,17 @@ async fn user_views_response_time() {
     application
         .wait_for_screen(|screen| {
             let status = read_bottom_line(screen);
-            ('⠁'..='⣿').any(|spinner| status.contains(&format!("5s {spinner} 5s")))
+            ('⠁'..='⣿').any(|spinner| {
+                status.contains(&format!("{spinner} 5s"))
+                    && !status.contains(&format!("5s {spinner} 5s"))
+            })
         })
         .await;
     send_recorded_response(&request).await;
     application
         .wait_for_screen(|screen| {
-            read_bottom_line(screen).contains("5s ⌛5s")
+            read_bottom_line(screen).contains("⌛5s")
+                && !read_bottom_line(screen).contains("5s ⌛5s")
                 && read_bottom_line(screen).starts_with("↑82 ↓383 CH0%")
         })
         .await;

@@ -7,7 +7,7 @@ use ratatui::{
 use similar::{ChangeTag, TextDiff};
 use syntect::easy::HighlightLines;
 
-use super::{
+use super::super::{
     get_syntaxes,
     theme::{Palette, get_syntax_theme},
 };
