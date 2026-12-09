@@ -3,7 +3,7 @@ use axum::{
     Json, Router,
     body::{Body, Bytes},
     extract::State,
-    http::{HeaderMap, HeaderValue, header},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     response::Response,
     routing::{get, post},
 };
@@ -13,7 +13,11 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
-use tokio::{net::TcpListener, sync::mpsc, time::timeout};
+use tokio::{
+    net::TcpListener,
+    sync::{mpsc, oneshot},
+    time::timeout,
+};
 use tokio_stream::wrappers::ReceiverStream;
 
 pub struct CapturedRequest {
@@ -26,7 +30,7 @@ pub struct CapturedRequest {
 #[derive(Default)]
 pub struct RecordedProvider {
     pub(super) model_streams: Vec<(&'static str, VecDeque<String>)>,
-    pub(super) error_response: bool,
+    error_response: Option<ErrorResponse>,
     context_metadata: bool,
 }
 
@@ -40,8 +44,17 @@ impl RecordedProvider {
         self
     }
 
-    pub fn with_error_response(mut self) -> Self {
-        self.error_response = true;
+    pub fn with_error_response(
+        mut self,
+        status: StatusCode,
+        body: &'static str,
+        release: oneshot::Receiver<()>,
+    ) -> Self {
+        self.error_response = Some(ErrorResponse {
+            status,
+            body,
+            release,
+        });
         self
     }
 
@@ -72,7 +85,7 @@ impl RecordedProvider {
             )
             .with_state(ProviderState {
                 requests,
-                error_response: self.error_response,
+                error_response: Arc::new(Mutex::new(self.error_response)),
                 model_streams: Arc::new(Mutex::new(self.model_streams)),
             });
         tokio::spawn(async move {
@@ -117,10 +130,16 @@ async fn refresh_openai_credentials(body: String) -> (axum::http::StatusCode, Js
 
 type RecordedStreams = Vec<(&'static str, VecDeque<String>)>;
 
+struct ErrorResponse {
+    status: StatusCode,
+    body: &'static str,
+    release: oneshot::Receiver<()>,
+}
+
 #[derive(Clone)]
 struct ProviderState {
     requests: mpsc::Sender<CapturedRequest>,
-    error_response: bool,
+    error_response: Arc<Mutex<Option<ErrorResponse>>>,
     model_streams: Arc<Mutex<RecordedStreams>>,
 }
 
@@ -157,12 +176,19 @@ async fn stream_response(
             stream_recorded_events(&response_chunks, &stream_path).await;
         });
     }
-    if server.error_response {
+    let error_response = server
+        .error_response
+        .lock()
+        .expect("the mock server state is not poisoned")
+        .take();
+    if let Some(error_response) = error_response {
+        error_response
+            .release
+            .await
+            .expect("the feature test releases the error response");
         return Response::builder()
-            .status(axum::http::StatusCode::BAD_REQUEST)
-            .body(Body::from(include_str!(
-                "../fixtures/openai/model-error.json"
-            )))
+            .status(error_response.status)
+            .body(Body::from(error_response.body))
             .expect("the recorded error response is valid");
     }
     let stream = ReceiverStream::new(receiver);

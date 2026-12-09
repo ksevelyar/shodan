@@ -408,7 +408,7 @@ pub(super) async fn stream_responses(
             ResponseEvent::Other => {}
         }
     }
-    Err(ProviderError::NonRecoverableRequest {
+    Err(ProviderError::RecoverableRequest {
         message: format!("{provider_name} response stream ended before completion"),
         cost: None,
     })

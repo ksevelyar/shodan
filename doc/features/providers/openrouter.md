@@ -5,6 +5,7 @@
 * User can chat with configured OpenRouter models selected by slug, receive streamed responses, and use tools.
 * OpenRouter authentication uses `OPENROUTER_API_KEY`.
 * User sees OpenRouter errors with the provider's explanation when available.
+* Responses that end before completion are retried.
 * OpenRouter billing statistics show the actual charge returned by OpenRouter, not an estimate.
 
 ## User scenarios
@@ -83,3 +84,10 @@
 * User asks `z-ai/glm-5.3-flash` for a detailed explanation of Rust ownership.
 * OpenRouter stops the response because it reached `max_output_tokens`.
 * User sees the reason the response did not complete.
+
+### 12. User recovers from a prematurely ended OpenRouter response
+
+* User sends a message to OpenRouter.
+* OpenRouter's response ends before it is complete.
+* User sees the failure and the scheduled retry.
+* Shodan retries the same request, and the user sees the successful response.

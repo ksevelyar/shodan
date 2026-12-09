@@ -4,7 +4,7 @@
 
 * User sees OpenAI request errors with the provider's explanation when available.
 * Shodan retries recoverable OpenAI request failures up to five times, waiting 4, 6, 8, 10, and 12 seconds between attempts.
-* OpenAI server overloads, connection failures, and response-read failures are recoverable.
+* OpenAI server overloads, connection failures, response-read failures, and responses that end before completion are recoverable.
 * Before each retry, user sees an application error containing the provider's message, Shodan's delay, the retry number and the provider's requested delay when available.
 * Shodan uses its own retry schedule when the provider requests a different delay.
 * Retry errors remain in conversation history, including after a session is restored, but are not included in messages sent to the provider.
@@ -94,3 +94,10 @@
 * The proxy connection fails.
 * User sees the failure and the scheduled retry.
 * Shodan retries through the proxy, and the user sees the successful response.
+
+### 11. User recovers from a prematurely ended response
+
+* User sends a message to OpenAI.
+* OpenAI's response ends before it is complete.
+* User sees the failure and the scheduled retry.
+* Shodan retries the same request, and the user sees the successful response.

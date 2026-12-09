@@ -10,8 +10,13 @@ use super::super::super::support::{
 
 #[tokio::test]
 async fn user_sees_openai_bad_request_explanation() {
+    let (release, wait_for_release) = tokio::sync::oneshot::channel();
     let (address, mut requests) = RecordedProvider::new()
-        .with_error_response()
+        .with_error_response(
+            axum::http::StatusCode::BAD_REQUEST,
+            include_str!("../../fixtures/openai/model-error.json"),
+            wait_for_release,
+        )
         .start_openai()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -22,6 +27,7 @@ async fn user_sees_openai_bad_request_explanation() {
     let mut application = build_test_app(home.path()).run();
     application.send_message("Greet me");
     receive_request(&mut requests).await;
+    release.send(()).expect("the mock is waiting for release");
     application
         .wait_for_screen(|screen| read_history(screen).contains("Request failed: Bad Request"))
         .await;
@@ -50,6 +56,37 @@ async fn interrupted_response_retried() {
         })
         .await;
     tokio::time::advance(Duration::from_secs(4)).await;
+    let request = receive_request(&mut requests).await;
+    assert_eq!(request.body, original_input);
+    send_response_bytes(&request, response).await;
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("Hello, world!"))
+        .await;
+}
+
+#[tokio::test]
+async fn user_recovers_from_prematurely_ended_response() {
+    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
+    application.send_message("Greet me");
+    let request = receive_request(&mut requests).await;
+    let original_input = request.body.clone();
+    let response = include_str!("../../fixtures/openai/chat.txt");
+    let end = response.find("\n\n").expect("the recorded event ends") + 2;
+    send_response_bytes(&request, &response[..end]).await;
+    drop(request);
+    application
+        .wait_for_screen(|screen| {
+            let history = read_history(screen);
+            history.contains("OpenAI response stream ended before completion")
+                && history.contains("retry 1 of 5")
+        })
+        .await;
     let request = receive_request(&mut requests).await;
     assert_eq!(request.body, original_input);
     send_response_bytes(&request, response).await;

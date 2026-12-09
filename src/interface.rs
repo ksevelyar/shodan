@@ -1,3 +1,4 @@
+mod ansi;
 mod edit;
 mod editor;
 mod input;
@@ -1213,7 +1214,9 @@ fn format_file_result(message: &Message, width: usize) -> Option<Vec<Line<'stati
         ToolPresentation::Write { path, file_content } => {
             Some(format_read_result(file_content, path, 1, "", width))
         }
-        ToolPresentation::Standard | ToolPresentation::Edit { .. } => None,
+        ToolPresentation::Standard
+        | ToolPresentation::AnsiText { .. }
+        | ToolPresentation::Edit { .. } => None,
     }
 }
 
@@ -1249,6 +1252,13 @@ fn format_tool_result(message: &Message, width: usize) -> Vec<Line<'static>> {
         if let Some(lines) = format_file_result(message, width) {
             return lines;
         }
+    }
+    if let Ok(output) = result
+        && let ToolPresentation::AnsiText { content } = &output.presentation
+        && let Some(lines) =
+            ansi::format_output(content, get_tool_result_style(output.successful), width)
+    {
+        return lines;
     }
     let content = match result {
         Ok(output) => output.display_text(),
