@@ -61,6 +61,36 @@ async fn user_submits_prompt_to_openrouter() {
     assert!(String::from_utf8_lossy(&output.stdout).contains("Hello!"));
 }
 
+#[tokio::test]
+async fn user_recovers_from_prematurely_ended_openrouter_response() {
+    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(configuration(&address))
+        .write()
+        .expect("the application snapshot can be written");
+    let process = start_prompt(home.path(), "Say hello.");
+    let request = receive_request(&mut requests).await;
+    let original_input = request.body.clone();
+    let response = include_str!("../fixtures/openrouter/greeting.txt");
+    let end = response.find("\n\n").expect("the recorded event ends") + 2;
+    send_response_bytes(&request, &response[..end]).await;
+    drop(request);
+    let request = receive_request(&mut requests).await;
+    assert_eq!(request.body, original_input);
+    send_response_bytes(&request, response).await;
+    let output = timeout(Duration::from_secs(10), process.wait_with_output())
+        .await
+        .expect("Shodan exits")
+        .expect("output is available");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Hello!"));
+}
+
 fn saved_openrouter_cost(session: &Path) -> f64 {
     std::fs::read_to_string(session)
         .expect("session is readable")

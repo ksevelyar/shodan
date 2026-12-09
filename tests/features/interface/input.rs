@@ -181,7 +181,15 @@ async fn user_aborts_response_with_queued_message() {
 
 #[tokio::test]
 async fn user_recovers_queued_message_after_provider_failure() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (release, wait_for_release) = tokio::sync::oneshot::channel();
+    let (address, mut requests) = RecordedProvider::new()
+        .with_error_response(
+            axum::http::StatusCode::BAD_REQUEST,
+            include_str!("../fixtures/openai/model-error.json"),
+            wait_for_release,
+        )
+        .start_openai()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -198,6 +206,7 @@ async fn user_recovers_queued_message_after_provider_failure() {
                 && get_input_line(screen).contains("draft")
         })
         .await;
+    release.send(()).expect("the mock is waiting for release");
     drop(request);
     application
         .wait_for_screen(|screen| {

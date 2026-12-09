@@ -148,6 +148,11 @@ pub enum ToolOutput {
     Text {
         content: String,
     },
+    Bash {
+        content: String,
+        ansi: Option<String>,
+        successful: bool,
+    },
     Parts {
         parts: Vec<ResultPart>,
         successful: bool,
@@ -238,11 +243,16 @@ impl Tools {
                     let (content, successful) = bash::run_command(&arguments.command)
                         .await
                         .map_err(|error| format!("Failed to run bash command: {error}"))?;
-                    if successful {
-                        Ok(ToolOutput::Text { content })
+                    let (plain, ansi) = if content.contains('\u{1b}') {
+                        (bash::strip_ansi_styles(&content), Some(content))
                     } else {
-                        Err(content)
-                    }
+                        (content, None)
+                    };
+                    Ok(ToolOutput::Bash {
+                        content: plain,
+                        successful,
+                        ansi,
+                    })
                 }
                 "fetch" => Ok(ToolOutput::Text {
                     content: fetch::fetch(parse_arguments(arguments)?, self.proxy.as_ref()).await?,

@@ -11,6 +11,8 @@
 * When command output is truncated, the result reports the path to a temporary log containing the full combined output.
 * User can ask Shodan to run a bash command.
 * User sees the command with Bash syntax highlighting and its output in the conversation.
+* User sees ANSI colors from command output in the conversation.
+* Model receives command output without ANSI color sequences.
 * Successful commands have a purple background and failed commands have a red background across the conversation width.
 * User is informed when a command fails.
 * User can abort a running command with Esc.
@@ -40,3 +42,15 @@
 * User asks Shodan to run a command that produces more than 1,000 short lines.
 * User sees the last 1,000 lines and a truncation notice.
 * The full log contains every line.
+
+### 5. User reads colored output from a failed command
+
+* User asks Shodan to run a command that produces colored output and fails.
+* User sees the output in its original colors and is informed that the command failed.
+* Model receives the output text without ANSI color sequences and is informed that the command failed.
+
+### 6. User reads colored Unicode command output
+
+* User asks Shodan to run a command that produces colored ASCII and Unicode output.
+* User sees the output in its original colors.
+* Model receives the original text without ANSI color sequences.

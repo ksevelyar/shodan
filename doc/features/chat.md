@@ -89,12 +89,3 @@
 * User presses Esc and sees the completed tool call and partial response, and opens the read result.
 * User sends another message.
 * The model receives the completed tool exchange without the aborted partial response.
-
-### 10. User sees a failed response after a completed tool
-
-* User asks the model to read a file.
-* The model reads the file and begins responding.
-* The model connection ends before the response is complete.
-* User sees the completed tool call, partial response and `Request failed`, and opens the read result.
-* User sends another message.
-* The model receives the completed tool exchange without the failed partial response.

@@ -202,7 +202,15 @@ async fn user_selects_provider_and_model() {
 
 #[tokio::test]
 async fn user_sees_prompt_error() {
-    let (address, mut requests) = RecordedProvider::new().with_error_response().start().await;
+    let (release, wait_for_release) = tokio::sync::oneshot::channel();
+    let (address, mut requests) = RecordedProvider::new()
+        .with_error_response(
+            axum::http::StatusCode::BAD_REQUEST,
+            include_str!("fixtures/openai/model-error.json"),
+            wait_for_release,
+        )
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(json!({
@@ -224,6 +232,7 @@ async fn user_sees_prompt_error() {
         .expect("the application snapshot can be written");
     let process = start_shodan(home.path(), &["--prompt", "Say hello."]);
     receive_request(&mut requests).await;
+    release.send(()).expect("the mock is waiting for release");
     let output = collect_output(process).await;
     assert!(!output.status.success());
     let error = String::from_utf8_lossy(&output.stderr);

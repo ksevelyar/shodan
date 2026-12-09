@@ -238,6 +238,142 @@ async fn user_runs_command() {
         .await;
 }
 
+#[tokio::test]
+async fn user_reads_colored_output_from_failed_command() {
+    let (address, mut requests) = RecordedProvider::new().start().await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_llama(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let startup = home.path().join("bash-startup");
+    std::fs::write(
+        &startup,
+        "exit() { printf '\\033[31mfailed\\033[m\\n'; builtin exit \"$@\"; }\n",
+    )
+    .expect("the shell startup file can be written");
+    let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
+        .env("HOME", home.path())
+        .env("BASH_ENV", &startup)
+        .args(["--tools", "bash", "--prompt", "Run the command."])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("Shodan starts");
+    let request = super::super::support::receive_request(&mut requests).await;
+    send_response_bytes(
+        &request,
+        include_str!("../fixtures/llama/tools/user_is_informed_when_command_fails/response-1.txt"),
+    )
+    .await;
+    let request = super::super::support::receive_request(&mut requests).await;
+    let messages = request.body["messages"]
+        .as_array()
+        .expect("messages are an array");
+    let result = messages
+        .iter()
+        .find(|message| message["role"] == "tool")
+        .expect("the model receives the tool result")["content"]
+        .as_str()
+        .expect("the tool result is text");
+    assert_eq!(
+        result,
+        "Error: tool failed: failed\n\nCommand failed with exit code 3"
+    );
+    send_response_bytes(
+        &request,
+        include_str!("../fixtures/llama/tools/user_is_informed_when_command_fails/response-2.txt"),
+    )
+    .await;
+    let output = process.wait_with_output().await.expect("Shodan exits");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .with_terminal_size(120, 60)
+        .run();
+    application
+        .wait_for_screen(|screen| {
+            (0..screen.area.height).any(|row| {
+                let line = (0..screen.area.width)
+                    .map(|column| screen[(column, row)].symbol())
+                    .collect::<String>();
+                line.trim_end() == "failed" && screen[(0, row)].fg == ratatui::style::Color::Red
+            })
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn user_reads_colored_unicode_command_output() {
+    let (address, mut requests) = RecordedProvider::new().start().await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_llama(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let startup = home.path().join("bash-startup");
+    std::fs::write(
+        &startup,
+        "echo() { printf '\\033[32mhello e\u{301} 👩\u{200d}💻\\033[m\\n'; }\n",
+    )
+    .expect("the shell startup file can be written");
+    let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
+        .env("HOME", home.path())
+        .env("BASH_ENV", &startup)
+        .args(["--tools", "bash", "--prompt", "Run the command."])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("Shodan starts");
+    let request = super::super::support::receive_request(&mut requests).await;
+    send_response_bytes(
+        &request,
+        include_str!("../fixtures/llama/tools/user_runs_command/response-1.txt"),
+    )
+    .await;
+    let request = super::super::support::receive_request(&mut requests).await;
+    let messages = request.body["messages"]
+        .as_array()
+        .expect("messages are an array");
+    let result = messages
+        .iter()
+        .find(|message| message["role"] == "tool")
+        .expect("the model receives the tool result")["content"]
+        .as_str()
+        .expect("the tool result is text");
+    assert_eq!(result, "hello e\u{301} 👩\u{200d}💻\n");
+    send_response_bytes(
+        &request,
+        include_str!("../fixtures/llama/tools/user_runs_command/response-2.txt"),
+    )
+    .await;
+    let output = process.wait_with_output().await.expect("Shodan exits");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .with_terminal_size(120, 60)
+        .run();
+    application
+        .wait_for_screen(|screen| {
+            (0..screen.area.height).any(|row| {
+                let line = (0..screen.area.width)
+                    .map(|column| screen[(column, row)].symbol())
+                    .collect::<String>();
+                line.trim_end() == "hello e\u{301} 👩\u{200d}💻"
+                    && screen[(0, row)].fg == ratatui::style::Color::Green
+            })
+        })
+        .await;
+}
+
 fn assert_failed_command_style(screen: &ratatui::buffer::Buffer, command_row: u16) {
     for column in 0..screen.area.width {
         assert_eq!(

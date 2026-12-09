@@ -41,6 +41,9 @@ pub(crate) struct ToolResult {
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum ToolPresentation {
     Standard,
+    AnsiText {
+        content: String,
+    },
     ReadText {
         path: String,
         offset: usize,
@@ -64,13 +67,21 @@ pub(crate) enum ToolPresentation {
 impl From<ToolOutput> for ToolResult {
     fn from(output: ToolOutput) -> Self {
         let successful = match &output {
-            ToolOutput::Parts { successful, .. } => *successful,
+            ToolOutput::Bash { successful, .. } | ToolOutput::Parts { successful, .. } => {
+                *successful
+            }
             _ => true,
         };
         let (parts, presentation) = match output {
             ToolOutput::Text { content } => {
                 (vec![ResultPart::Text(content)], ToolPresentation::Standard)
             }
+            ToolOutput::Bash { content, ansi, .. } => (
+                vec![ResultPart::Text(content)],
+                ansi.map_or(ToolPresentation::Standard, |content| {
+                    ToolPresentation::AnsiText { content }
+                }),
+            ),
             ToolOutput::Parts { parts, .. } => (parts, ToolPresentation::Standard),
             ToolOutput::ReadText {
                 path,

@@ -551,12 +551,8 @@ async fn user_sees_failed_request() {
         .await;
 }
 
-enum ResponseInterruption {
-    Abort,
-    Disconnect,
-}
-
-async fn interrupt_response_after_completed_tool(interruption: ResponseInterruption) {
+#[tokio::test]
+async fn user_aborts_response_after_completed_tool() {
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
@@ -582,18 +578,9 @@ async fn interrupt_response_after_completed_tool(interruption: ResponseInterrupt
     application
         .wait_for_screen(|screen| read_history(screen).contains("Hello, world!"))
         .await;
-    let notice = match interruption {
-        ResponseInterruption::Abort => {
-            application.press_key(KeyCode::Esc);
-            "Request was aborted"
-        }
-        ResponseInterruption::Disconnect => {
-            drop(request);
-            "Request failed"
-        }
-    };
+    application.press_key(KeyCode::Esc);
     let screen = application
-        .wait_for_screen(|screen| read_history(screen).contains(notice))
+        .wait_for_screen(|screen| read_history(screen).contains("Request was aborted"))
         .await;
     let history = read_history(&screen);
     assert!(history.contains("greeting.txt"));
@@ -620,16 +607,6 @@ async fn interrupt_response_after_completed_tool(interruption: ResponseInterrupt
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
-}
-
-#[tokio::test]
-async fn user_aborts_response_after_completed_tool() {
-    interrupt_response_after_completed_tool(ResponseInterruption::Abort).await;
-}
-
-#[tokio::test]
-async fn user_sees_failed_response_after_completed_tool() {
-    interrupt_response_after_completed_tool(ResponseInterruption::Disconnect).await;
 }
 
 #[tokio::test]

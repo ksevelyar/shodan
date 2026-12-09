@@ -1,5 +1,4 @@
-use std::{fmt::Write as _, io, path::PathBuf, process::Stdio};
-
+use std::{fmt::Write as _, io, path::PathBuf, process::Stdio, sync::OnceLock};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWriteExt},
     process::Command,
@@ -55,6 +54,14 @@ pub(super) async fn run_command(command: &str) -> io::Result<(String, bool)> {
             .expect("writing to a string succeeds");
     }
     Ok((output, status.success()))
+}
+
+pub(super) fn strip_ansi_styles(content: &str) -> String {
+    static COLORS: OnceLock<regex::Regex> = OnceLock::new();
+    COLORS
+        .get_or_init(|| regex::Regex::new(r"\x1b\[[0-9;:]*m").expect("color pattern is valid"))
+        .replace_all(content, "")
+        .into_owned()
 }
 
 async fn read_limited(

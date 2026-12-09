@@ -243,8 +243,13 @@ async fn user_resumes_recorded_session() {
 
 #[tokio::test]
 async fn user_records_provider_error_response() {
+    let (release, wait_for_release) = tokio::sync::oneshot::channel();
     let (address, mut requests) = RecordedProvider::new()
-        .with_error_response()
+        .with_error_response(
+            axum::http::StatusCode::BAD_REQUEST,
+            include_str!("fixtures/openai/model-error.json"),
+            wait_for_release,
+        )
         .start_openai()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -261,6 +266,7 @@ async fn user_records_provider_error_response() {
         .spawn()
         .expect("Shodan starts");
     let request = receive_request(&mut requests).await;
+    release.send(()).expect("the mock is waiting for release");
     let output = process.wait_with_output().await.expect("Shodan exits");
     assert!(!output.status.success());
     let directory = get_session_recording_directory(home.path()).join("openai/v1-responses");

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+* display Bash ANSI colors for the user, strip them for the model
+* recover from overloads, connection failures, and response-read failures
+* support `~` in tool paths
+
 ## 0.36.0
 * center response times and show total session time
 * improve code and diff highlighting
