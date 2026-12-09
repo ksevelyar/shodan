@@ -57,7 +57,7 @@ similar = "2.7"
 syntect = { version = "5.3", default-features = false, features = ["default-syntaxes", "regex-onig"] }
 tempfile = "3"
 textwrap = "0.16.4"
-time = { version = "0.3", features = ["formatting", "macros"] }
+time = { version = "0.3", features = ["formatting", "local-offset", "macros"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util", "process", "net"] }
 two-face = "0.5.3"
 unicode-width = "0.2.3"

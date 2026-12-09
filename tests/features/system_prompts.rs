@@ -688,6 +688,39 @@ async fn user_starts_with_no_enabled_tools() {
 }
 
 #[tokio::test]
+async fn user_configures_duplicate_builtin_tools() {
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_llama("http://127.0.0.1:8080")
+        .write()
+        .expect("the application snapshot can be written");
+    write_system_prompt(home.path(), "inspect", 0, "read, read", "Inspect");
+    let error = match build_settings(home.path().to_owned(), Vec::new()) {
+        Ok(_) => panic!("duplicate prompt tools must be rejected"),
+        Err(error) => error.to_string(),
+    };
+    assert!(error.contains("inspect.md"));
+    assert!(error.contains("duplicate built-in tool: read"));
+}
+
+#[tokio::test]
+async fn user_selects_duplicate_builtin_tools() {
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_llama("http://127.0.0.1:8080")
+        .write()
+        .expect("the application snapshot can be written");
+    let error = match build_settings(
+        home.path().to_owned(),
+        ["--tools".to_owned(), "read,read".to_owned()],
+    ) {
+        Ok(_) => panic!("duplicate command-line tools must be rejected"),
+        Err(error) => error.to_string(),
+    };
+    assert!(error.contains("Duplicate built-in tool: read"));
+}
+
+#[tokio::test]
 async fn user_starts_with_invalid_prompt_configuration() {
     type InvalidPromptCase<'a> = (&'a str, &'a [(&'a str, &'a str)], &'a str);
     let cases: &[InvalidPromptCase<'_>] = &[

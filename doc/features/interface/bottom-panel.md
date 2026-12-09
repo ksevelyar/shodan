@@ -1,9 +1,9 @@
-# Status panel
+# Bottom panel
 
 ## Requirements
 * A status panel appears at the bottom of the console.
 * The left side displays the total sent tokens, received tokens, and cache hits.
-* The center displays the response time and a spinner while a response is in progress. The session total is shown starting with the second timed response.
+* The center displays the response time and a spinner while a response is in progress. The session total is displayed in whole minutes without seconds when it reaches at least one minute.
 * The right side displays the provider, model name, and thinking level.
 * Cache hits are displayed as a percentage rounded to the nearest whole number.
 * The accumulated session cost is displayed in dollars, rounded to three decimal places.
@@ -21,8 +21,9 @@
 * After 5 seconds, user sees the spinner and `5s`.
 * User receives the response after 5.2 seconds and sees `⌛5s` in the center.
 * User sends another message.
-* After 1 minute and 12 seconds, user sees `1m17s`, the spinner, and `1m12s`.
-* User receives the response and sees `1m17s ⌛1m12s`.
+* While the session total is less than one minute, user sees no session total.
+* After 1 minute and 12 seconds, user sees `1m`, the spinner, and `1m12s`.
+* User receives the response and sees `1m ⌛1m12s`.
 * User sees `↑164 ↓766 CH0%` on the left.
 
 ### 3. User scrolls the conversation

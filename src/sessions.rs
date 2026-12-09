@@ -270,6 +270,16 @@ impl Session {
             .expect("session has a valid identifier")
     }
 
+    pub(crate) fn get_start(&self) -> String {
+        let identifier = self.get_identifier();
+        format!(
+            "{} {}:{}",
+            &identifier[..8],
+            &identifier[9..11],
+            &identifier[12..14]
+        )
+    }
+
     pub(crate) fn get_recording_directory(&self) -> std::path::PathBuf {
         self.state_directory
             .join("recordings")

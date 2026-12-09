@@ -222,7 +222,9 @@ async fn user_restores_session_statistics() {
     application
         .wait_for_screen(|screen| {
             let status = read_bottom_line(screen);
-            status.contains("↑164 ↓766 CH0%") && status.contains("1s ⌛0s")
+            status.contains("↑164 ↓766 CH0%")
+                && status.contains("⌛0s")
+                && !status.contains("1s ⌛0s")
         })
         .await;
     application.press_key(KeyCode::Tab);
@@ -309,26 +311,11 @@ async fn user_views_response_time() {
     let (server_address, mut requests) = RecordedProvider::new().start().await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
-        .build_configuration(serde_json::json!({
-            "default_provider": "llama",
-            "providers": {
-                "llama": {
-                    "address": server_address,
-                    "default_model": "LFM3-Omni-2B-Q4_K_M",
-                    "models": [{"name": "LFM3-Omni-2B-Q4_K_M"}]
-                }
-            }
-        }))
+        .build_llama(&server_address)
         .write()
         .expect("the application snapshot can be written");
     let mut application = build_test_app(application_home.path()).run();
 
-    application
-        .wait_for_screen(|screen| {
-            let status = read_bottom_line(screen);
-            status.starts_with("↑0 ↓0 CH0%") && status.contains("LFM3-Omni-2B-Q4_K_M")
-        })
-        .await;
     application.send_message(ASTEROIDS_PLAN_PROMPT);
     let request = receive_request(&mut requests).await;
     let screen = application
@@ -339,7 +326,7 @@ async fn user_views_response_time() {
         })
         .await;
     let status = read_bottom_line(&screen);
-    assert!(status.ends_with("llama LFM3-Omni-2B-Q4_K_M"));
+    assert!(status.ends_with("llama Inkling-2-Mini-UD-IQ3_XXS"));
     let spinner = status
         .chars()
         .find(|character| ('⠁'..='⣿').contains(character))
@@ -388,17 +375,34 @@ async fn user_views_response_time() {
     application.send_message(ASTEROIDS_PLAN_PROMPT);
     let request = receive_request(&mut requests).await;
     tokio::time::pause();
-    tokio::time::advance(Duration::from_secs(72)).await;
+    tokio::time::advance(Duration::from_secs(54)).await;
     application
         .wait_for_screen(|screen| {
             let status = read_bottom_line(screen);
-            ('⠁'..='⣿').any(|spinner| status.contains(&format!("1m17s {spinner} 1m12s")))
+            ('⠁'..='⣿').any(|spinner| {
+                status.contains(&format!("{spinner} 54s"))
+                    && !status.contains(&format!("1m {spinner}"))
+            })
+        })
+        .await;
+    tokio::time::advance(Duration::from_secs(1)).await;
+    application
+        .wait_for_screen(|screen| {
+            let status = read_bottom_line(screen);
+            ('⠁'..='⣿').any(|spinner| status.contains(&format!("1m {spinner} 55s")))
+        })
+        .await;
+    tokio::time::advance(Duration::from_secs(17)).await;
+    application
+        .wait_for_screen(|screen| {
+            let status = read_bottom_line(screen);
+            ('⠁'..='⣿').any(|spinner| status.contains(&format!("1m {spinner} 1m12s")))
         })
         .await;
     send_recorded_response(&request).await;
     application
         .wait_for_screen(|screen| {
-            read_bottom_line(screen).contains("1m17s ⌛1m12s")
+            read_bottom_line(screen).contains("1m ⌛1m12s")
                 && read_bottom_line(screen).starts_with("↑164 ↓766 CH0%")
         })
         .await;

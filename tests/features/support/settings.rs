@@ -53,7 +53,7 @@ impl AppSnapshotBuilder {
             .insert(
                 "llama".to_owned(),
                 json!({
-                    "address": address, "default_model": "model", "models": [{"name": "model"}]
+                    "address": address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [{"name": "Inkling-2-Mini-UD-IQ3_XXS"}]
                 }),
             )
             .is_some();

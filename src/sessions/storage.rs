@@ -210,7 +210,8 @@ pub(super) async fn create_session(directory: &Path) -> io::Result<(PathBuf, fs:
     let maximum_attempts = 3;
     let retry_delay = std::time::Duration::from_millis(2);
     for attempt in 0..maximum_attempts {
-        let identifier = time::OffsetDateTime::now_utc()
+        let identifier = time::OffsetDateTime::now_local()
+            .map_err(io::Error::other)?
             .format(format)
             .map_err(io::Error::other)?;
         let session_path = directory.join(format!("{identifier}.jsonl"));

@@ -5,11 +5,11 @@
 * User defines system prompts as Markdown files in `~/.shodan/system-prompts`.
 * Each prompt has a metadata block with required order, built-in tools, and enabled MCP server names.
 * Built-in tool and MCP server lists may be empty.
-* User sees an actionable configuration error on startup for invalid prompt files, unknown tools or servers, duplicate MCP server names, duplicate orders, or a file named `blank.md`.
+* User sees an actionable configuration error on startup for invalid prompt files, unknown tools or servers, duplicate built-in tools or MCP server names, duplicate orders, or a file named `blank.md`.
 * Model receives selected built-in tools sorted by name, followed by enabled MCP tools sorted by name.
 * User can override the selected prompt's built-in tool list with `--tools` and its MCP server list with `--mcp`, using comma-separated names.
 * Each override replaces its corresponding prompt list; an empty value disables all entries in that list, and a list without an override comes from the prompt.
-* User sees an actionable error for unknown tool or MCP server names in command-line selections.
+* User sees an actionable error for unknown tool or MCP server names or duplicate built-in tools in command-line selections.
 * Command-line selections apply to each new session when switching prompts.
 * The available tools remain unchanged during a session.
 * User sees a connection error for each unavailable MCP server and can use servers that connected.
@@ -17,7 +17,6 @@
 * User sees an actionable configuration error for an unknown prompt name.
 * The prompt with the lowest order is selected for a new session by default.
 * User can select a prompt by name with `--system-prompt`.
-* The top panel shows the selected prompt.
 * Shodan appends the parent directory's `AGENTS.md`, followed by the project directory's `AGENTS.md`, to each nonblank prompt, separating instructions with one empty line.
 * Blank is a built-in prompt with empty instructions, no built-in tools, and no MCP servers.
 * If there are no prompt files, a new session starts with blank.
@@ -165,3 +164,13 @@
 * User configures a prompt with built-in tools and an MCP server.
 * User selects the prompt with `--tools "" --mcp ""` and sends a message.
 * Model receives no tools.
+
+### 23. User configures duplicate built-in tools
+
+* User configures `inspect.md` with `tools: [read, read]`.
+* User starts Shodan and sees `Invalid system prompt .../inspect.md: duplicate built-in tool: read`.
+
+### 24. User selects duplicate built-in tools
+
+* User starts Shodan with `--tools read,read`.
+* User sees `Duplicate built-in tool: read`.

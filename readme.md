@@ -26,7 +26,7 @@ Before changing code, research the relevant source code and documentation. Propo
 
 Each [system prompt](doc/configuration.md#system-prompts) specifies its instructions, built-in tools, and MCP servers. This keeps the tools and instructions relevant to the task instead of sending every tool description with every request.
 
-For example, a `blender.md` prompt enables the Blender MCP server and includes Blender-specific instructions. A `read.md` prompt provides read-only instructions and a smaller set of tools for exploring a project.
+For example, a `blender.md` prompt enables the Blender MCP server, adding 26 Blender tools, and includes Blender-specific instructions. A `read.md` prompt provides read-only instructions and a smaller set of tools for exploring a project.
 
 To switch prompts, ask the model for a handoff, then press Tab. This starts a new session and places the handoff in the input field. Press [Ctrl+E](doc/hotkeys.md#input) to edit it in the editor specified by `$EDITOR`.
 
@@ -69,6 +69,7 @@ the session, ask the model to summarize it, and start a new session.
 ```
 
 ## Observability
+* The top panel displays the count of enabled tools, including available MCP tools.
 * Use `--record` to capture provider requests/responses and MCP interactions in `~/.shodan/recordings/<session-id>/`. Shodan uses recorded responses in its behavioural tests.
 * The combined system prompt appears as the first message in the conversation.
 * **Ctrl+R** shows raw responses for copying Markdown.

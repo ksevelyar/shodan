@@ -87,15 +87,11 @@ fn format_spinner(statistics: &Statistics, started: tokio::time::Instant) -> Str
     let frame_index =
         usize::try_from(elapsed.as_millis() / frame_duration % spinner_frames.len() as u128)
             .expect("the spinner frame index fits in usize");
-    let total = if statistics.timed_responses > 0 {
-        let seconds = statistics
-            .total_response_time
-            .as_secs()
-            .saturating_add(elapsed.as_secs());
-        format!("{} ", format_duration(seconds))
-    } else {
-        String::new()
-    };
+    let seconds = statistics
+        .total_response_time
+        .saturating_add(elapsed)
+        .as_secs();
+    let total = format_total_time(seconds);
 
     format!(
         "{total}{} {}",
@@ -105,20 +101,12 @@ fn format_spinner(statistics: &Statistics, started: tokio::time::Instant) -> Str
 }
 
 fn format_response_time(statistics: &Statistics) -> String {
-    statistics
-        .response_time
-        .map_or_else(String::new, |duration| {
-            let total = if statistics.timed_responses > 1 {
-                format!(
-                    "{} ",
-                    format_duration(statistics.total_response_time.as_secs())
-                )
-            } else {
-                String::new()
-            };
+    let total = format_total_time(statistics.total_response_time.as_secs());
 
-            format!("{total}⌛{}", format_duration(duration.as_secs()))
-        })
+    match statistics.response_time {
+        Some(duration) => format!("{total}⌛{}", format_duration(duration.as_secs())),
+        None => total.trim_end().to_owned(),
+    }
 }
 
 fn format_model_selection(providers: &Providers, selection: &ModelSelection) -> String {
@@ -129,6 +117,14 @@ fn format_model_selection(providers: &Providers, selection: &ModelSelection) -> 
     let provider = providers.provider(selection).get_name();
 
     format!("{provider} {}{thinking_level}", model.name)
+}
+
+fn format_total_time(seconds: u64) -> String {
+    if seconds >= 60 {
+        format!("{}m ", seconds / 60)
+    } else {
+        String::new()
+    }
 }
 
 fn format_duration(seconds: u64) -> String {

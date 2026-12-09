@@ -487,3 +487,55 @@ async fn user_resumes_active_session() {
     send_recorded_response(&request).await;
     assert!(resumed.wait().await.expect("Shodan exits").success());
 }
+
+#[tokio::test]
+async fn user_starts_session_in_local_time() {
+    let (address, mut requests) = RecordedProvider::new().start().await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_llama(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let offset = time::UtcOffset::from_hms(9, 0, 0).expect("the offset is valid");
+    let format =
+        time::macros::format_description!("[year repr:last_two]-[month]-[day]_[hour]-[minute]");
+    let before = time::OffsetDateTime::now_utc()
+        .to_offset(offset)
+        .format(format)
+        .expect("the time can be formatted");
+    let mut process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
+        .env("HOME", home.path())
+        .env("TZ", "UTC-9")
+        .args(["--prompt", "Hello"])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .expect("Shodan starts");
+    let request = receive_request(&mut requests).await;
+    send_recorded_response(&request).await;
+    assert!(process.wait().await.expect("Shodan exits").success());
+    let after = time::OffsetDateTime::now_utc()
+        .to_offset(offset)
+        .format(format)
+        .expect("the time can be formatted");
+    let directory = home
+        .path()
+        .join(super::support::get_project_session_path(""));
+    let session = std::fs::read_dir(directory)
+        .expect("the session directory exists")
+        .map(|entry| entry.expect("the session entry exists").path())
+        .find(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "jsonl")
+        })
+        .expect("the session file exists");
+    let name = session
+        .file_name()
+        .expect("the filename exists")
+        .to_string_lossy();
+    assert!(
+        name.starts_with(&before) || name.starts_with(&after),
+        "{name} does not match local time {before} or {after}"
+    );
+}

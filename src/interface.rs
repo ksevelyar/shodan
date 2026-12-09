@@ -167,6 +167,7 @@ pub(crate) fn draw<BackendType: Backend, EventSource>(
     interface: &mut Interface<BackendType, EventSource>,
     session: &Session,
     providers: &crate::providers::Providers,
+    mcp_tool_count: usize,
     response_started: Option<tokio::time::Instant>,
 ) -> Result<(), ApplicationError>
 where
@@ -186,6 +187,7 @@ where
                 &mut interface.formatted_messages,
                 session,
                 providers,
+                mcp_tool_count,
                 response_started,
             );
             let viewport = state.get_viewport();
@@ -500,7 +502,12 @@ fn scroll_down(state: &mut InterfaceState, lines: usize) {
         .saturating_sub(lines);
 }
 
-fn draw_prompt_heading(frame: &mut Frame<'_>, heading: Rect, name: &str) {
+fn draw_prompt_heading(
+    frame: &mut Frame<'_>,
+    heading: Rect,
+    session: &Session,
+    mcp_tool_count: usize,
+) {
     frame.render_widget(
         Paragraph::new("─".repeat(usize::from(heading.width)))
             .style(Style::default().fg(Color::from(Palette::DeepBlueGray))),
@@ -517,7 +524,17 @@ fn draw_prompt_heading(frame: &mut Frame<'_>, heading: Rect, name: &str) {
         );
         let title_area = Rect::new(heading.x + 1, heading.y, heading.width - 2, heading.height);
         frame.render_widget(
-            Paragraph::new(format!("─ {name} "))
+            Paragraph::new(format!(
+                "─ {} {} ",
+                session.get_prompt().name,
+                session.get_prompt().tools.len() + mcp_tool_count
+            ))
+            .style(Style::default().fg(Color::from(Palette::MutedGray))),
+            title_area,
+        );
+        frame.render_widget(
+            Paragraph::new(format!(" {} ─", session.get_start()))
+                .right_aligned()
                 .style(Style::default().fg(Color::from(Palette::MutedGray))),
             title_area,
         );
@@ -530,6 +547,7 @@ fn draw_interface(
     formatted_messages: &mut FormattedMessages,
     session: &Session,
     providers: &crate::providers::Providers,
+    mcp_tool_count: usize,
     response_started: Option<tokio::time::Instant>,
 ) {
     frame.render_widget(
@@ -552,7 +570,7 @@ fn draw_interface(
         Constraint::Min(0),
     ])
     .split(frame.area());
-    draw_prompt_heading(frame, panels[0], &session.get_prompt().name);
+    draw_prompt_heading(frame, panels[0], session, mcp_tool_count);
     let areas = Layout::vertical([
         Constraint::Min(0),
         Constraint::Length(1),

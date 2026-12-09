@@ -149,6 +149,10 @@ impl Servers {
         Ok(())
     }
 
+    pub(crate) fn count_tools(&self) -> usize {
+        self.tools.len()
+    }
+
     pub(crate) fn describe_tools(&self) -> Vec<Value> {
         self.tools
             .values()

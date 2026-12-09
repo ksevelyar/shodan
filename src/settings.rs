@@ -199,10 +199,16 @@ fn validate_tool_selections(
     settings: &Settings,
 ) -> Result<(), ApplicationError> {
     if let Some(tools) = &arguments.tools {
+        let mut selected = std::collections::BTreeSet::new();
         for name in tools {
             if !crate::tools::is_builtin(name) {
                 return Err(ApplicationError::Arguments(format!(
                     "Unknown built-in tool: {name}"
+                )));
+            }
+            if !selected.insert(name) {
+                return Err(ApplicationError::Arguments(format!(
+                    "Duplicate built-in tool: {name}"
                 )));
             }
         }

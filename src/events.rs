@@ -134,6 +134,7 @@ where
             interface,
             &application.session,
             &application.providers,
+            application.mcp_servers.count_tools(),
             application.response_started,
         )?;
         tokio::select! {

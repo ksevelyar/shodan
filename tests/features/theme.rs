@@ -65,7 +65,7 @@ async fn user_reads_diff_in_model_response() {
     let session = crate::features::support::get_project_session_path("26-01-01_00-00-00-000.jsonl");
     let messages = [
         serde_json::json!({"system_message": {"system_prompt_name": "blank", "content": "", "tools": [], "mcp_servers": []}}),
-        serde_json::json!({"user_message": {"content": "Show changes", "provider": "llama", "model": "model"}}),
+        serde_json::json!({"user_message": {"content": "Show changes", "provider": "llama", "model": "Inkling-2-Mini-UD-IQ3_XXS"}}),
         serde_json::json!({"response": {
             "content": "Proposed changes:\n\n```diff\n-* old text\n+* new text\n```",
             "thinking": "", "tool_calls": [], "provider_items": [],
@@ -123,7 +123,7 @@ async fn user_reads_elixir_and_typescript_code() {
     let session = crate::features::support::get_project_session_path("26-01-01_00-00-00-000.jsonl");
     let messages = [
         serde_json::json!({"system_message": {"system_prompt_name": "blank", "content": "", "tools": [], "mcp_servers": []}}),
-        serde_json::json!({"user_message": {"content": "Show code", "provider": "llama", "model": "model"}}),
+        serde_json::json!({"user_message": {"content": "Show code", "provider": "llama", "model": "Inkling-2-Mini-UD-IQ3_XXS"}}),
         serde_json::json!({"response": {
             "content": "```elixir\ndefmodule Greeter do\nend\n```\n\n```typescript\nfunction greet(name: string): string {\n  return name;\n}\n```",
             "thinking": "", "tool_calls": [], "provider_items": [],

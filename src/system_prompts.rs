@@ -85,9 +85,13 @@ impl SystemPrompts {
                 .ok_or_else(|| invalid("missing metadata closing delimiter".to_owned()))?;
             let metadata: Metadata =
                 yaml_serde::from_str(metadata).map_err(|error| invalid(error.to_string()))?;
+            let mut selected_tools = std::collections::BTreeSet::new();
             for name in &metadata.tools {
                 if !tools::is_builtin(name) {
                     return Err(invalid(format!("unknown built-in tool: {name}")));
+                }
+                if !selected_tools.insert(name) {
+                    return Err(invalid(format!("duplicate built-in tool: {name}")));
                 }
             }
             let mut selected_servers = std::collections::BTreeSet::new();
