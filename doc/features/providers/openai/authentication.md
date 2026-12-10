@@ -10,7 +10,7 @@
 * User sees login errors in the conversation area.
 * After a recoverable login error, user can continue the same login attempt.
 * After successful login, user sees the normal chat view.
-* OpenAI credentials are stored in `~/.shodan/openai.json` with restricted permissions and reused in later sessions.
+* OpenAI credentials are stored in `~/.shodan/openai/authentication.json` with restricted permissions and reused in later sessions.
 * Shodan refreshes expired credentials when possible.
 * User sees an actionable error when authentication fails.
 * Shodan verifies the identity returned by OpenAI before saving login credentials.
@@ -33,7 +33,7 @@
 * User opens the URL in a browser on the same machine, signs in to ChatGPT, and authorizes Shodan.
 * The browser redirects to Shodan's local callback.
 * Shodan opens the normal chat view.
-* Shodan saves credentials in `~/.shodan/openai.json`.
+* Shodan saves credentials in `~/.shodan/openai/authentication.json`.
 * Shodan adds OpenAI with `gpt-6.1-terra` and `gpt-6-luna` to `~/.shodan/settings.json`.
 * OpenAI uses `gpt-6.1-terra` as its default model.
 * User sees `openai gpt-6.1-terra high` in the status panel and can send a message.

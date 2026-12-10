@@ -678,25 +678,6 @@ pub(crate) fn load_settings(state_directory: &Path) -> io::Result<Settings> {
     Ok(settings)
 }
 
-pub(crate) fn get_device_identifier(directory: &Path) -> io::Result<String> {
-    let path = directory.join("settings.json");
-    let mut configuration = read_configuration(&path)?;
-    if let Some(identifier) = configuration.get("device_id") {
-        let identifier = identifier
-            .as_str()
-            .ok_or_else(|| invalid_configuration(&path, "device_id must be a UUID"))?;
-        uuid::Uuid::parse_str(identifier)
-            .map_err(|_| invalid_configuration(&path, "device_id must be a UUID"))?;
-        return Ok(identifier.to_owned());
-    }
-    let identifier = uuid::Uuid::new_v4().to_string();
-    configuration["device_id"] = json!(identifier);
-    let mut file = fs::File::create(path)?;
-    serde_json::to_writer_pretty(&mut file, &configuration)?;
-    writeln!(file)?;
-    Ok(identifier)
-}
-
 pub(crate) fn add_provider(directory: &Path, provider: &str, definition: Value) -> io::Result<()> {
     let path = directory.join("settings.json");
     let mut configuration = read_configuration(&path)?;

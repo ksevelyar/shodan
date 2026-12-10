@@ -90,7 +90,7 @@ async fn user_continues_with_refreshed_credentials() {
         .build_openai(&address)
         .write()
         .expect("the application snapshot can be written");
-    let path = home.path().join(".shodan/openai.json");
+    let path = home.path().join(".shodan/openai/authentication.json");
     let mut credential: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&path).expect("the credentials can be read"))
             .expect("the credentials are valid");
@@ -133,7 +133,7 @@ async fn user_sees_authentication_error() {
         .build_openai(&address)
         .write()
         .expect("the application snapshot can be written");
-    let path = home.path().join(".shodan/openai.json");
+    let path = home.path().join(".shodan/openai/authentication.json");
     let mut credential: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&path).expect("the credentials can be read"))
             .expect("the credentials are valid");
@@ -158,7 +158,7 @@ async fn user_sees_invalid_openai_identity() {
         .build_openai(&address)
         .write()
         .expect("the application snapshot can be written");
-    std::fs::remove_file(home.path().join(".shodan/openai.json"))
+    std::fs::remove_file(home.path().join(".shodan/openai/authentication.json"))
         .expect("the credentials can be removed");
     let mut application = build_test_app(home.path())
         .with_arguments(&["login", "openai"])
@@ -223,17 +223,12 @@ async fn user_starts_openai_login_again() {
             .await;
         drop(application);
     }
-    let mut saved_settings: serde_json::Value =
+    let saved_settings: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&path).expect("the settings can be read"))
             .expect("the settings are valid JSON");
-    let identifier = saved_settings
-        .as_object_mut()
-        .expect("the settings are an object")
-        .remove("device_id")
-        .expect("the device identifier is saved");
-    let identifier = identifier
-        .as_str()
-        .expect("the device identifier is a string");
+    let identifier = std::fs::read_to_string(home_directory.join(".shodan/openai/host-id"))
+        .expect("the host identifier is saved");
+    let identifier = identifier.trim();
     uuid::Uuid::parse_str(identifier).expect("the device identifier is a UUID");
     assert_eq!(identifiers[0], format!("urn:uuid:{identifier}"));
     assert_eq!(identifiers[1], identifiers[0]);

@@ -112,7 +112,7 @@ async fn get_access_token(
     authentication_address: &str,
     state_directory: &Path,
 ) -> Result<String, ProviderError> {
-    let credential = read_credential(&state_directory.join("openai.json"))?;
+    let credential = read_credential(&state_directory.join("openai/authentication.json"))?;
     if credential.expires > get_current_time()? {
         return Ok(credential.access);
     }
@@ -134,7 +134,7 @@ async fn refresh_access_token(
     authentication_address: &str,
     state_directory: &Path,
 ) -> Result<String, ProviderError> {
-    let path = state_directory.join("openai.json");
+    let path = state_directory.join("openai/authentication.json");
     let lock_path = state_directory.join("openai.lock");
     let lock = tokio::task::spawn_blocking(move || {
         let mut options = OpenOptions::new();
@@ -587,8 +587,24 @@ async fn exchange_authorization(
     )
 }
 
+fn get_device_identifier(directory: &Path) -> io::Result<String> {
+    let directory = directory.join("openai");
+    fs::create_dir_all(&directory)?;
+    let path = directory.join("host-id");
+    match OpenOptions::new().write(true).create_new(true).open(&path) {
+        Ok(mut file) => writeln!(file, "{}", uuid::Uuid::new_v4())?,
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(error),
+    }
+    let identifier = fs::read_to_string(&path)?;
+    let identifier = identifier.trim();
+    uuid::Uuid::parse_str(identifier)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "host-id must be a UUID"))?;
+    Ok(identifier.to_owned())
+}
+
 fn save_login(directory: &Path, credential: &Value) -> io::Result<()> {
-    write_credential(&directory.join("openai.json"), credential)?;
+    write_credential(&directory.join("openai/authentication.json"), credential)?;
     crate::settings::add_provider(directory, "openai", get_default_definition())
 }
 
@@ -635,12 +651,11 @@ pub(crate) async fn perform_login(
     clipboard_command: Option<&[String]>,
 ) -> Result<(), String> {
     let directory = state_directory.to_path_buf();
-    let saved_credential = read_credential(&directory.join("openai.json")).ok();
+    let saved_credential = read_credential(&directory.join("openai/authentication.json")).ok();
     let saved_client_identifier = saved_credential
         .as_ref()
         .map(|credential| credential.client_identifier.as_str());
-    let identifier =
-        crate::settings::get_device_identifier(&directory).map_err(|error| error.to_string())?;
+    let identifier = get_device_identifier(&directory).map_err(|error| error.to_string())?;
     let verifier = generate_random_value();
     let verifier_digest = ring::digest::digest(&ring::digest::SHA256, verifier.as_bytes());
     let challenge = URL_SAFE_NO_PAD.encode(verifier_digest.as_ref());

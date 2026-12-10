@@ -135,7 +135,9 @@ async fn user_selects_model_from_another_provider() {
     }))
         .write()
         .expect("the application snapshot can be written");
-    fs::write(home.path().join(".shodan/openai.json"), serde_json::json!({
+    fs::create_dir_all(home.path().join(".shodan/openai"))
+        .expect("the OpenAI directory can be created");
+    fs::write(home.path().join(".shodan/openai/authentication.json"), serde_json::json!({
         "type": "oauth", "access": "recorded-access", "refresh": "recorded-refresh", "expires": 4_102_444_800_000_u64,
         "clientId": "recorded-client", "scopes": ["chatgpt.tokens.use.direct"]
     }).to_string()).expect("credentials can be written");

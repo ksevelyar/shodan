@@ -75,7 +75,7 @@ impl AppSnapshotBuilder {
             )
             .is_some();
         self.files.push((
-            PathBuf::from(".shodan/openai.json"),
+            PathBuf::from(".shodan/openai/authentication.json"),
             json!({
                 "type": "oauth", "access": "recorded-access", "refresh": "recorded-refresh",
                 "expires": 4_102_444_800_000_u64, "clientId": "recorded-client",
