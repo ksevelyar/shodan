@@ -27,7 +27,7 @@ test = false
 
 [[bin]]
 name = "mock-mcp-server"
-path = "tests/features/support/mock_mcp_server.rs"
+path = "tests/features/support/mocked_mcp_server.rs"
 test = false
 required-features = ["behavioural-tests"]
 

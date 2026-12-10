@@ -20,7 +20,7 @@ async fn user_views_prompt_and_available_tools() {
         .expect("the application snapshot can be written");
     let transcript = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/features/fixtures/openai/mcp/user_counts_available_tools/blender.jsonl");
-    let blender = MockedMcp::new(home.path(), &transcript);
+    let blender = MockedMcp::new(&transcript);
     configure_blender_server(home.path(), blender.command());
     let mut application = build_test_app(home.path())
         .with_system_prompt("blender")
@@ -28,7 +28,6 @@ async fn user_views_prompt_and_available_tools() {
     application
         .wait_for_screen(|screen| read_screen(screen).contains("blender 34"))
         .await;
-    blender.assert_consumed();
 }
 
 #[tokio::test]

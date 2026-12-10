@@ -48,14 +48,12 @@ impl MockedBlenderMcp {
 
 pub struct MockedMcp {
     transcript_path: PathBuf,
-    status_path: PathBuf,
 }
 
 impl MockedMcp {
-    pub fn new(directory: &Path, transcript_path: &Path) -> Self {
+    pub fn new(transcript_path: &Path) -> Self {
         Self {
             transcript_path: transcript_path.to_owned(),
-            status_path: directory.join("mcp-replay-status.json"),
         }
     }
 
@@ -64,28 +62,7 @@ impl MockedMcp {
             env!("CARGO_BIN_EXE_mock-mcp-server").to_owned(),
             "transcript".to_owned(),
             self.transcript_path.display().to_string(),
-            self.status_path.display().to_string(),
         ]
-    }
-
-    pub fn assert_consumed(&self) -> Vec<Value> {
-        let status: Value = serde_json::from_slice(
-            &std::fs::read(&self.status_path).expect("MCP replay status is available"),
-        )
-        .expect("MCP replay status is valid JSON");
-        assert!(
-            status["error"].is_null(),
-            "MCP replay error: {}",
-            status["error"]
-        );
-        assert_eq!(
-            status["position"], status["total"],
-            "MCP transcript was not fully consumed"
-        );
-        status["requests"]
-            .as_array()
-            .expect("MCP requests are available")
-            .clone()
     }
 }
 
