@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.38.0
 * fix cursor flicker during terminal redraw
 * show session start and tool count in top panel
 

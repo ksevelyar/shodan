@@ -1,7 +1,7 @@
 [package]
 name = "shdn"
 default-run = "shdn"
-version = "0.37.0"
+version = "0.38.0"
 edition = "2024"
 description = "A console agent built around switchable system prompts"
 license = "MIT"
