@@ -7,10 +7,7 @@ use ratatui::{
 };
 use syntect::easy::HighlightLines;
 
-use super::{
-    get_syntaxes,
-    theme::{Palette, get_syntax_theme},
-};
+use super::theme::{Palette, get_syntax_theme, get_syntaxes};
 use unicode_width::UnicodeWidthStr;
 
 fn hide_delimiters(visible: &mut [bool], range: Range<usize>, length: usize) {

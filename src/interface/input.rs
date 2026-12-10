@@ -1,7 +1,5 @@
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::{Frame, layout::Rect, widgets::Paragraph};
 
-use crate::sessions::Message;
 use unicode_width::UnicodeWidthChar;
 
 #[derive(Default)]
@@ -20,38 +18,6 @@ struct InputLine {
 }
 
 impl Input {
-    pub(crate) fn handle_key(&mut self, key: KeyEvent, width: usize, messages: &[Message]) -> bool {
-        match key.code {
-            KeyCode::Char('l') if key.modifiers == KeyModifiers::CONTROL => {
-                self.replace_text(String::new());
-            }
-            KeyCode::Char(character)
-                if key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT =>
-            {
-                self.insert(&character.to_string());
-            }
-            KeyCode::Backspace => self.delete_previous(),
-            KeyCode::Left => self.move_left(),
-            KeyCode::Right => self.move_right(),
-            KeyCode::Up | KeyCode::Down => {
-                let history = messages
-                    .iter()
-                    .filter_map(|message| {
-                        if let Message::User(text) = message {
-                            Some(text.as_str())
-                        } else {
-                            None
-                        }
-                    })
-                    .collect::<Vec<_>>();
-                self.move_vertical(key.code == KeyCode::Up, width, &history);
-            }
-            KeyCode::Enter if key.modifiers.contains(KeyModifiers::SHIFT) => self.insert("\n"),
-            _ => return false,
-        }
-        true
-    }
-
     pub(crate) fn text(&self) -> &str {
         &self.text
     }

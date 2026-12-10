@@ -1,5 +1,7 @@
 use std::io;
 
+use ratatui::{Frame, Terminal, backend::Backend};
+
 #[cfg(unix)]
 use crossterm::event::{
     KeyboardEnhancementFlags, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
@@ -7,8 +9,96 @@ use crossterm::event::{
 use crossterm::{
     event::{DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture},
     execute,
-    terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
+    terminal::{
+        BeginSynchronizedUpdate, EndSynchronizedUpdate, EnterAlternateScreen, LeaveAlternateScreen,
+        disable_raw_mode, enable_raw_mode,
+    },
 };
+
+use super::TerminalMode;
+use crate::application::ApplicationError;
+
+pub(super) struct Console<BackendType: Backend> {
+    terminal: Terminal<BackendType>,
+    session: Option<TerminalSession>,
+}
+
+impl<BackendType: Backend> Console<BackendType>
+where
+    BackendType::Error: Send + Sync + 'static,
+{
+    pub(super) fn start(
+        backend: BackendType,
+        mode: TerminalMode,
+    ) -> Result<Self, ApplicationError> {
+        let session = match mode {
+            TerminalMode::Managed => Some(TerminalSession::start().map_err(|error| {
+                ApplicationError::Terminal(format!("Failed to initialize terminal: {error}"))
+            })?),
+            TerminalMode::Unmanaged => None,
+        };
+        let terminal = Terminal::new(backend).map_err(|error| {
+            ApplicationError::Terminal(format!("Failed to initialize terminal: {error}"))
+        })?;
+        Ok(Self { terminal, session })
+    }
+
+    pub(super) fn draw(
+        &mut self,
+        draw: impl FnOnce(&mut Frame<'_>),
+    ) -> Result<(), ApplicationError> {
+        synchronize(self.session.is_some(), || {
+            self.terminal
+                .draw(draw)
+                .map(|_| ())
+                .map_err(|error| ApplicationError::Terminal(format!("Terminal failed: {error}")))
+        })
+    }
+
+    pub(super) fn is_managed(&self) -> bool {
+        self.session.is_some()
+    }
+
+    pub(super) fn restore(&mut self) -> Result<(), ApplicationError> {
+        self.session
+            .as_mut()
+            .map_or(Ok(()), TerminalSession::restore)
+            .map_err(|error| {
+                ApplicationError::Terminal(format!("Failed to restore terminal: {error}"))
+            })
+    }
+
+    pub(super) fn resume(&mut self) -> Result<(), ApplicationError> {
+        self.session = Some(TerminalSession::start().map_err(|error| {
+            ApplicationError::Terminal(format!("Failed to resume terminal: {error}"))
+        })?);
+        let area = self.terminal.get_frame().area();
+        self.terminal.resize(area).map_err(|error| {
+            ApplicationError::Terminal(format!("Failed to redraw terminal: {error}"))
+        })
+    }
+}
+
+fn synchronize(
+    managed: bool,
+    draw: impl FnOnce() -> Result<(), ApplicationError>,
+) -> Result<(), ApplicationError> {
+    if managed {
+        execute!(io::stdout(), BeginSynchronizedUpdate)
+            .map_err(|error| ApplicationError::Terminal(format!("Terminal failed: {error}")))?;
+    }
+
+    let draw_result = draw();
+    let end_result = if managed {
+        execute!(io::stdout(), EndSynchronizedUpdate)
+            .map_err(|error| ApplicationError::Terminal(format!("Terminal failed: {error}")))
+    } else {
+        Ok(())
+    };
+
+    draw_result?;
+    end_result
+}
 
 enum BracketedPaste {
     Enabled,

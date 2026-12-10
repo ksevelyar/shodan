@@ -1,7 +1,15 @@
 use std::sync::OnceLock;
 
 use ratatui::style::Color;
-use syntect::highlighting::{StyleModifier, Theme, ThemeItem, ThemeSettings};
+use syntect::{
+    highlighting::{StyleModifier, Theme, ThemeItem, ThemeSettings},
+    parsing::SyntaxSet,
+};
+
+pub(super) fn get_syntaxes() -> &'static SyntaxSet {
+    static SYNTAXES: OnceLock<SyntaxSet> = OnceLock::new();
+    SYNTAXES.get_or_init(two_face::syntax::extra_newlines)
+}
 
 pub(super) enum Palette {
     DarkPurple,
