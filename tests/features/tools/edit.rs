@@ -1,7 +1,7 @@
 use crate::features::support::{build_app_snapshot, build_test_app};
 use std::{fs, path::Path};
 
-use super::super::support::{RecordedProvider, read_history, receive_request, send_response_bytes};
+use super::super::support::{RecordedProvider, read_history, receive_request, send_response};
 
 fn prepare_file(scenario: &str, file: &str, content: Option<&str>) -> std::path::PathBuf {
     let directory = Path::new("target/edit-scenarios").join(scenario);
@@ -24,7 +24,15 @@ async fn user_edits_file() {
         "Use edit once on {} to replace the entire existing function:\n{original}with exactly:\n{updated}Report the result.",
         path.display()
     );
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!(
+            "../fixtures/edit_file/openai/v1-responses/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/edit_file/openai/v1-responses/0002.response.txt"
+        ))
+        .start_paused()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_openai(&address)
@@ -34,7 +42,7 @@ async fn user_edits_file() {
         .with_arguments(&["--tools", "edit"])
         .run();
     application.send_message(&prompt);
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(
         request.body["tools"]
             .as_array()
@@ -42,23 +50,16 @@ async fn user_edits_file() {
             .len(),
         1
     );
-    send_response_bytes(
-        &request,
-        include_str!("../fixtures/edit_file/openai/v1-responses/0001.response.txt"),
-    )
-    .await;
-    let request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
+    let mut request = receive_request(&mut requests).await;
     let output = super::super::support::get_tool_output(&request, "edit")
         .as_str()
-        .expect("the result is text");
+        .expect("the result is text")
+        .to_owned();
     let screen = application
         .wait_for_screen(|screen| read_history(screen).contains("+ 2      let mut previous = 0;"))
         .await;
-    send_response_bytes(
-        &request,
-        include_str!("../fixtures/edit_file/openai/v1-responses/0002.response.txt"),
-    )
-    .await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Replaced the function"))
         .await;
@@ -121,7 +122,15 @@ async fn user_edits_multiple_parts_of_file() {
         "Use the edit tool once on {} with two replacements: Hello to Welcome, and Goodbye to Farewell. Report the tool result.",
         path.display()
     );
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!(
+            "../fixtures/edit_multiple_parts_of_file/openai/v1-responses/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/edit_multiple_parts_of_file/openai/v1-responses/0002.response.txt"
+        ))
+        .start_paused()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_openai(&address)
@@ -131,7 +140,7 @@ async fn user_edits_multiple_parts_of_file() {
         .with_arguments(&["--tools", "edit"])
         .run();
     application.send_message(&prompt);
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(
         request.body["tools"]
             .as_array()
@@ -139,29 +148,18 @@ async fn user_edits_multiple_parts_of_file() {
             .len(),
         1
     );
-    send_response_bytes(
-        &request,
-        include_str!(
-            "../fixtures/edit_multiple_parts_of_file/openai/v1-responses/0001.response.txt"
-        ),
-    )
-    .await;
-    let request = receive_request(&mut requests).await;
+    send_response(&mut request).await;
+    let mut request = receive_request(&mut requests).await;
     let output = super::super::support::get_tool_output(&request, "edit")
         .as_str()
-        .expect("the result is text");
+        .expect("the result is text")
+        .to_owned();
     let _screen = application
         .wait_for_screen(|screen| {
             read_history(screen).contains("+ 1  Welcome, world! Farewell, world!")
         })
         .await;
-    send_response_bytes(
-        &request,
-        include_str!(
-            "../fixtures/edit_multiple_parts_of_file/openai/v1-responses/0002.response.txt"
-        ),
-    )
-    .await;
+    send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Successfully edited the file"))
         .await;
@@ -179,7 +177,15 @@ async fn user_edits_nonexistent_file() {
         "Use the edit tool once on {} to replace Hello with Welcome. Report the tool result.",
         path.display()
     );
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!(
+            "../fixtures/edit_nonexistent_file/openai/v1-responses/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/edit_nonexistent_file/openai/v1-responses/0002.response.txt"
+        ))
+        .start_paused()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_openai(&address)
@@ -189,7 +195,7 @@ async fn user_edits_nonexistent_file() {
         .with_arguments(&["--tools", "edit"])
         .run();
     application.send_message(&prompt);
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(
         request.body["tools"]
             .as_array()
@@ -197,23 +203,16 @@ async fn user_edits_nonexistent_file() {
             .len(),
         1
     );
-    send_response_bytes(
-        &request,
-        include_str!("../fixtures/edit_nonexistent_file/openai/v1-responses/0001.response.txt"),
-    )
-    .await;
-    let request = receive_request(&mut requests).await;
+    send_response(&mut request).await;
+    let mut request = receive_request(&mut requests).await;
     let output = super::super::support::get_tool_output(&request, "edit")
         .as_str()
-        .expect("the result is text");
+        .expect("the result is text")
+        .to_owned();
     let _screen = application
         .wait_for_screen(|screen| read_history(screen).contains("Could not edit"))
         .await;
-    send_response_bytes(
-        &request,
-        include_str!("../fixtures/edit_nonexistent_file/openai/v1-responses/0002.response.txt"),
-    )
-    .await;
+    send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("No such file or directory"))
         .await;
@@ -231,7 +230,15 @@ async fn user_edits_text_that_cannot_be_found() {
         "Use the edit tool once on {} to replace Goodbye with Farewell. Report the tool result.",
         path.display()
     );
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!(
+            "../fixtures/edit_text_that_cannot_be_found/openai/v1-responses/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/edit_text_that_cannot_be_found/openai/v1-responses/0002.response.txt"
+        ))
+        .start_paused()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_openai(&address)
@@ -241,7 +248,7 @@ async fn user_edits_text_that_cannot_be_found() {
         .with_arguments(&["--tools", "edit"])
         .run();
     application.send_message(&prompt);
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(
         request.body["tools"]
             .as_array()
@@ -249,27 +256,16 @@ async fn user_edits_text_that_cannot_be_found() {
             .len(),
         1
     );
-    send_response_bytes(
-        &request,
-        include_str!(
-            "../fixtures/edit_text_that_cannot_be_found/openai/v1-responses/0001.response.txt"
-        ),
-    )
-    .await;
-    let request = receive_request(&mut requests).await;
+    send_response(&mut request).await;
+    let mut request = receive_request(&mut requests).await;
     let output = super::super::support::get_tool_output(&request, "edit")
         .as_str()
-        .expect("the result is text");
+        .expect("the result is text")
+        .to_owned();
     let _screen = application
         .wait_for_screen(|screen| read_history(screen).contains("Could not find"))
         .await;
-    send_response_bytes(
-        &request,
-        include_str!(
-            "../fixtures/edit_text_that_cannot_be_found/openai/v1-responses/0002.response.txt"
-        ),
-    )
-    .await;
+    send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("was not found"))
         .await;
@@ -297,7 +293,15 @@ async fn user_edits_text_that_occurs_more_than_once() {
         "Use the edit tool once on {} to replace world with Shodan. Report the tool result.",
         path.display()
     );
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!(
+            "../fixtures/edit_text_that_occurs_more_than_once/openai/v1-responses/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/edit_text_that_occurs_more_than_once/openai/v1-responses/0002.response.txt"
+        ))
+        .start_paused()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_openai(&address)
@@ -307,7 +311,7 @@ async fn user_edits_text_that_occurs_more_than_once() {
         .with_arguments(&["--tools", "edit"])
         .run();
     application.send_message(&prompt);
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(
         request.body["tools"]
             .as_array()
@@ -315,27 +319,16 @@ async fn user_edits_text_that_occurs_more_than_once() {
             .len(),
         1
     );
-    send_response_bytes(
-        &request,
-        include_str!(
-            "../fixtures/edit_text_that_occurs_more_than_once/openai/v1-responses/0001.response.txt"
-        ),
-    )
-    .await;
-    let request = receive_request(&mut requests).await;
+    send_response(&mut request).await;
+    let mut request = receive_request(&mut requests).await;
     let output = super::super::support::get_tool_output(&request, "edit")
         .as_str()
-        .expect("the result is text");
+        .expect("the result is text")
+        .to_owned();
     let _screen = application
         .wait_for_screen(|screen| read_history(screen).contains("Found 2 occurrences of edits[0]"))
         .await;
-    send_response_bytes(
-        &request,
-        include_str!(
-            "../fixtures/edit_text_that_occurs_more_than_once/openai/v1-responses/0002.response.txt"
-        ),
-    )
-    .await;
+    send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("occurs more than once"))
         .await;
@@ -363,7 +356,15 @@ async fn user_requests_overlapping_changes() {
         "Use the edit tool once on {} with two replacements: Hello, world to Welcome, and world to Shodan. Report the tool result.",
         path.display()
     );
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!(
+            "../fixtures/request_overlapping_changes/openai/v1-responses/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/request_overlapping_changes/openai/v1-responses/0002.response.txt"
+        ))
+        .start_paused()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_openai(&address)
@@ -373,7 +374,7 @@ async fn user_requests_overlapping_changes() {
         .with_arguments(&["--tools", "edit"])
         .run();
     application.send_message(&prompt);
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(
         request.body["tools"]
             .as_array()
@@ -381,27 +382,16 @@ async fn user_requests_overlapping_changes() {
             .len(),
         1
     );
-    send_response_bytes(
-        &request,
-        include_str!(
-            "../fixtures/request_overlapping_changes/openai/v1-responses/0001.response.txt"
-        ),
-    )
-    .await;
-    let request = receive_request(&mut requests).await;
+    send_response(&mut request).await;
+    let mut request = receive_request(&mut requests).await;
     let output = super::super::support::get_tool_output(&request, "edit")
         .as_str()
-        .expect("the result is text");
+        .expect("the result is text")
+        .to_owned();
     let _screen = application
         .wait_for_screen(|screen| read_history(screen).contains("edits[0] and edits[1] overlap"))
         .await;
-    send_response_bytes(
-        &request,
-        include_str!(
-            "../fixtures/request_overlapping_changes/openai/v1-responses/0002.response.txt"
-        ),
-    )
-    .await;
+    send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Replacement regions overlap"))
         .await;
@@ -429,7 +419,11 @@ async fn user_requests_changes_that_leave_file_unchanged() {
         "Use edit exactly once on {} with oldText Hello and newText Hello. Report the result and do not retry.",
         path.display()
     );
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!("../fixtures/request_changes_that_leave_file_unchanged/openai/v1-responses/0001.response.txt"))
+        .with_response(include_str!("../fixtures/request_changes_that_leave_file_unchanged/openai/v1-responses/0002.response.txt"))
+        .start_paused()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_openai(&address)
@@ -439,7 +433,7 @@ async fn user_requests_changes_that_leave_file_unchanged() {
         .with_arguments(&["--tools", "edit"])
         .run();
     application.send_message(&prompt);
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(
         request.body["tools"]
             .as_array()
@@ -447,15 +441,16 @@ async fn user_requests_changes_that_leave_file_unchanged() {
             .len(),
         1
     );
-    send_response_bytes(&request, include_str!("../fixtures/request_changes_that_leave_file_unchanged/openai/v1-responses/0001.response.txt")).await;
-    let request = receive_request(&mut requests).await;
+    send_response(&mut request).await;
+    let mut request = receive_request(&mut requests).await;
     let output = super::super::support::get_tool_output(&request, "edit")
         .as_str()
-        .expect("the result is text");
+        .expect("the result is text")
+        .to_owned();
     let _screen = application
         .wait_for_screen(|screen| read_history(screen).contains("No changes made"))
         .await;
-    send_response_bytes(&request, include_str!("../fixtures/request_changes_that_leave_file_unchanged/openai/v1-responses/0002.response.txt")).await;
+    send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("The edit made no changes"))
         .await;
@@ -483,7 +478,11 @@ async fn user_requests_change_alongside_invalid_change() {
         "Use the edit tool once on {} with two replacements: Hello to Welcome, and Goodbye to Farewell. Report the tool result.",
         path.display()
     );
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!("../fixtures/request_change_alongside_invalid_change/openai/v1-responses/0001.response.txt"))
+        .with_response(include_str!("../fixtures/request_change_alongside_invalid_change/openai/v1-responses/0002.response.txt"))
+        .start_paused()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_openai(&address)
@@ -493,7 +492,7 @@ async fn user_requests_change_alongside_invalid_change() {
         .with_arguments(&["--tools", "edit"])
         .run();
     application.send_message(&prompt);
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(
         request.body["tools"]
             .as_array()
@@ -501,27 +500,16 @@ async fn user_requests_change_alongside_invalid_change() {
             .len(),
         1
     );
-    send_response_bytes(
-        &request,
-        include_str!(
-            "../fixtures/request_change_alongside_invalid_change/openai/v1-responses/0001.response.txt"
-        ),
-    )
-    .await;
-    let request = receive_request(&mut requests).await;
+    send_response(&mut request).await;
+    let mut request = receive_request(&mut requests).await;
     let output = super::super::support::get_tool_output(&request, "edit")
         .as_str()
-        .expect("the result is text");
+        .expect("the result is text")
+        .to_owned();
     let _screen = application
         .wait_for_screen(|screen| read_history(screen).contains("Could not find"))
         .await;
-    send_response_bytes(
-        &request,
-        include_str!(
-            "../fixtures/request_change_alongside_invalid_change/openai/v1-responses/0002.response.txt"
-        ),
-    )
-    .await;
+    send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("was not found"))
         .await;

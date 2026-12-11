@@ -7,7 +7,6 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use super::support::{
     LOGIN_PORT, RecordedProvider, forward_proxy_connection, read_bottom_line, read_history,
-    receive_request, send_response_bytes,
 };
 
 #[tokio::test]
@@ -24,6 +23,7 @@ async fn user_starts_with_default_proxy() {
     )
     .expect("the provider configuration is JSON");
     assert_eq!(configuration["proxy"]["url"], "socks5h://127.0.0.1:2081");
+    assert_eq!(configuration["proxy"]["fetch"], true);
     assert_eq!(
         configuration["proxy"]["providers"],
         json!(["openai", "openrouter"])
@@ -38,7 +38,10 @@ async fn user_connects_to_local_server_while_openai_uses_proxy() {
     let configuration_directory = home_directory.join(".shodan");
     std::fs::create_dir_all(&configuration_directory)
         .expect("the configuration directory can be created");
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, _requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .start()
+        .await;
     let configuration = json!({
         "proxy": {
             "url": "socks5h://127.0.0.1:1",
@@ -70,12 +73,6 @@ async fn user_connects_to_local_server_while_openai_uses_proxy() {
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
         .await;
     application.send_message("Hello");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!("fixtures/llama/chat/inkling-hello-low.txt"),
-    )
-    .await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Hello! How can I help you today?"))
         .await;
@@ -89,7 +86,10 @@ async fn user_connects_to_llama_through_proxy() {
     let configuration_directory = home_directory.join(".shodan");
     std::fs::create_dir_all(&configuration_directory)
         .expect("the configuration directory can be created");
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, _requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .start()
+        .await;
     let server_address: std::net::SocketAddr = address
         .trim_start_matches("http://")
         .parse()
@@ -139,12 +139,6 @@ async fn user_connects_to_llama_through_proxy() {
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
         .await;
     application.send_message("Hello");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!("fixtures/llama/chat/inkling-hello-low.txt"),
-    )
-    .await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Hello! How can I help you today?"))
         .await;
@@ -286,7 +280,10 @@ async fn user_connects_with_existing_configuration() {
     let configuration_directory = home_directory.join(".shodan");
     std::fs::create_dir_all(&configuration_directory)
         .expect("the configuration directory can be created");
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, _requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .start()
+        .await;
     let configuration = json!({
         "default_provider": "llama",
         "providers": {
@@ -310,12 +307,6 @@ async fn user_connects_with_existing_configuration() {
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
         .await;
     application.send_message("Hello");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!("fixtures/llama/chat/inkling-hello-low.txt"),
-    )
-    .await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Hello! How can I help you today?"))
         .await;

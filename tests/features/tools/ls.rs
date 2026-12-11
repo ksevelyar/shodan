@@ -1,11 +1,15 @@
 use super::{
+    super::support::read_tool_history,
     super::support::{RecordedProvider, read_bottom_line, read_screen, receive_request_or_error},
-    super::support::{read_tool_history, send_scenario_response},
 };
 use crate::features::support::{build_app_snapshot, build_test_app};
 
 async fn list_recorded_directory(scenario: &str, recording: &str) -> String {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(recording)
+        .with_response(recording)
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -15,8 +19,8 @@ async fn list_recorded_directory(scenario: &str, recording: &str) -> String {
         .with_arguments(&["--tools", "ls"])
         .run();
     application.send_message(scenario);
-    let request = super::super::support::receive_request(&mut requests).await;
-    super::super::support::send_response_bytes(&request, recording).await;
+    let mut request = super::super::support::receive_request(&mut requests).await;
+    super::super::support::send_response(&mut request).await;
     let request = super::super::support::receive_request(&mut requests).await;
     request.body["input"]
         .as_array()
@@ -80,7 +84,15 @@ async fn user_lists_directory_with_long_entry_names() {
 
 #[tokio::test]
 async fn user_lists_directory() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!(
+            "../fixtures/list_directory/llama/v1-chat-completions/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/list_directory/llama/v1-chat-completions/0002.response.txt"
+        ))
+        .start_paused()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_configuration(
@@ -104,9 +116,9 @@ async fn user_lists_directory() {
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Qwen3.8-27B-UD-IQ4_XS"))
         .await;
     application.send_message("List all entries in tests/features/fixtures/tools/user_lists_directory, including hidden entries, using the ls tool. Show the exact listing.");
-    let first_request = receive_request_or_error(&mut requests, &mut application).await;
-    send_scenario_response(&first_request, "list_directory", 1).await;
-    let second_request = receive_request_or_error(&mut requests, &mut application).await;
+    let mut first_request = receive_request_or_error(&mut requests, &mut application).await;
+    crate::features::support::send_response(&mut first_request).await;
+    let mut second_request = receive_request_or_error(&mut requests, &mut application).await;
     let messages = second_request.body["messages"]
         .as_array()
         .expect("the conversation is an array");
@@ -151,7 +163,7 @@ async fn user_lists_directory() {
                     .all(|expected| history.contains(expected))
         })
         .await;
-    send_scenario_response(&second_request, "list_directory", 2).await;
+    crate::features::support::send_response(&mut second_request).await;
     let expected_responses: &[&str] = &["Entries shown", ".settings", "notes.txt", "src/"];
     application
         .wait_for_screen(|screen| {
@@ -165,7 +177,15 @@ async fn user_lists_directory() {
 
 #[tokio::test]
 async fn user_lists_nonexistent_directory() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!(
+            "../fixtures/list_nonexistent_directory/llama/v1-chat-completions/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/list_nonexistent_directory/llama/v1-chat-completions/0002.response.txt"
+        ))
+        .start_paused()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_configuration(
@@ -191,9 +211,9 @@ async fn user_lists_nonexistent_directory() {
     application.send_message(
         "List the directory missing-directory using the ls tool and report the result.",
     );
-    let first_request = receive_request_or_error(&mut requests, &mut application).await;
-    send_scenario_response(&first_request, "list_nonexistent_directory", 1).await;
-    let second_request = receive_request_or_error(&mut requests, &mut application).await;
+    let mut first_request = receive_request_or_error(&mut requests, &mut application).await;
+    crate::features::support::send_response(&mut first_request).await;
+    let mut second_request = receive_request_or_error(&mut requests, &mut application).await;
     let messages = second_request.body["messages"]
         .as_array()
         .expect("the conversation is an array");
@@ -237,7 +257,7 @@ async fn user_lists_nonexistent_directory() {
                     .all(|expected| history.contains(expected))
         })
         .await;
-    send_scenario_response(&second_request, "list_nonexistent_directory", 2).await;
+    crate::features::support::send_response(&mut second_request).await;
     let expected_responses: &[&str] = &["I attempted to list", "failed"];
     application
         .wait_for_screen(|screen| {

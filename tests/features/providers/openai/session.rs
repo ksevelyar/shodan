@@ -2,13 +2,13 @@ use crate::features::support::{build_app_snapshot, build_test_app};
 use crossterm::event::KeyCode;
 
 use super::super::super::support::{
-    RecordedProvider, read_bottom_line, read_history, receive_request, send_response_bytes,
-    wait_for_tool_process_death, wait_for_tool_process_start,
+    RecordedProvider, read_bottom_line, read_history, receive_request, wait_for_tool_process_death,
+    wait_for_tool_process_start,
 };
 
 #[tokio::test]
 async fn user_views_openai_context_usage_after_restoring_session_and_switching_model() {
-    let (address, _requests) = RecordedProvider::new().start_openai().await;
+    let (address, _requests) = RecordedProvider::build_openai().start().await;
     let home = tempfile::tempdir().expect("the test home can be created");
     let session =
         super::super::super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl");
@@ -37,7 +37,11 @@ async fn user_views_openai_context_usage_after_restoring_session_and_switching_m
 
 #[tokio::test]
 async fn user_chats_with_default_openai_model() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!("../../fixtures/openai/chat.txt"))
+        .with_response(include_str!("../../fixtures/openai/continuation.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -45,7 +49,7 @@ async fn user_chats_with_default_openai_model() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path()).run();
     application.send_message("Greet me");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(request.body["model"], "gpt-6.1-terra");
     assert_eq!(request.body["instructions"], "");
     let tool_names: Vec<_> = request.body["tools"]
@@ -58,21 +62,17 @@ async fn user_chats_with_default_openai_model() {
     assert_eq!(request.body["store"], false);
     assert_eq!(request.body["stream"], true);
     assert_eq!(request.body["reasoning"]["effort"], "high");
-    send_response_bytes(&request, include_str!("../../fixtures/openai/chat.txt")).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Hello, world!"))
         .await;
     application.send_message("What did you just say?");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     let input = request.body["input"]
         .as_array()
         .expect("conversation input is an array");
     assert!(input.iter().any(|message| message["role"] == "assistant"));
-    send_response_bytes(
-        &request,
-        include_str!("../../fixtures/openai/continuation.txt"),
-    )
-    .await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("↑46 ↓16 CH0%"))
         .await;
@@ -91,7 +91,12 @@ fn get_session_identifier(request: &super::super::super::support::CapturedReques
 
 #[tokio::test]
 async fn user_continues_openai_conversation_with_tool() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!("../../fixtures/openai/tool-call.txt"))
+        .with_response(include_str!("../../fixtures/openai/tool-result.txt"))
+        .with_response(include_str!("../../fixtures/openai/continuation.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -101,36 +106,30 @@ async fn user_continues_openai_conversation_with_tool() {
         .with_arguments(&["--tools", "read"])
         .run();
     application.send_message("Read the greeting file");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     let identifier = get_session_identifier(&request);
-    send_response_bytes(
-        &request,
-        include_str!("../../fixtures/openai/tool-call.txt"),
-    )
-    .await;
-    let request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(get_session_identifier(&request), identifier);
-    send_response_bytes(
-        &request,
-        include_str!("../../fixtures/openai/tool-result.txt"),
-    )
-    .await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
     application.send_message("What did the file say?");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(get_session_identifier(&request), identifier);
-    send_response_bytes(
-        &request,
-        include_str!("../../fixtures/openai/continuation.txt"),
-    )
-    .await;
+    crate::features::support::send_response(&mut request).await;
 }
 
 #[tokio::test]
 async fn user_aborts_running_command() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let recording =
+        include_str!("../../fixtures/openai/session/user_aborts_running_command/response-1.txt");
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(recording)
+        .with_response(include_str!("../../fixtures/openai/chat.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -142,16 +141,14 @@ async fn user_aborts_running_command() {
     application.send_message(
         "Use the bash tool to run exactly this command: sleep 31. After it finishes, say done.",
     );
-    let request = receive_request(&mut requests).await;
-    let recording =
-        include_str!("../../fixtures/openai/session/user_aborts_running_command/response-1.txt");
+    let mut request = receive_request(&mut requests).await;
     let response = recording
         .lines()
         .filter_map(|line| line.strip_prefix("data: "))
         .filter_map(|data| serde_json::from_str::<serde_json::Value>(data).ok())
         .find(|event| event["type"] == "response.completed")
         .expect("the recorded response is complete");
-    send_response_bytes(&request, recording).await;
+    crate::features::support::send_response(&mut request).await;
     wait_for_tool_process_start("sleep 31").await;
     application.press_key(KeyCode::Esc);
     let interruption = "The tool call was interrupted. Side effects are unknown.";
@@ -192,7 +189,11 @@ async fn user_aborts_running_command() {
 
 #[tokio::test]
 async fn user_resumes_openai_conversation() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!("../../fixtures/openai/chat.txt"))
+        .with_response(include_str!("../../fixtures/openai/continuation.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -200,9 +201,9 @@ async fn user_resumes_openai_conversation() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path()).run();
     application.send_message("Greet me");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     let identifier = get_session_identifier(&request);
-    send_response_bytes(&request, include_str!("../../fixtures/openai/chat.txt")).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
@@ -212,18 +213,18 @@ async fn user_resumes_openai_conversation() {
         .with_arguments(&["--session", "0"])
         .run();
     application.send_message("Continue");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(get_session_identifier(&request), identifier);
-    send_response_bytes(
-        &request,
-        include_str!("../../fixtures/openai/continuation.txt"),
-    )
-    .await;
+    crate::features::support::send_response(&mut request).await;
 }
 
 #[tokio::test]
 async fn user_starts_separate_openai_sessions() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!("../../fixtures/openai/chat.txt"))
+        .with_response(include_str!("../../fixtures/openai/chat.txt"))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -235,7 +236,6 @@ async fn user_starts_separate_openai_sessions() {
         application.send_message(message);
         let request = receive_request(&mut requests).await;
         identifiers.push(get_session_identifier(&request));
-        send_response_bytes(&request, include_str!("../../fixtures/openai/chat.txt")).await;
         application
             .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
             .await;
@@ -246,7 +246,10 @@ async fn user_starts_separate_openai_sessions() {
 
 #[tokio::test]
 async fn user_cycles_to_luna() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!("../../fixtures/openai/luna.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -258,10 +261,10 @@ async fn user_cycles_to_luna() {
         .wait_for_screen(|screen| read_bottom_line(screen).contains("openai gpt-6-luna max"))
         .await;
     application.send_message("Greet me");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(request.body["model"], "gpt-6-luna");
     assert_eq!(request.body["reasoning"]["effort"], "max");
-    send_response_bytes(&request, include_str!("../../fixtures/openai/luna.txt")).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Hello, world!"))
         .await;
@@ -269,7 +272,14 @@ async fn user_cycles_to_luna() {
 
 #[tokio::test]
 async fn user_watches_openai_thinking() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let response = include_str!("../../fixtures/openai/thinking.txt");
+    let end = response
+        .find("event: response.output_text.delta")
+        .expect("the response has streamed text");
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_partial_response(response, [0..end, end..response.len()])
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -277,12 +287,8 @@ async fn user_watches_openai_thinking() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path()).run();
     application.send_message("Solve the puzzle");
-    let request = receive_request(&mut requests).await;
-    let response = include_str!("../../fixtures/openai/thinking.txt");
-    let end = response
-        .find("event: response.output_text.delta")
-        .expect("the response has streamed text");
-    send_response_bytes(&request, &response[..end]).await;
+    let mut request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
     let screen = application
         .wait_for_screen(|screen| read_history(screen).contains("Calculating lamb total"))
         .await;
@@ -307,7 +313,7 @@ async fn user_watches_openai_thinking() {
                 .contains(ratatui::style::Modifier::BOLD)
         );
     }
-    send_response_bytes(&request, &response[end..]).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("↑46 ↓96 CH0%"))
         .await;
@@ -315,7 +321,10 @@ async fn user_watches_openai_thinking() {
 
 #[tokio::test]
 async fn user_watches_separate_openai_thinking_blocks() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, _requests) = RecordedProvider::build_openai()
+        .with_response(include_str!("../../fixtures/openai/thinking_parts.txt"))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -323,12 +332,6 @@ async fn user_watches_separate_openai_thinking_blocks() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path()).run();
     application.send_message("Check line breaks");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!("../../fixtures/openai/thinking_parts.txt"),
-    )
-    .await;
     let screen = application
         .wait_for_screen(|screen| read_history(screen).contains("Checking thinking line breaks"))
         .await;
@@ -359,7 +362,11 @@ async fn user_watches_separate_openai_thinking_blocks() {
 
 #[tokio::test]
 async fn user_continues_after_openai_thinking() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!("../../fixtures/openai/thinking.txt"))
+        .with_response(include_str!("../../fixtures/openai/continuation.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -367,13 +374,13 @@ async fn user_continues_after_openai_thinking() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path()).run();
     application.send_message("Solve the puzzle");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(&request, include_str!("../../fixtures/openai/thinking.txt")).await;
+    let mut request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("↑46 ↓96 CH0%"))
         .await;
     application.send_message("Continue");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert!(
         request.body["input"]
             .as_array()
@@ -384,11 +391,7 @@ async fn user_continues_after_openai_thinking() {
                     .as_str()
                     .is_some_and(|content| !content.is_empty()))
     );
-    send_response_bytes(
-        &request,
-        include_str!("../../fixtures/openai/continuation.txt"),
-    )
-    .await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("↑79 ↓104 CH0%"))
         .await;
@@ -396,7 +399,11 @@ async fn user_continues_after_openai_thinking() {
 
 #[tokio::test]
 async fn user_uses_tool_with_openai() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!("../../fixtures/openai/tool-call.txt"))
+        .with_response(include_str!("../../fixtures/openai/tool-result.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -406,13 +413,9 @@ async fn user_uses_tool_with_openai() {
         .with_arguments(&["--tools", "read"])
         .run();
     application.send_message("Read the greeting file");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!("../../fixtures/openai/tool-call.txt"),
-    )
-    .await;
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
+    let mut request = receive_request(&mut requests).await;
     let input = request.body["input"]
         .as_array()
         .expect("conversation input is an array");
@@ -427,11 +430,7 @@ async fn user_uses_tool_with_openai() {
                 .as_str()
                 .is_some_and(|output| output.contains("Hello, Shodan!"))
     }));
-    send_response_bytes(
-        &request,
-        include_str!("../../fixtures/openai/tool-result.txt"),
-    )
-    .await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Hello, Shodan!"))
         .await;
@@ -439,7 +438,10 @@ async fn user_uses_tool_with_openai() {
 
 #[tokio::test]
 async fn user_views_openai_usage() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, _requests) = RecordedProvider::build_openai()
+        .with_response(include_str!("../../fixtures/openai/chat.txt"))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -447,8 +449,6 @@ async fn user_views_openai_usage() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path()).run();
     application.send_message("Greet me");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(&request, include_str!("../../fixtures/openai/chat.txt")).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("↑13 ↓8 CH0%"))
         .await;

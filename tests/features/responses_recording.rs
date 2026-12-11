@@ -1,7 +1,7 @@
 use crate::features::support::build_app_snapshot;
 use std::path::{Path, PathBuf};
 
-use super::support::{CapturedRequest, RecordedProvider, receive_request, send_response_bytes};
+use super::support::{CapturedRequest, RecordedProvider, receive_request};
 use serde_json::json;
 
 pub(super) fn get_session_recording_directory(home_directory: &Path) -> PathBuf {
@@ -64,7 +64,15 @@ fn assert_recorded_exchange(
 
 #[tokio::test]
 async fn user_records_openai_requests_and_responses() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!(
+            "fixtures/read_source_file/openai/v1-responses/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "fixtures/read_source_file/openai/v1-responses/0002.response.txt"
+        ))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     super::support::build_app_snapshot(home.path())
         .build_openai(&address)
@@ -87,11 +95,9 @@ async fn user_records_openai_requests_and_responses() {
     let first_request = receive_request(&mut requests).await;
     let first_response =
         include_str!("fixtures/read_source_file/openai/v1-responses/0001.response.txt");
-    send_response_bytes(&first_request, first_response).await;
     let second_request = receive_request(&mut requests).await;
     let second_response =
         include_str!("fixtures/read_source_file/openai/v1-responses/0002.response.txt");
-    send_response_bytes(&second_request, second_response).await;
     assert!(
         process
             .wait_with_output()
@@ -107,7 +113,10 @@ async fn user_records_openai_requests_and_responses() {
 
 #[tokio::test]
 async fn user_records_session_in_custom_state_directory() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/qwen-hello-low.txt"))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     let state = home.path().join("custom-state");
     build_app_snapshot(home.path())
@@ -127,7 +136,6 @@ async fn user_records_session_in_custom_state_directory() {
         .expect("Shodan starts");
     let request = receive_request(&mut requests).await;
     let response = include_str!("fixtures/llama/chat/qwen-hello-low.txt");
-    send_response_bytes(&request, response).await;
     let output = process.wait_with_output().await.expect("Shodan exits");
     assert!(
         output.status.success(),
@@ -153,7 +161,10 @@ async fn user_records_session_in_custom_state_directory() {
 
 #[tokio::test]
 async fn user_records_llama_request_and_response() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/qwen-hello-low.txt"))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(json!({"default_provider": "llama", "providers": {"llama": {
@@ -172,7 +183,6 @@ async fn user_records_llama_request_and_response() {
         .expect("Shodan starts");
     let request = receive_request(&mut requests).await;
     let response = include_str!("fixtures/llama/chat/qwen-hello-low.txt");
-    send_response_bytes(&request, response).await;
     assert!(
         process
             .wait_with_output()
@@ -187,7 +197,11 @@ async fn user_records_llama_request_and_response() {
 
 #[tokio::test]
 async fn user_resumes_recorded_session() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!("fixtures/openai/chat.txt"))
+        .with_response(include_str!("fixtures/openai/chat.txt"))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     super::support::build_app_snapshot(home.path())
         .build_openai(&address)
@@ -203,7 +217,6 @@ async fn user_resumes_recorded_session() {
         .spawn()
         .expect("Shodan starts");
     let first_request = receive_request(&mut requests).await;
-    send_response_bytes(&first_request, response).await;
     assert!(
         first_process
             .wait_with_output()
@@ -223,7 +236,6 @@ async fn user_resumes_recorded_session() {
         .spawn()
         .expect("Shodan resumes");
     let second_request = receive_request(&mut requests).await;
-    send_response_bytes(&second_request, response).await;
     assert!(
         second_process
             .wait_with_output()
@@ -242,14 +254,12 @@ async fn user_resumes_recorded_session() {
 
 #[tokio::test]
 async fn user_records_provider_error_response() {
-    let (release, wait_for_release) = tokio::sync::oneshot::channel();
-    let (address, mut requests) = RecordedProvider::new()
+    let (address, mut requests) = RecordedProvider::build_openai()
         .with_error_response(
             axum::http::StatusCode::BAD_REQUEST,
             include_str!("fixtures/openai/model-error.json"),
-            wait_for_release,
         )
-        .start_openai()
+        .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     super::support::build_app_snapshot(home.path())
@@ -264,8 +274,8 @@ async fn user_records_provider_error_response() {
         .stderr(std::process::Stdio::piped())
         .spawn()
         .expect("Shodan starts");
-    let request = receive_request(&mut requests).await;
-    release.send(()).expect("the mock is waiting for release");
+    let mut request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
     let output = process.wait_with_output().await.expect("Shodan exits");
     assert!(!output.status.success());
     let directory = get_session_recording_directory(home.path()).join("openai/v1-responses");

@@ -21,6 +21,12 @@ pub(crate) struct ProxySettings {
     #[serde(deserialize_with = "deserialize_proxy_url")]
     url: reqwest::Url,
     providers: Vec<String>,
+    #[serde(default = "enable_fetch_proxy_by_default")]
+    fetch: bool,
+}
+
+fn enable_fetch_proxy_by_default() -> bool {
+    true
 }
 
 fn deserialize_proxy_url<'de, Deserializer>(
@@ -50,6 +56,10 @@ impl ProxySettings {
             ));
         }
         Ok(())
+    }
+
+    fn get_for_fetch(self) -> Option<reqwest::Url> {
+        self.fetch.then_some(self.url)
     }
 
     pub fn get_for_provider(&self, provider: &str) -> Option<&reqwest::Url> {
@@ -345,7 +355,7 @@ pub fn build_settings_from_arguments(
         system_prompts,
         selected_prompt: arguments.system_prompt,
         mcp_servers: settings.mcp,
-        webpage_proxy: settings.proxy.map(|proxy| proxy.url),
+        webpage_proxy: settings.proxy.and_then(ProxySettings::get_for_fetch),
         retry_delays: providers::default_retry_delays(),
     };
     providers::validate_model_selection(&application_settings.provider)?;
@@ -552,7 +562,7 @@ fn create_configuration(state_directory: &Path) -> io::Result<()> {
     let path = directory.join("settings.json");
     let configuration = json!({
         "default_provider": "llama",
-        "proxy": {"url": "socks5h://127.0.0.1:2081", "providers": ["openai", "openrouter"]},
+        "proxy": {"url": "socks5h://127.0.0.1:2081", "providers": ["openai", "openrouter"], "fetch": true},
         "providers": {"llama": providers::default_llama_definition()}
     });
     match OpenOptions::new().write(true).create_new(true).open(path) {

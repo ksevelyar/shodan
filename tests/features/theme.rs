@@ -1,13 +1,15 @@
-use super::support::{
-    RecordedProvider, read_bottom_line, read_history, receive_request, send_response_bytes,
-};
+use super::support::{RecordedProvider, read_bottom_line, read_history, receive_request};
 use crate::features::support::{build_app_snapshot, build_test_app};
 use crossterm::event::{MouseButton, MouseEventKind};
 use ratatui::style::Color;
 
 #[tokio::test]
 async fn user_reads_conversation_with_highlighted_messages() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!("fixtures/openai/chat.txt"))
+        .with_response(include_str!("fixtures/openai/chat.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -15,14 +17,14 @@ async fn user_reads_conversation_with_highlighted_messages() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path()).run();
     application.send_message("Greet me");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(&request, include_str!("fixtures/openai/chat.txt")).await;
+    let mut request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Hello, world!"))
         .await;
     application.send_message("First line\n\nLast line");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(&request, include_str!("fixtures/openai/chat.txt")).await;
+    let mut request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
     let screen = application
         .wait_for_screen(|screen| read_history(screen).matches("Hello, world!").count() == 2)
         .await;

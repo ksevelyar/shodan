@@ -4,21 +4,14 @@ use std::fs;
 use serde_json::json;
 use shdn::settings::build_settings;
 
-use super::super::support::{
-    CapturedRequest, RecordedProvider, read_bottom_line, read_screen, receive_request,
-    send_response_bytes,
-};
-
-async fn send_recorded_chat_response(request: &CapturedRequest, fixture_name: &str) {
-    let fixture_path = format!("tests/features/fixtures/llama/chat/{fixture_name}");
-    let response =
-        fs::read_to_string(&fixture_path).expect("the scenario has a recorded provider response");
-    send_response_bytes(request, &response).await;
-}
+use super::super::support::{RecordedProvider, read_bottom_line, read_screen, receive_request};
 
 #[tokio::test]
 async fn user_cycles_through_configured_models() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("../fixtures/llama/chat/qwen-hello-low.txt"))
+        .start_paused()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_configuration(serde_json::json!({
@@ -51,9 +44,9 @@ async fn user_cycles_through_configured_models() {
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Qwen3.8-27B-UD-IQ4_XS"))
         .await;
     application.send_message("Hello");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(request.body["model"], "Qwen3.8-27B-UD-IQ4_XS");
-    send_recorded_chat_response(&request, "qwen-hello-low.txt").await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_screen(screen).contains("Hello! How can I help you today?"))
         .await;
@@ -65,7 +58,10 @@ async fn user_cycles_through_configured_models() {
 
 #[tokio::test]
 async fn user_selects_model_by_slot() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("../fixtures/llama/chat/qwen-hello-low.txt"))
+        .start_paused()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_configuration(serde_json::json!({
@@ -83,9 +79,9 @@ async fn user_selects_model_by_slot() {
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Qwen3.8-27B-UD-IQ4_XS"))
         .await;
     application.send_message("Hello");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(request.body["model"], "Qwen3.8-27B-UD-IQ4_XS");
-    send_recorded_chat_response(&request, "qwen-hello-low.txt").await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_screen(screen).contains("Hello! How can I help you today?"))
         .await;
@@ -93,7 +89,11 @@ async fn user_selects_model_by_slot() {
 
 #[tokio::test]
 async fn user_cycles_models_while_response_is_in_progress() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("../fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!("../fixtures/llama/chat/qwen-hello-low.txt"))
+        .start_paused()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_configuration(serde_json::json!({
@@ -107,23 +107,30 @@ async fn user_cycles_models_while_response_is_in_progress() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(application_home.path()).run();
     application.send_message("Hello");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
     application.press_control_key(' ');
-    send_recorded_chat_response(&request, "inkling-hello-low.txt").await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Qwen3.8-27B-UD-IQ4_XS"))
         .await;
     application.send_message("Hello again");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(request.body["model"], "Qwen3.8-27B-UD-IQ4_XS");
-    send_recorded_chat_response(&request, "qwen-hello-low.txt").await;
+    crate::features::support::send_response(&mut request).await;
 }
 
 #[tokio::test]
 async fn user_selects_model_from_another_provider() {
-    let (llama_address, mut llama_requests) = RecordedProvider::new().start().await;
-    let (openai_address, mut openai_requests) = RecordedProvider::new().start_openai().await;
+    let (llama_address, mut llama_requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("../fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!("../fixtures/llama/chat/inkling-hello-low.txt"))
+        .start_paused()
+        .await;
+    let (openai_address, mut openai_requests) = RecordedProvider::build_openai()
+        .with_response(include_str!("../fixtures/openai/chat.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(serde_json::json!({
@@ -143,8 +150,8 @@ async fn user_selects_model_from_another_provider() {
     }).to_string()).expect("credentials can be written");
     let mut application = build_test_app(home.path()).run();
     application.send_message("Hello");
-    let request = receive_request(&mut llama_requests).await;
-    send_recorded_chat_response(&request, "inkling-hello-low.txt").await;
+    let mut request = receive_request(&mut llama_requests).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_screen(screen).contains("Hello! How can I help you today?"))
         .await;
@@ -153,12 +160,12 @@ async fn user_selects_model_from_another_provider() {
         .wait_for_screen(|screen| read_bottom_line(screen).contains("openai gpt-6.1-terra"))
         .await;
     application.send_message("Follow up");
-    let request = receive_request(&mut openai_requests).await;
+    let mut request = receive_request(&mut openai_requests).await;
     assert_eq!(request.body["model"], "gpt-6.1-terra");
     let input = request.body["input"].to_string();
     assert!(input.contains("Hello! How can I help you today?"));
     assert!(input.contains("Follow up"));
-    send_response_bytes(&request, include_str!("../fixtures/openai/chat.txt")).await;
+    crate::features::support::send_response(&mut request).await;
     application.press_control_key('3');
     application
         .wait_for_screen(|screen| {
@@ -166,7 +173,7 @@ async fn user_selects_model_from_another_provider() {
         })
         .await;
     application.send_message("Back to llama");
-    let request = receive_request(&mut llama_requests).await;
+    let mut request = receive_request(&mut llama_requests).await;
     assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
     assert!(request.body["messages"].to_string().contains("Follow up"));
     assert!(
@@ -174,12 +181,21 @@ async fn user_selects_model_from_another_provider() {
             .to_string()
             .contains("Back to llama")
     );
-    send_recorded_chat_response(&request, "inkling-hello-low.txt").await;
+    crate::features::support::send_response(&mut request).await;
 }
 
 #[tokio::test]
 async fn user_selects_model_while_response_is_in_progress() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!(
+            "../fixtures/read_file/llama/v1-chat-completions/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/read_file/llama/v1-chat-completions/0002.response.txt"
+        ))
+        .with_response(include_str!("../fixtures/llama/chat/qwen-hello-low.txt"))
+        .start_paused()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_configuration(serde_json::json!({
@@ -193,29 +209,29 @@ async fn user_selects_model_while_response_is_in_progress() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(application_home.path()).run();
     application.send_message("Read tests/features/fixtures/tools/user_reads_file/greeting.txt using the read tool and show its exact contents.");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
     application.press_control_key('2');
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Qwen3.8-27B-UD-IQ4_XS"))
         .await;
-    super::super::support::send_scenario_response(&request, "read_file", 1).await;
-    let request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
-    super::super::support::send_scenario_response(&request, "read_file", 2).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
     application.send_message("Hello again");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(request.body["model"], "Qwen3.8-27B-UD-IQ4_XS");
-    send_recorded_chat_response(&request, "qwen-hello-low.txt").await;
+    crate::features::support::send_response(&mut request).await;
 }
 
 #[tokio::test]
 async fn user_resumes_session_after_sending_message_to_another_provider() {
-    let (llama_address, _llama_requests) = RecordedProvider::new().start().await;
-    let (openai_address, _openai_requests) = RecordedProvider::new().start_openai().await;
+    let (llama_address, _llama_requests) = RecordedProvider::build_llama().start().await;
+    let (openai_address, _openai_requests) = RecordedProvider::build_openai().start().await;
     let home = tempfile::tempdir().expect("the test home can be created");
     let session = super::super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl");
     super::super::support::build_app_snapshot(home.path())

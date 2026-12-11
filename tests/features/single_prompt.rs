@@ -7,7 +7,7 @@ use tokio::{
     time::timeout,
 };
 
-use super::support::{RecordedProvider, receive_request, send_response_bytes};
+use super::support::{RecordedProvider, receive_request};
 
 fn start_shodan(home_directory: &std::path::Path, arguments: &[&str]) -> Child {
     Command::new(env!("CARGO_BIN_EXE_shdn"))
@@ -41,7 +41,15 @@ async fn collect_output(process: Child) -> std::process::Output {
 
 #[tokio::test]
 async fn user_submits_prompt() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!(
+            "fixtures/read_file/llama/v1-chat-completions/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "fixtures/read_file/llama/v1-chat-completions/0002.response.txt"
+        ))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     super::support::build_app_snapshot(home.path())
         .build_configuration(json!({
@@ -63,13 +71,9 @@ async fn user_submits_prompt() {
         .expect("the application snapshot can be written");
     let prompt = "Read tests/features/fixtures/tools/user_reads_file/greeting.txt using the read tool and show its exact contents.";
     let process = start_shodan(home.path(), &["--tools", "read", "--prompt", prompt]);
-    let first_request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &first_request,
-        include_str!("fixtures/read_file/llama/v1-chat-completions/0001.response.txt"),
-    )
-    .await;
-    let second_request = receive_request(&mut requests).await;
+    let mut first_request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut first_request).await;
+    let mut second_request = receive_request(&mut requests).await;
     let messages = second_request.body["messages"]
         .as_array()
         .expect("messages are available");
@@ -79,11 +83,7 @@ async fn user_submits_prompt() {
                 .as_str()
                 .is_some_and(|content| content.contains("Hello, Shodan!"))
     }));
-    send_response_bytes(
-        &second_request,
-        include_str!("fixtures/read_file/llama/v1-chat-completions/0002.response.txt"),
-    )
-    .await;
+    crate::features::support::send_response(&mut second_request).await;
     let output = collect_output(process).await;
     assert!(
         output.status.success(),
@@ -98,7 +98,10 @@ async fn user_submits_prompt() {
 
 #[tokio::test]
 async fn user_submits_prompt_with_unavailable_mcp_server() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, _requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/qwen-hello-cached.txt"))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(json!({
@@ -116,12 +119,6 @@ async fn user_submits_prompt_with_unavailable_mcp_server() {
     )
     .expect("prompt can be written");
     let process = start_shodan(home.path(), &["--prompt", "Hello"]);
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!("fixtures/llama/chat/qwen-hello-cached.txt"),
-    )
-    .await;
     let output = collect_output(process).await;
     assert!(output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("missing"));
@@ -130,7 +127,10 @@ async fn user_submits_prompt_with_unavailable_mcp_server() {
 
 #[tokio::test]
 async fn user_selects_provider_and_model() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/qwen-hello-low.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(json!({
@@ -174,7 +174,7 @@ async fn user_selects_provider_and_model() {
             "Say hello.",
         ],
     );
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(request.body["model"], "Qwen3.8-27B-UD-IQ4_XS");
     assert!(
         request.body["messages"]
@@ -183,11 +183,7 @@ async fn user_selects_provider_and_model() {
             .iter()
             .any(|message| message["role"] == "user" && message["content"] == "Say hello.")
     );
-    send_response_bytes(
-        &request,
-        include_str!("fixtures/llama/chat/qwen-hello-low.txt"),
-    )
-    .await;
+    crate::features::support::send_response(&mut request).await;
     let output = collect_output(process).await;
     assert!(
         output.status.success(),
@@ -202,12 +198,10 @@ async fn user_selects_provider_and_model() {
 
 #[tokio::test]
 async fn user_sees_prompt_error() {
-    let (release, wait_for_release) = tokio::sync::oneshot::channel();
-    let (address, mut requests) = RecordedProvider::new()
+    let (address, _requests) = RecordedProvider::build_llama()
         .with_error_response(
             axum::http::StatusCode::BAD_REQUEST,
             include_str!("fixtures/openai/model-error.json"),
-            wait_for_release,
         )
         .start()
         .await;
@@ -231,8 +225,6 @@ async fn user_sees_prompt_error() {
         .write()
         .expect("the application snapshot can be written");
     let process = start_shodan(home.path(), &["--prompt", "Say hello."]);
-    receive_request(&mut requests).await;
-    release.send(()).expect("the mock is waiting for release");
     let output = collect_output(process).await;
     assert!(!output.status.success());
     let error = String::from_utf8_lossy(&output.stderr);
@@ -275,7 +267,10 @@ async fn user_combines_prompt_with_login() {
 
 #[tokio::test]
 async fn user_records_prompt() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, _requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/qwen-hello-low.txt"))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(json!({
@@ -296,12 +291,6 @@ async fn user_records_prompt() {
         .write()
         .expect("the application snapshot can be written");
     let process = start_recorded_prompt(home.path());
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!("fixtures/llama/chat/qwen-hello-low.txt"),
-    )
-    .await;
     let output = collect_output(process).await;
     assert!(
         output.status.success(),
@@ -320,7 +309,7 @@ async fn user_records_prompt() {
 
 #[tokio::test]
 async fn user_sees_recording_error() {
-    let (address, _requests) = RecordedProvider::new().start().await;
+    let (address, _requests) = RecordedProvider::build_llama().start().await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(json!({

@@ -1,12 +1,12 @@
 use crate::features::support::{
     BLENDER_TOOLS_TRANSCRIPT, MockedMcp, RecordedProvider, build_app_snapshot, build_test_app,
     configure_blender_server, get_project_session_path, read_screen, receive_request,
-    send_recorded_response, wait_for_session_unlock,
+    wait_for_session_unlock,
 };
 
 #[tokio::test]
 async fn user_views_prompt_and_available_tools() {
-    let (address, _requests) = RecordedProvider::new().start().await;
+    let (address, _requests) = RecordedProvider::build_llama().start().await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_llama(&address)
@@ -28,7 +28,12 @@ async fn user_views_prompt_and_available_tools() {
 
 #[tokio::test]
 async fn user_views_session_start() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!(
+            "../fixtures/llama/chat/lfm3-asteroids-plan.txt"
+        ))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_llama(&address)
@@ -65,8 +70,8 @@ async fn user_views_session_start() {
         .collect();
     assert!(heading.ends_with(&format!("{start} ─╯")));
     application.send_message("Hello");
-    let request = receive_request(&mut requests).await;
-    send_recorded_response(&request).await;
+    let mut request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
     drop(application);
     wait_for_session_unlock(home.path()).await;
     let mut resumed = build_test_app(home.path())

@@ -3,13 +3,15 @@ use crossterm::event::KeyCode;
 
 use super::support::{
     RecordedProvider, read_bottom_line, read_history, read_screen, receive_request,
-    receive_request_or_error, send_response_bytes, wait_for_tool_process_death,
-    wait_for_tool_process_start,
+    receive_request_or_error, wait_for_tool_process_death, wait_for_tool_process_start,
 };
 
 #[tokio::test]
 async fn user_connects_to_configured_server() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .start_paused()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_configuration(serde_json::json!({
@@ -31,13 +33,9 @@ async fn user_connects_to_configured_server() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(application_home.path()).run();
     application.send_message("Hello");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
-    send_response_bytes(
-        &request,
-        include_str!("fixtures/llama/chat/inkling-hello-low.txt"),
-    )
-    .await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Hello! How can I help you today?"))
         .await;
@@ -45,15 +43,13 @@ async fn user_connects_to_configured_server() {
 
 #[tokio::test]
 async fn user_aborts_running_command() {
-    let (address, mut requests) = RecordedProvider::new()
-        .mock_stream(
-            "Inkling-2-Mini-UD-IQ3_XXS",
-            "tests/features/fixtures/abort_running_command/llama/v1-chat-completions/0001.response.txt",
-        )
-        .mock_stream(
-            "Inkling-2-Mini-UD-IQ3_XXS",
-            "tests/features/fixtures/abort_running_command/llama/v1-chat-completions/0002.response.txt",
-        )
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!(
+            "fixtures/abort_running_command/llama/v1-chat-completions/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "fixtures/abort_running_command/llama/v1-chat-completions/0002.response.txt"
+        ))
         .start()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -86,7 +82,8 @@ async fn user_aborts_running_command() {
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
         .await;
     application.send_message("Run the command sleep 30 using the bash tool.");
-    receive_request_or_error(&mut requests, &mut application).await;
+    let request = receive_request_or_error(&mut requests, &mut application).await;
+    assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
     wait_for_tool_process_start("sleep 30").await;
     application.press_key(KeyCode::Esc);
     let interruption = "The tool call was interrupted. Side effects are unknown.";

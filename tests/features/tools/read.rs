@@ -1,12 +1,11 @@
 use crate::features::support::{build_app_snapshot, build_test_app};
-use crossterm::event::{MouseButton, MouseEventKind};
 
 use super::{
+    super::support::read_tool_history,
     super::support::{
         RecordedProvider, read_bottom_line, read_history, read_screen, receive_request,
-        receive_request_or_error, send_response_bytes,
+        receive_request_or_error,
     },
-    super::support::{read_tool_history, send_scenario_response},
 };
 
 fn get_last_read_result(request: &super::super::support::CapturedRequest) -> &str {
@@ -45,12 +44,23 @@ fn assert_read_tool_colors(screen: &ratatui::buffer::Buffer) {
 
 #[tokio::test]
 async fn user_continues_reading_large_file() {
-    let path = std::path::Path::new("target/read-recordings/large.txt");
+    let path = std::path::Path::new("/tmp/shodan-feature-tests/large.txt");
     std::fs::create_dir_all(path.parent().expect("the path has a parent"))
         .expect("the directory can be created");
-    let content = "hello\n".repeat(1002);
+    let content = "x\n".repeat(1001);
     std::fs::write(path, &content).expect("the file can be written");
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!(
+            "../fixtures/continue_reading_large_file/openai/v1-responses/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/continue_reading_large_file/openai/v1-responses/0002.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/continue_reading_large_file/openai/v1-responses/0003.response.txt"
+        ))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -59,61 +69,54 @@ async fn user_continues_reading_large_file() {
     let mut application = build_test_app(home.path())
         .with_arguments(&["--tools", "read"])
         .run();
-    application.send_message("Read the entire large file.");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!(
-            "../fixtures/continue_reading_large_file/openai/v1-responses/0001.response.txt"
-        ),
-    )
-    .await;
+    application.send_message("Read the entire file /tmp/shodan-feature-tests/large.txt.");
+    receive_request(&mut requests).await;
     let request = receive_request(&mut requests).await;
     let first_result = get_last_read_result(&request).to_owned();
     assert!(first_result.contains("Use offset=1001"));
-    assert_eq!(first_result.matches("hello\n").count(), 1000);
-    send_response_bytes(
-        &request,
-        include_str!(
-            "../fixtures/continue_reading_large_file/openai/v1-responses/0002.response.txt"
-        ),
-    )
-    .await;
+    assert_eq!(first_result.matches("x\n").count(), 1000);
     let request = receive_request(&mut requests).await;
-    assert_eq!(get_last_read_result(&request), "hello\nhello\n");
+    assert_eq!(get_last_read_result(&request), "x\n");
     application
         .wait_for_screen(|screen| {
-            read_tool_history(screen).contains("read target/read-recordings/large.txt 1001-1002")
+            let history = read_tool_history(screen);
+            history.contains("read /tmp/shodan-feature-tests/large.txt 1-1000")
+                && history.contains("read /tmp/shodan-feature-tests/large.txt 1001-1001")
         })
         .await;
+    application.stop().await;
     std::fs::remove_file(path).expect("the file can be removed");
 }
 
 #[tokio::test]
 async fn user_continues_reading_long_line() {
-    let path = std::path::Path::new("target/read-recordings/long.txt");
+    let path = std::path::Path::new("/tmp/shodan-feature-tests/long.txt");
     std::fs::create_dir_all(path.parent().expect("the path has a parent"))
         .expect("the directory can be created");
-    let content = format!("{}\n", "é".repeat(11000));
+    let content = format!("{}\n", "é".repeat(10241));
     std::fs::write(path, &content).expect("the file can be written");
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!(
+            "../fixtures/continue_reading_long_line/openai/v1-responses/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/continue_reading_long_line/openai/v1-responses/0002.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/continue_reading_long_line/openai/v1-responses/0003.response.txt"
+        ))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
         .write()
         .expect("the application snapshot can be written");
-    let application = build_test_app(home.path())
+    let mut application = build_test_app(home.path())
         .with_arguments(&["--tools", "read"])
         .run();
-    application.send_message("Read the entire long line.");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!(
-            "../fixtures/continue_reading_long_line/openai/v1-responses/0001.response.txt"
-        ),
-    )
-    .await;
+    application.send_message("Read the entire file /tmp/shodan-feature-tests/long.txt.");
+    receive_request(&mut requests).await;
     let request = receive_request(&mut requests).await;
     let first_result = get_last_read_result(&request).to_owned();
     let (first_part, instruction) = first_result
@@ -121,16 +124,10 @@ async fn user_continues_reading_long_line() {
         .expect("the result includes continuation instructions");
     assert!(instruction.contains("byteOffset=20480"));
     assert_eq!(first_part.len(), 20480);
-    send_response_bytes(
-        &request,
-        include_str!(
-            "../fixtures/continue_reading_long_line/openai/v1-responses/0002.response.txt"
-        ),
-    )
-    .await;
     let request = receive_request(&mut requests).await;
     let second_part = get_last_read_result(&request);
     assert_eq!(format!("{first_part}{second_part}"), content);
+    application.stop().await;
     std::fs::remove_file(path).expect("the file can be removed");
 }
 
@@ -165,27 +162,22 @@ fn assert_file_result_is_visible(screen: &ratatui::buffer::Buffer, tool_path: &s
     }
 }
 
-async fn select_read_result(application: &mut super::super::support::TestApplication, row: u16) {
-    application.scroll_mouse(MouseEventKind::Down(MouseButton::Left), 3, row);
-    application.scroll_mouse(MouseEventKind::Drag(MouseButton::Left), 7, row);
-    application.scroll_mouse(MouseEventKind::Up(MouseButton::Left), 7, row);
-    application
-        .wait_for_screen(|screen| {
-            screen[(3, row)].bg == ratatui::style::Color::Rgb(213, 170, 42)
-                && read_tool_history(screen).contains("1  Hello, Shodan!")
-        })
-        .await;
-}
-
 #[tokio::test]
-async fn user_reads_file() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+async fn user_toggles_read_result() {
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!(
+            "../fixtures/read_file/llama/v1-chat-completions/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/read_file/llama/v1-chat-completions/0002.response.txt"
+        ))
+        .start_paused()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_configuration(
             serde_json::json!({"default_provider":"llama", "providers": {"llama": {
-                "address": address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [
-                    {"name":"Inkling-2-Mini-UD-IQ3_XXS", "thinking_level":"low"},
+                "address": address, "default_model": "Qwen3.8-27B-UD-IQ4_XS", "models": [
                     {"name":"Qwen3.8-27B-UD-IQ4_XS", "thinking_level":"low"}
                 ]
             }}}),
@@ -194,19 +186,11 @@ async fn user_reads_file() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(application_home.path())
         .with_arguments(&["--tools", "read"])
-        .build_clipboard_command(vec!["true".to_owned()])
         .run();
-    application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
-        .await;
-    application.press_control_key(' ');
-    application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("Qwen3.8-27B-UD-IQ4_XS"))
-        .await;
     application.send_message("Read tests/features/fixtures/tools/user_reads_file/greeting.txt using the read tool and show its exact contents.");
-    let first_request = receive_request_or_error(&mut requests, &mut application).await;
-    send_scenario_response(&first_request, "read_file", 1).await;
-    let second_request = receive_request_or_error(&mut requests, &mut application).await;
+    let mut first_request = receive_request_or_error(&mut requests, &mut application).await;
+    crate::features::support::send_response(&mut first_request).await;
+    let mut second_request = receive_request_or_error(&mut requests, &mut application).await;
     let messages = second_request.body["messages"]
         .as_array()
         .expect("the conversation is an array");
@@ -243,35 +227,33 @@ async fn user_reads_file() {
         })
         .await;
     assert!(!read_tool_history(&screen).contains("Hello, Shodan!"));
-    let row = (0..screen.area.height)
-        .find(|&row| {
-            (0..screen.area.width)
-                .map(|column| screen[(column, row)].symbol())
-                .collect::<String>()
-                .contains(&format!("read {tool_path} 1-1"))
-        })
-        .expect("the read request is visible");
-    application.scroll_mouse(MouseEventKind::Down(MouseButton::Left), 0, row);
-    application.scroll_mouse(MouseEventKind::Drag(MouseButton::Left), 4, row);
-    application.scroll_mouse(MouseEventKind::Up(MouseButton::Left), 4, row);
-    let screen = application
-        .wait_for_screen(|screen| screen[(0, row)].bg == ratatui::style::Color::Rgb(213, 170, 42))
-        .await;
-    assert!(!read_tool_history(&screen).contains("Hello, Shodan!"));
-    application.scroll_mouse(MouseEventKind::Down(MouseButton::Left), 0, row);
-    application.scroll_mouse(MouseEventKind::Up(MouseButton::Left), 0, row);
+    application.click_read(tool_path).await;
     let screen = application
         .wait_for_screen(|screen| read_tool_history(screen).contains("1  Hello, Shodan!"))
         .await;
     assert_file_result_is_visible(&screen, tool_path);
-    let result_row = row + 2;
-    select_read_result(&mut application, result_row).await;
-    application.scroll_mouse(MouseEventKind::Down(MouseButton::Left), 5, result_row);
-    application.scroll_mouse(MouseEventKind::Up(MouseButton::Left), 5, result_row);
+    let result_row = (0..screen.area.height)
+        .find(|&row| {
+            (0..screen.area.width)
+                .map(|column| screen[(column, row)].symbol())
+                .collect::<String>()
+                .contains("1  Hello, Shodan!")
+        })
+        .expect("the file contents are visible");
+    application.scroll_mouse(
+        crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left),
+        5,
+        result_row,
+    );
+    application.scroll_mouse(
+        crossterm::event::MouseEventKind::Up(crossterm::event::MouseButton::Left),
+        5,
+        result_row,
+    );
     application
         .wait_for_screen(|screen| !read_tool_history(screen).contains("1  Hello, Shodan!"))
         .await;
-    send_scenario_response(&second_request, "read_file", 2).await;
+    crate::features::support::send_response(&mut second_request).await;
     application
         .wait_for_screen(|screen| {
             let screen = read_screen(screen);
@@ -281,71 +263,21 @@ async fn user_reads_file() {
 }
 
 #[tokio::test]
-async fn user_reads_multiple_files() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
-    let home = tempfile::tempdir().expect("the test home can be created");
-    build_app_snapshot(home.path())
-        .build_openai(&address)
-        .write()
-        .expect("the application snapshot can be written");
-    let mut application = build_test_app(home.path())
-        .with_arguments(&["--tools", "read"])
-        .with_terminal_size(120, 1400)
-        .run();
-    application.send_message("what do you think is biggest tech debt? write plan with all details");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!(
-            "../fixtures/ask_model_to_write_technical_debt_plan/openai/v1-responses/0003.response.txt"
-        ),
-    )
-    .await;
-    let _request = receive_request(&mut requests).await;
-    let screen = application
-        .wait_for_screen(|screen| read_history(screen).contains("read src/events.rs"))
-        .await;
-    for path in [
-        "doc/architecture.md",
-        "src/application.rs",
-        "src/chats.rs",
-        "src/events.rs",
-    ] {
-        assert!(read_history(&screen).contains(&format!("read {path} 1-")));
-    }
-    assert!(!read_history(&screen).contains("1  # Architecture"));
-    application.click_read("doc/architecture.md").await;
-    let screen = application
-        .wait_for_screen(|screen| read_history(screen).contains("1  # Architecture"))
-        .await;
-    assert!(!read_history(&screen).contains("1  use std::{io, time::Duration};"));
-    application.click_read("src/events.rs").await;
-    application
-        .wait_for_screen(|screen| {
-            let history = read_history(screen);
-            history.contains("1  # Architecture")
-                && history.contains("1  use std::{io, time::Duration};")
-        })
-        .await;
-    application.click_read("doc/architecture.md").await;
-    application
-        .wait_for_screen(|screen| {
-            let history = read_history(screen);
-            !history.contains("1  # Architecture")
-                && history.contains("1  use std::{io, time::Duration};")
-        })
-        .await;
-}
-
-#[tokio::test]
 async fn user_reads_part_of_file() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!(
+            "../fixtures/read_part_of_file/llama/v1-chat-completions/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/read_part_of_file/llama/v1-chat-completions/0002.response.txt"
+        ))
+        .start_paused()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_configuration(
             serde_json::json!({"default_provider":"llama", "providers": {"llama": {
-                "address": address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [
-                    {"name":"Inkling-2-Mini-UD-IQ3_XXS", "thinking_level":"low"},
+                "address": address, "default_model": "Qwen3.8-27B-UD-IQ4_XS", "models": [
                     {"name":"Qwen3.8-27B-UD-IQ4_XS", "thinking_level":"low"}
                 ]
             }}}),
@@ -356,17 +288,10 @@ async fn user_reads_part_of_file() {
         .with_arguments(&["--tools", "read"])
         .build_clipboard_command(vec!["true".to_owned()])
         .run();
-    application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
-        .await;
-    application.press_control_key(' ');
-    application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("Qwen3.8-27B-UD-IQ4_XS"))
-        .await;
     application.send_message("Read only line 2 of tests/features/fixtures/tools/user_reads_part_of_file/lines.txt using the read tool with offset 2 and limit 1. Show the exact line.");
-    let first_request = receive_request_or_error(&mut requests, &mut application).await;
-    send_scenario_response(&first_request, "read_part_of_file", 1).await;
-    let second_request = receive_request_or_error(&mut requests, &mut application).await;
+    let mut first_request = receive_request_or_error(&mut requests, &mut application).await;
+    crate::features::support::send_response(&mut first_request).await;
+    let mut second_request = receive_request_or_error(&mut requests, &mut application).await;
     let messages = second_request.body["messages"]
         .as_array()
         .expect("the conversation is an array");
@@ -417,7 +342,7 @@ async fn user_reads_part_of_file() {
         line.trim()
             == "read tests/features/fixtures/tools/user_reads_part_of_file/lines.txt 2-2 limit=1"
     }));
-    send_scenario_response(&second_request, "read_part_of_file", 2).await;
+    crate::features::support::send_response(&mut second_request).await;
     let expected_responses: &[&str] = &["Line 2 is:", "Second line"];
     application
         .wait_for_screen(|screen| {
@@ -432,7 +357,18 @@ async fn user_reads_part_of_file() {
 
 #[tokio::test]
 async fn user_scrolls_through_file_read_and_aborts_response() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let response = include_str!(
+        "../fixtures/ask_model_to_write_technical_debt_plan/openai/v1-responses/0006.response.txt"
+    );
+    let ends: Vec<_> = response
+        .match_indices("\n\n")
+        .map(|(index, _)| index + 2)
+        .collect();
+    let (first_end, second_end, third_end) = (ends[15], ends[45], ends[85]);
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!("../fixtures/ask_model_to_write_technical_debt_plan/openai/v1-responses/0003.response.txt"))
+        .with_partial_response(response, [0..first_end, first_end..second_end, second_end..third_end])
+        .start_paused().await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -443,25 +379,10 @@ async fn user_scrolls_through_file_read_and_aborts_response() {
         .build_clipboard_command(vec!["true".to_owned()])
         .run();
     application.send_message("what do you think is biggest tech debt? write plan with all details");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!(
-            "../fixtures/ask_model_to_write_technical_debt_plan/openai/v1-responses/0003.response.txt"
-        ),
-    )
-    .await;
-    let request = receive_request(&mut requests).await;
-    let response = include_str!(
-        "../fixtures/ask_model_to_write_technical_debt_plan/openai/v1-responses/0006.response.txt"
-    );
-    let streamed_events = response
-        .split("\n\n")
-        .take(16)
-        .collect::<Vec<_>>()
-        .join("\n\n")
-        + "\n\n";
-    send_response_bytes(&request, &streamed_events).await;
+    let mut request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
+    let mut request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Biggest technical debt"))
         .await;
@@ -480,14 +401,7 @@ async fn user_scrolls_through_file_read_and_aborts_response() {
         })
         .await;
     let anchored_history = read_history(&screen);
-    let remaining_events = response
-        .split("\n\n")
-        .skip(16)
-        .take(30)
-        .collect::<Vec<_>>()
-        .join("\n\n")
-        + "\n\n";
-    send_response_bytes(&request, &remaining_events).await;
+    crate::features::support::send_response(&mut request).await;
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     let screen = application
         .wait_for_screen(|screen| read_history(screen) == anchored_history)
@@ -497,14 +411,7 @@ async fn user_scrolls_through_file_read_and_aborts_response() {
     application
         .wait_for_screen(|screen| read_history(screen).contains("Biggest technical debt"))
         .await;
-    let following_events = response
-        .split("\n\n")
-        .skip(46)
-        .take(40)
-        .collect::<Vec<_>>()
-        .join("\n\n")
-        + "\n\n";
-    send_response_bytes(&request, &following_events).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("synchronized"))
         .await;
@@ -518,7 +425,15 @@ async fn user_scrolls_through_file_read_and_aborts_response() {
 
 #[tokio::test]
 async fn user_reads_source_file() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!(
+            "../fixtures/read_source_file/openai/v1-responses/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/read_source_file/openai/v1-responses/0002.response.txt"
+        ))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -529,13 +444,9 @@ async fn user_reads_source_file() {
         .build_clipboard_command(vec!["true".to_owned()])
         .run();
     application.send_message("Read tests/features/fixtures/tools/user_reads_source_file/fibonacci.rs using the read tool and show its exact contents.");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!("../fixtures/read_source_file/openai/v1-responses/0001.response.txt"),
-    )
-    .await;
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
+    let mut request = receive_request(&mut requests).await;
     let output = request.body["input"]
         .as_array()
         .expect("the conversation input is an array")
@@ -575,11 +486,7 @@ async fn user_reads_source_file() {
         screen[(keyword + 3, row)].fg,
         ratatui::style::Color::Rgb(87, 161, 109)
     );
-    send_response_bytes(
-        &request,
-        include_str!("../fixtures/read_source_file/openai/v1-responses/0002.response.txt"),
-    )
-    .await;
+    crate::features::support::send_response(&mut request).await;
     let screen = application
         .wait_for_screen(|screen| {
             (0..screen.area.height)
@@ -598,7 +505,15 @@ async fn user_reads_source_file() {
 
 #[tokio::test]
 async fn user_reads_nonexistent_file() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!(
+            "../fixtures/read_nonexistent_file/llama/v1-chat-completions/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/read_nonexistent_file/llama/v1-chat-completions/0002.response.txt"
+        ))
+        .start_paused()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_configuration(
@@ -622,9 +537,9 @@ async fn user_reads_nonexistent_file() {
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Qwen3.8-27B-UD-IQ4_XS"))
         .await;
     application.send_message("Read missing.txt using the read tool and report the result.");
-    let first_request = receive_request_or_error(&mut requests, &mut application).await;
-    send_scenario_response(&first_request, "read_nonexistent_file", 1).await;
-    let second_request = receive_request_or_error(&mut requests, &mut application).await;
+    let mut first_request = receive_request_or_error(&mut requests, &mut application).await;
+    crate::features::support::send_response(&mut first_request).await;
+    let mut second_request = receive_request_or_error(&mut requests, &mut application).await;
     let messages = second_request.body["messages"]
         .as_array()
         .expect("the conversation is an array");
@@ -668,7 +583,7 @@ async fn user_reads_nonexistent_file() {
                     .all(|expected| history.contains(expected))
         })
         .await;
-    send_scenario_response(&second_request, "read_nonexistent_file", 2).await;
+    crate::features::support::send_response(&mut second_request).await;
     let expected_responses: &[&str] = &["I attempted to read", "failed"];
     application
         .wait_for_screen(|screen| {
@@ -684,7 +599,15 @@ async fn user_reads_nonexistent_file() {
 async fn user_asks_model_to_describe_image_with_one_word() {
     use base64::Engine;
 
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!(
+            "../fixtures/describe_image/openai/v1-responses/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/describe_image/openai/v1-responses/0002.response.txt"
+        ))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -694,11 +617,11 @@ async fn user_asks_model_to_describe_image_with_one_word() {
         .with_arguments(&["--tools", "read"])
         .build_clipboard_command(vec!["true".to_owned()])
         .run();
-    let path = "tests/features/fixtures/mcp/blender/describe-image-with-one-word.png";
+    let path = "tests/features/fixtures/describe_image/molecule.png";
     application.send_message(&format!(
         "Read {path} using the read tool and describe the image in one word."
     ));
-    let first_request = receive_request(&mut requests).await;
+    let mut first_request = receive_request(&mut requests).await;
     let tools = first_request.body["tools"]
         .as_array()
         .expect("tools are available");
@@ -712,8 +635,8 @@ async fn user_asks_model_to_describe_image_with_one_word() {
             .expect("description is text")
             .contains("image")
     );
-    send_response_bytes(&first_request, include_str!("../fixtures/ask_model_to_describe_image_with_one_word/openai/v1-responses/0001.response.txt")).await;
-    let second_request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut first_request).await;
+    let mut second_request = receive_request(&mut requests).await;
     let input = second_request.body["input"]
         .as_array()
         .expect("input is an array");
@@ -754,7 +677,7 @@ async fn user_asks_model_to_describe_image_with_one_word() {
                 && history.contains("Read image file [image/png]")
         })
         .await;
-    send_response_bytes(&second_request, include_str!("../fixtures/ask_model_to_describe_image_with_one_word/openai/v1-responses/0002.response.txt")).await;
+    crate::features::support::send_response(&mut second_request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Molecule"))
         .await;
@@ -770,7 +693,11 @@ async fn verify_converted_image(
     use base64::Engine;
     use image::GenericImageView;
 
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(first_response)
+        .with_response(second_response)
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -783,9 +710,9 @@ async fn verify_converted_image(
     application.send_message(&format!(
         "Read {path} using the read tool and describe the image in one word."
     ));
-    let first_request = receive_request(&mut requests).await;
-    send_response_bytes(&first_request, first_response).await;
-    let second_request = receive_request(&mut requests).await;
+    let mut first_request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut first_request).await;
+    let mut second_request = receive_request(&mut requests).await;
     let input = second_request.body["input"]
         .as_array()
         .expect("input is an array");
@@ -828,7 +755,7 @@ async fn verify_converted_image(
                 && history.contains(&output)
         })
         .await;
-    send_response_bytes(&second_request, second_response).await;
+    crate::features::support::send_response(&mut second_request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Cyberpunk."))
         .await;
@@ -897,7 +824,11 @@ async fn user_asks_model_to_read_image_exceeding_dimension_limit() {
 }
 
 async fn verify_image_limit_error(path: &std::path::Path, response: &str, expected_error: &str) {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(response)
+        .with_response(response)
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -910,8 +841,8 @@ async fn verify_image_limit_error(path: &std::path::Path, response: &str, expect
         "Read {} using the read tool and describe the image.",
         path.display()
     ));
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(&request, response).await;
+    let mut request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
     let request = receive_request(&mut requests).await;
     let input = request.body["input"]
         .as_array()

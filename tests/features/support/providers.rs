@@ -10,6 +10,7 @@ use axum::{
 use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
+    ops::{Deref, DerefMut, Range},
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -25,84 +26,23 @@ pub struct CapturedRequest {
     pub body: Value,
     pub raw_body: Bytes,
     pub(super) response_chunks: mpsc::Sender<Result<String, std::io::Error>>,
+    response: Option<PendingResponse>,
 }
 
-#[derive(Default)]
-pub struct RecordedProvider {
-    pub(super) model_streams: Vec<(&'static str, VecDeque<String>)>,
-    error_response: Option<ErrorResponse>,
-    context_metadata: bool,
-}
+pub struct RecordedProvider;
 
 impl RecordedProvider {
-    pub fn new() -> Self {
-        Self::default()
+    pub fn build_llama() -> ProviderBuilder {
+        ProviderBuilder::new(ProviderKind::Llama)
     }
 
-    pub fn with_context_metadata(mut self) -> Self {
-        self.context_metadata = true;
-        self
+    pub fn build_openai() -> ProviderBuilder {
+        ProviderBuilder::new(ProviderKind::Openai)
     }
 
-    pub fn with_error_response(
-        mut self,
-        status: StatusCode,
-        body: &'static str,
-        release: oneshot::Receiver<()>,
-    ) -> Self {
-        self.error_response = Some(ErrorResponse {
-            status,
-            body,
-            release,
-        });
-        self
+    pub fn build_openrouter() -> ProviderBuilder {
+        ProviderBuilder::new(ProviderKind::Openrouter)
     }
-
-    pub async fn start(self) -> (String, mpsc::Receiver<CapturedRequest>) {
-        self.start_at_path("/v1/chat/completions").await
-    }
-
-    pub async fn start_openai(self) -> (String, mpsc::Receiver<CapturedRequest>) {
-        self.start_at_path("/v1/responses").await
-    }
-
-    async fn start_at_path(self, path: &str) -> (String, mpsc::Receiver<CapturedRequest>) {
-        let (requests, receiver) = mpsc::channel(8);
-        let listener = TcpListener::bind("127.0.0.1:0")
-            .await
-            .expect("the mock server binds to a local port");
-        let address = listener
-            .local_addr()
-            .expect("the mock server has a local address");
-        let mut router = Router::new().route(path, post(stream_response));
-        if self.context_metadata {
-            router = router.route("/props", get(context_metadata));
-        }
-        let router = router
-            .route(
-                "/api/accounts/oauth/token",
-                post(refresh_openai_credentials),
-            )
-            .with_state(ProviderState {
-                requests,
-                error_response: Arc::new(Mutex::new(self.error_response)),
-                model_streams: Arc::new(Mutex::new(self.model_streams)),
-            });
-        tokio::spawn(async move {
-            axum::serve(listener, router)
-                .await
-                .expect("the mock server serves requests");
-        });
-        (format!("http://{address}"), receiver)
-    }
-}
-
-async fn context_metadata(uri: axum::http::Uri) -> &'static str {
-    assert_eq!(
-        uri.query(),
-        Some("model=Inkling-2-Mini-UD-IQ3_XXS&autoload=false")
-    );
-    include_str!("../fixtures/llama/inkling-props.json")
 }
 
 async fn refresh_openai_credentials(body: String) -> (axum::http::StatusCode, Json<Value>) {
@@ -128,112 +68,12 @@ async fn refresh_openai_credentials(body: String) -> (axum::http::StatusCode, Js
     )
 }
 
-type RecordedStreams = Vec<(&'static str, VecDeque<String>)>;
-
-struct ErrorResponse {
-    status: StatusCode,
-    body: &'static str,
-    release: oneshot::Receiver<()>,
-}
-
-#[derive(Clone)]
-struct ProviderState {
-    requests: mpsc::Sender<CapturedRequest>,
-    error_response: Arc<Mutex<Option<ErrorResponse>>>,
-    model_streams: Arc<Mutex<RecordedStreams>>,
-}
-
-async fn stream_response(
-    State(server): State<ProviderState>,
-    headers: HeaderMap,
-    raw_body: Bytes,
-) -> Response {
-    let body: Value = serde_json::from_slice(&raw_body).expect("the request body is valid JSON");
-    let requested_model = body["model"]
-        .as_str()
-        .expect("the chat request names a model");
-    let stream_fixture = server
-        .model_streams
-        .lock()
-        .expect("the mock server state is not poisoned")
-        .iter_mut()
-        .find(|(streamed_model, _)| *streamed_model == requested_model)
-        .and_then(|(_, streams)| streams.pop_front());
-    let (response_chunks, receiver) = mpsc::channel::<Result<String, std::io::Error>>(8);
-    let captured_request = CapturedRequest {
-        response_chunks: response_chunks.clone(),
-        headers,
-        body,
-        raw_body,
-    };
-    server
-        .requests
-        .send(captured_request)
-        .await
-        .expect("the feature test receives model requests");
-    if let Some(stream_path) = stream_fixture {
-        tokio::spawn(async move {
-            stream_recorded_events(&response_chunks, &stream_path).await;
-        });
-    }
-    let error_response = server
-        .error_response
-        .lock()
-        .expect("the mock server state is not poisoned")
-        .take();
-    if let Some(error_response) = error_response {
-        error_response
-            .release
-            .await
-            .expect("the feature test releases the error response");
-        return Response::builder()
-            .status(error_response.status)
-            .body(Body::from(error_response.body))
-            .expect("the recorded error response is valid");
-    }
-    let stream = ReceiverStream::new(receiver);
-    let mut response = Response::new(Body::from_stream(stream));
-    response.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("text/event-stream"),
-    );
-    response
-}
-
-async fn stream_recorded_events(
-    response_chunks: &mpsc::Sender<Result<String, std::io::Error>>,
-    stream_path: &str,
-) {
-    let response = std::fs::read_to_string(stream_path)
-        .expect("the scenario has a recorded provider response");
-    let event_delay = Duration::from_millis(5);
-    let mut events = response.split("\n\n").peekable();
-    while let Some(event) = events.next() {
-        let mut recorded_event = event.to_owned();
-        if events.peek().is_some() {
-            recorded_event.push_str("\n\n");
-        }
-        if response_chunks.send(Ok(recorded_event)).await.is_err() {
-            return;
-        }
-        tokio::time::sleep(event_delay).await;
-    }
-}
-
 pub async fn receive_request(requests: &mut mpsc::Receiver<CapturedRequest>) -> CapturedRequest {
     let request_timeout = Duration::from_secs(5);
     timeout(request_timeout, requests.recv())
         .await
         .expect("the application sends a request to the model")
         .expect("the mock server remains available")
-}
-
-pub async fn send_response_bytes(request: &CapturedRequest, response: &str) {
-    request
-        .response_chunks
-        .send(Ok(response.to_owned()))
-        .await
-        .expect("the application receives the recorded response");
 }
 
 pub async fn interrupt_response(request: &CapturedRequest) {
@@ -244,22 +84,6 @@ pub async fn interrupt_response(request: &CapturedRequest) {
         .expect("the application receives the interruption");
 }
 
-impl RecordedProvider {
-    pub fn mock_stream(mut self, model: &'static str, stream_path: &str) -> Self {
-        match self
-            .model_streams
-            .iter_mut()
-            .find(|(streamed_model, _)| *streamed_model == model)
-        {
-            Some((_, streams)) => streams.push_back(stream_path.to_owned()),
-            None => self
-                .model_streams
-                .push((model, VecDeque::from([stream_path.to_owned()]))),
-        }
-        self
-    }
-}
-
 pub fn assert_received_messages(request: &CapturedRequest, messages: &[(&str, &str)]) {
     let messages = messages
         .iter()
@@ -268,40 +92,312 @@ pub fn assert_received_messages(request: &CapturedRequest, messages: &[(&str, &s
     assert_eq!(request.body["messages"], json!(messages));
 }
 
-pub async fn send_recorded_response(request: &CapturedRequest) {
-    send_response_bytes(
-        request,
-        include_str!("../fixtures/llama/chat/lfm3-asteroids-plan.txt"),
-    )
-    .await;
-}
-
-fn split_recorded_response() -> (&'static str, &'static str) {
-    let response = include_str!("../fixtures/llama/chat/lfm3-asteroids-plan.txt");
-    let content_start = response
-        .find("\"content\":\"")
-        .expect("the response has content");
-    let content_event_end = response[content_start..]
-        .find("\n\n")
-        .expect("the content event ends")
-        + content_start
-        + 2;
-    response.split_at(content_event_end)
-}
-
-pub async fn send_initial_recorded_response(request: &CapturedRequest) {
-    send_response_bytes(request, split_recorded_response().0).await;
-}
-
-pub async fn send_remaining_recorded_response(request: &CapturedRequest) {
-    send_response_bytes(request, split_recorded_response().1).await;
-}
-
 pub async fn wait_for_response_disconnect(request: &CapturedRequest) {
     let disconnect_timeout = Duration::from_secs(5);
     timeout(disconnect_timeout, request.response_chunks.closed())
         .await
         .expect("the application disconnects from the response");
+}
+
+#[derive(Clone, Copy)]
+enum ProviderKind {
+    Llama,
+    Openai,
+    Openrouter,
+}
+
+struct ResponsePlan {
+    status: StatusCode,
+    chunks: VecDeque<String>,
+    complete: bool,
+}
+
+struct PendingResponse {
+    head: Option<oneshot::Sender<()>>,
+    chunks: VecDeque<String>,
+    complete: bool,
+}
+
+pub struct ProviderBuilder {
+    kind: ProviderKind,
+    responses: VecDeque<ResponsePlan>,
+}
+
+impl ProviderBuilder {
+    fn new(kind: ProviderKind) -> Self {
+        Self {
+            kind,
+            responses: VecDeque::new(),
+        }
+    }
+
+    pub fn with_response(mut self, response: &str) -> Self {
+        self.responses.push_back(ResponsePlan {
+            status: StatusCode::OK,
+            chunks: VecDeque::from([response.to_owned()]),
+            complete: true,
+        });
+        self
+    }
+
+    pub fn with_partial_response(
+        mut self,
+        response: &str,
+        ranges: impl IntoIterator<Item = Range<usize>>,
+    ) -> Self {
+        let mut end = 0;
+        let chunks = ranges
+            .into_iter()
+            .map(|range| {
+                assert_eq!(range.start, end, "response ranges are contiguous");
+                let chunk = response
+                    .get(range.clone())
+                    .expect("response ranges are within the recording");
+                end = range.end;
+                chunk.to_owned()
+            })
+            .collect::<VecDeque<_>>();
+        assert!(!chunks.is_empty(), "a partial response has ranges");
+        self.responses.push_back(ResponsePlan {
+            status: StatusCode::OK,
+            chunks,
+            complete: end == response.len(),
+        });
+        self
+    }
+
+    pub fn with_error_response(mut self, status: StatusCode, response: &str) -> Self {
+        self.responses.push_back(ResponsePlan {
+            status,
+            chunks: VecDeque::from([response.to_owned()]),
+            complete: true,
+        });
+        self
+    }
+
+    pub async fn start(self) -> (String, ProviderHandle) {
+        self.start_with_delivery(false).await
+    }
+
+    pub async fn start_paused(self) -> (String, ProviderHandle) {
+        self.start_with_delivery(true).await
+    }
+
+    async fn start_with_delivery(self, paused: bool) -> (String, ProviderHandle) {
+        let (sender, requests) = mpsc::channel(128);
+        let failure = Arc::new(Mutex::new(None));
+        let state = ReplayState {
+            requests: sender,
+            responses: Arc::new(Mutex::new(self.responses)),
+            failure: Arc::clone(&failure),
+            paused,
+        };
+        let router = match self.kind {
+            ProviderKind::Llama => Router::new()
+                .route("/v1/chat/completions", post(replay_response))
+                .route("/props", get(replay_llama_metadata)),
+            ProviderKind::Openai => Router::new()
+                .route("/v1/responses", post(replay_response))
+                .route(
+                    "/api/accounts/oauth/token",
+                    post(refresh_openai_credentials),
+                ),
+            ProviderKind::Openrouter => Router::new()
+                .route("/v1/responses", post(replay_response))
+                .route("/v1/models", get(replay_openrouter_metadata)),
+        }
+        .with_state(state);
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("the mock server binds to a local port");
+        let address = listener
+            .local_addr()
+            .expect("the mock server has an address");
+        let task = tokio::spawn(async move {
+            axum::serve(listener, router)
+                .await
+                .expect("the mock server serves requests");
+        });
+        (
+            format!("http://{address}"),
+            ProviderHandle {
+                requests,
+                failure,
+                task,
+            },
+        )
+    }
+}
+
+#[derive(Clone)]
+struct ReplayState {
+    requests: mpsc::Sender<CapturedRequest>,
+    responses: Arc<Mutex<VecDeque<ResponsePlan>>>,
+    failure: Arc<Mutex<Option<String>>>,
+    paused: bool,
+}
+
+pub struct ProviderHandle {
+    requests: mpsc::Receiver<CapturedRequest>,
+    failure: Arc<Mutex<Option<String>>>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Deref for ProviderHandle {
+    type Target = mpsc::Receiver<CapturedRequest>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.requests
+    }
+}
+
+impl DerefMut for ProviderHandle {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.requests
+    }
+}
+
+impl Drop for ProviderHandle {
+    fn drop(&mut self) {
+        self.task.abort();
+        if !std::thread::panicking() {
+            let failure = self
+                .failure
+                .lock()
+                .expect("the mock server state is not poisoned");
+            assert!(
+                failure.is_none(),
+                "{}",
+                failure.as_deref().unwrap_or_default()
+            );
+        }
+    }
+}
+
+async fn replay_llama_metadata(
+    axum::extract::Query(query): axum::extract::Query<std::collections::HashMap<String, String>>,
+) -> (StatusCode, &'static str) {
+    if query
+        .get("model")
+        .is_some_and(|model| model == "Inkling-2-Mini-UD-IQ3_XXS")
+    {
+        (
+            StatusCode::OK,
+            include_str!("../fixtures/llama/inkling-props.json"),
+        )
+    } else {
+        (StatusCode::NOT_FOUND, "")
+    }
+}
+
+async fn replay_openrouter_metadata() -> &'static str {
+    include_str!("../fixtures/list_openrouter_models/openrouter/v1-models/0001.response.json")
+}
+
+fn reject_request(server: &ReplayState, failure: String) -> Response {
+    let mut recorded_failure = server
+        .failure
+        .lock()
+        .expect("the mock server state is not poisoned");
+    if recorded_failure.is_none() {
+        *recorded_failure = Some(failure);
+    }
+    Response::builder()
+        .status(StatusCode::INTERNAL_SERVER_ERROR)
+        .body(Body::empty())
+        .expect("the error response is valid")
+}
+
+async fn replay_response(
+    State(server): State<ReplayState>,
+    headers: HeaderMap,
+    raw_body: Bytes,
+) -> Response {
+    let body = match serde_json::from_slice::<Value>(&raw_body) {
+        Ok(body) => body,
+        Err(error) => {
+            return reject_request(&server, format!("invalid model request JSON: {error}"));
+        }
+    };
+    let plan = server
+        .responses
+        .lock()
+        .expect("the mock server state is not poisoned")
+        .pop_front();
+    let Some(mut plan) = plan else {
+        return reject_request(&server, format!("unexpected model request: {body}"));
+    };
+    let (response_chunks, receiver) = mpsc::channel(8);
+    let (head, release) = oneshot::channel();
+    let captured_chunks = if server.paused || !plan.complete {
+        response_chunks.clone()
+    } else {
+        mpsc::channel(1).0
+    };
+    let request = CapturedRequest {
+        headers,
+        body,
+        raw_body,
+        response_chunks: captured_chunks,
+        response: server.paused.then(|| PendingResponse {
+            head: Some(head),
+            chunks: std::mem::take(&mut plan.chunks),
+            complete: plan.complete,
+        }),
+    };
+    let _ = server.requests.send(request).await;
+    if server.paused {
+        if release.await.is_err() {
+            return Response::builder()
+                .status(StatusCode::INTERNAL_SERVER_ERROR)
+                .body(Body::empty())
+                .expect("the error response is valid");
+        }
+    } else {
+        tokio::spawn(async move {
+            for chunk in plan.chunks {
+                if response_chunks.send(Ok(chunk)).await.is_err() {
+                    return;
+                }
+            }
+        });
+    }
+    let mut response = Response::builder()
+        .status(plan.status)
+        .body(Body::from_stream(ReceiverStream::new(receiver)))
+        .expect("the recorded response is valid");
+    if plan.status.is_success() {
+        response.headers_mut().insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("text/event-stream"),
+        );
+    }
+    response
+}
+
+pub async fn send_response(request: &mut CapturedRequest) {
+    let response = request.response.as_mut().expect("the provider is paused");
+    if let Some(head) = response.head.take() {
+        head.send(()).expect("the provider is waiting to respond");
+    }
+    let chunk = response
+        .chunks
+        .pop_front()
+        .expect("the response has another range");
+    request
+        .response_chunks
+        .send(Ok(chunk))
+        .await
+        .expect("the application receives the recorded response");
+    if response.complete && response.chunks.is_empty() {
+        close_response(request);
+    }
+}
+
+pub fn close_response(request: &mut CapturedRequest) {
+    let (sender, _) = mpsc::channel(1);
+    request.response_chunks = sender;
+    request.response = None;
 }
 
 pub async fn receive_request_or_error(

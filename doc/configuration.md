@@ -29,7 +29,8 @@ Shodan reads `~/.shodan/settings.json` and creates a default configuration on fi
   },
   "proxy": {
     "url": "socks5h://127.0.0.1:2081",
-    "providers": ["openai", "openrouter"]
+    "providers": ["openai", "openrouter"],
+    "fetch": true
   },
   "mcp": {
     "blender": { "command": ["blender-mcp-server"] }
@@ -56,7 +57,7 @@ shdn --provider openrouter --model z-ai/glm-5.3-flash --prompt 'Say hello.'
 ```
 
 ## Proxy
-Set `proxy.url` to a SOCKS5 URL and list the providers that should use it in `proxy.providers`. Other providers connect directly. The initial configuration uses `socks5h://127.0.0.1:2081` for OpenAI and OpenRouter; adjust it to your proxy. An existing configuration without `proxy` connects directly.
+Set `proxy.url` to a SOCKS5 URL and list the providers that should use it in `proxy.providers`. Other providers connect directly. Set `proxy.fetch` to `false` to fetch URLs directly while retaining the proxy for selected providers. Fetch uses the proxy when `proxy.fetch` is `true` or omitted. The initial configuration uses `socks5h://127.0.0.1:2081` for OpenAI and OpenRouter; adjust it to your proxy. An existing configuration without `proxy` connects directly.
 
 ## Clipboard
 Set `clipboard_command` to an array containing an executable and its arguments, for example `["wl-copy"]`. Shodan sends the copied text to the command's standard input. Without this setting, Shodan uses `wl-copy` on Wayland or `xclip -selection clipboard` on X11 when the corresponding display environment variable is set.

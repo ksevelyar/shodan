@@ -4,7 +4,7 @@ use std::{path::Path, process::Stdio, time::Duration};
 use serde_json::{Value, json};
 use tokio::{process::Command, time::timeout};
 
-use super::super::support::{RecordedProvider, receive_request, send_response_bytes};
+use super::super::support::{RecordedProvider, close_response, receive_request, send_response};
 
 fn configuration(address: &str) -> Value {
     json!({
@@ -32,7 +32,10 @@ fn start_prompt(home: &Path, prompt: &str) -> tokio::process::Child {
 
 #[tokio::test]
 async fn user_submits_prompt_to_openrouter() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openrouter()
+        .with_response(include_str!("../fixtures/openrouter/greeting.txt"))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(configuration(&address))
@@ -44,11 +47,6 @@ async fn user_submits_prompt_to_openrouter() {
     assert_eq!(request.body["stream"], true);
     assert_eq!(request.body["store"], false);
     assert_eq!(request.headers["authorization"], "Bearer test-key");
-    send_response_bytes(
-        &request,
-        include_str!("../fixtures/openrouter/greeting.txt"),
-    )
-    .await;
     let output = timeout(Duration::from_secs(10), process.wait_with_output())
         .await
         .expect("Shodan exits")
@@ -63,22 +61,26 @@ async fn user_submits_prompt_to_openrouter() {
 
 #[tokio::test]
 async fn user_recovers_from_prematurely_ended_openrouter_response() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let response = include_str!("../fixtures/openrouter/greeting.txt");
+    let end = response.find("\n\n").expect("the recorded event ends") + 2;
+    let (address, mut requests) = RecordedProvider::build_openrouter()
+        .with_partial_response(response, std::iter::once(0..end))
+        .with_response(response)
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(configuration(&address))
         .write()
         .expect("the application snapshot can be written");
     let process = start_prompt(home.path(), "Say hello.");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     let original_input = request.body.clone();
-    let response = include_str!("../fixtures/openrouter/greeting.txt");
-    let end = response.find("\n\n").expect("the recorded event ends") + 2;
-    send_response_bytes(&request, &response[..end]).await;
-    drop(request);
-    let request = receive_request(&mut requests).await;
+    send_response(&mut request).await;
+    close_response(&mut request);
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(request.body, original_input);
-    send_response_bytes(&request, response).await;
+    send_response(&mut request).await;
     let output = timeout(Duration::from_secs(10), process.wait_with_output())
         .await
         .expect("Shodan exits")
@@ -107,7 +109,12 @@ fn saved_openrouter_cost(session: &Path) -> f64 {
 
 #[tokio::test]
 async fn user_resumes_openrouter_conversation_with_tool() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openrouter()
+        .with_response(include_str!("../fixtures/openrouter/read-call.txt"))
+        .with_response(include_str!("../fixtures/openrouter/read-result.txt"))
+        .with_response(include_str!("../fixtures/openrouter/read-followup.txt"))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(configuration(&address))
@@ -118,12 +125,7 @@ async fn user_resumes_openrouter_conversation_with_tool() {
         home.path(),
         "Read greeting.txt using the read tool and show its exact contents.",
     );
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!("../fixtures/openrouter/read-call.txt"),
-    )
-    .await;
+    receive_request(&mut requests).await;
     let request = receive_request(&mut requests).await;
     let input = request.body["input"]
         .as_array()
@@ -134,11 +136,6 @@ async fn user_resumes_openrouter_conversation_with_tool() {
                 .as_str()
                 .is_some_and(|text| text.contains("Hello, Shodan!"))
     }));
-    send_response_bytes(
-        &request,
-        include_str!("../fixtures/openrouter/read-result.txt"),
-    )
-    .await;
     let output = timeout(Duration::from_secs(10), process.wait_with_output())
         .await
         .expect("Shodan exits")
@@ -186,11 +183,6 @@ async fn user_resumes_openrouter_conversation_with_tool() {
             .iter()
             .any(|item| item["type"] == "function_call_output")
     );
-    send_response_bytes(
-        &request,
-        include_str!("../fixtures/openrouter/read-followup.txt"),
-    )
-    .await;
     let output = timeout(Duration::from_secs(10), process.wait_with_output())
         .await
         .expect("Shodan exits")
@@ -210,7 +202,10 @@ async fn user_views_openrouter_billing() {
     use portable_pty::{CommandBuilder, PtySize, native_pty_system};
     use std::io::{Read, Write};
 
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openrouter()
+        .with_response(include_str!("../fixtures/openrouter/rust-ownership.txt"))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(configuration(&address))
@@ -263,26 +258,26 @@ async fn user_views_openrouter_billing() {
         .write_all(b"Explain Rust ownership, borrowing, lifetimes and error handling with detailed practical examples. Write approximately 2000 words.\r")
         .expect("prompt is sent");
     input.flush().expect("prompt is flushed");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!("../fixtures/openrouter/rust-ownership.txt"),
-    )
-    .await;
+    receive_request(&mut requests).await;
     timeout(Duration::from_secs(10), async {
-        while !screen.contains("$0.001") {
+        while !screen.contains("$0.001") || !screen.contains("CX0%/1048k") {
             screen.push_str(&output.recv().await.expect("terminal output arrives"));
         }
     })
     .await
-    .expect("OpenRouter charge appears");
+    .expect("OpenRouter charge and context usage appear");
     process.kill().expect("Shodan stops");
     process.wait().expect("Shodan exits");
 }
 
 #[tokio::test]
 async fn user_sees_reason_for_incomplete_openrouter_response() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openrouter()
+        .with_response(include_str!(
+            "../fixtures/openrouter/incomplete-response.txt"
+        ))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(configuration(&address))
@@ -292,12 +287,7 @@ async fn user_sees_reason_for_incomplete_openrouter_response() {
         home.path(),
         "Write a detailed explanation of Rust ownership with many examples.",
     );
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!("../fixtures/openrouter/incomplete-response.txt"),
-    )
-    .await;
+    receive_request(&mut requests).await;
     let output = timeout(Duration::from_secs(10), process.wait_with_output())
         .await
         .expect("Shodan exits")
@@ -321,25 +311,13 @@ async fn user_sees_reason_for_incomplete_openrouter_response() {
 
 #[tokio::test]
 async fn user_sees_openrouter_authentication_error() {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("server binds");
-    let address = format!(
-        "http://{}",
-        listener.local_addr().expect("server has an address")
-    );
-    let router = axum::Router::new().route(
-        "/v1/responses",
-        axum::routing::post(|| async {
-            (
-                axum::http::StatusCode::UNAUTHORIZED,
-                include_str!("../fixtures/openrouter/authentication-error.json"),
-            )
-        }),
-    );
-    tokio::spawn(async move {
-        axum::serve(listener, router).await.expect("server runs");
-    });
+    let (address, _provider) = RecordedProvider::build_openrouter()
+        .with_error_response(
+            axum::http::StatusCode::UNAUTHORIZED,
+            include_str!("../fixtures/openrouter/authentication-error.json"),
+        )
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(configuration(&address))

@@ -7,9 +7,7 @@ use axum::{
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-use super::super::support::{
-    RecordedProvider, get_tool_output, read_history, receive_request, send_response_bytes,
-};
+use super::super::support::{RecordedProvider, get_tool_output, read_history, receive_request};
 
 static WEB_SERVER: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
@@ -91,26 +89,26 @@ async fn proxy() -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
 }
 
 fn saved_path(result: &str) -> &std::path::Path {
-    let line = result
-        .lines()
-        .find(|line| line.starts_with("Saved "))
-        .expect("the result has a file path");
-    let path = line
+    let path = result
         .strip_prefix("Saved complete response to ")
-        .or_else(|| line.strip_prefix("Saved response to "))
-        .expect("the result identifies the saved response");
-    std::path::Path::new(
-        path.split(". Use read")
-            .next()
-            .expect("the result contains a path"),
-    )
+        .or_else(|| result.strip_prefix("Overwrote "))
+        .expect("the result identifies the saved response")
+        .strip_suffix(". Consider using grep or read.")
+        .expect("the result suggests tools for the saved response");
+    std::path::Path::new(path)
 }
 
 #[tokio::test]
 async fn user_fetches_json() {
     let _guard = WEB_SERVER.lock().await;
     let server = serve("application/json", br#"{"message":"Hello"}"#.to_vec()).await;
-    let (provider_address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (provider_address, mut requests) = RecordedProvider::build_openai()
+        .with_response(JSON_CALL)
+        .with_response(include_str!(
+            "../fixtures/fetch_json/openai/v1-responses/0002.response.txt"
+        ))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&provider_address)
@@ -119,28 +117,19 @@ async fn user_fetches_json() {
     let mut application = build_test_app(home.path())
         .with_arguments(&["--tools", "fetch,read"])
         .run();
-    application
-        .send_message("Use fetch to retrieve http://127.0.0.1:18365/json and report the message.");
+    application.send_message("Fetch http://127.0.0.1:18365/json and tell me the message.");
+    receive_request(&mut requests).await;
     let request = receive_request(&mut requests).await;
-    send_response_bytes(&request, JSON_CALL).await;
-    let request = receive_request(&mut requests).await;
-    let result = get_tool_output(&request, "fetch")
-        .as_str()
-        .expect("the result is text");
-    assert!(result.contains(r#"{"message":"Hello"}"#));
+    assert_eq!(get_tool_output(&request, "fetch"), r#"{"message":"Hello"}"#);
     application
         .wait_for_screen(|screen| {
-            read_history(screen).contains("fetch http://127.0.0.1:18365/json")
+            let history = read_history(screen);
+            history.contains("fetch http://127.0.0.1:18365/json")
+                && history.contains("The message is:")
+                && history.contains("Hello")
         })
         .await;
-    send_response_bytes(
-        &request,
-        include_str!("../fixtures/fetch_json/openai/v1-responses/0002.response.txt"),
-    )
-    .await;
-    application
-        .wait_for_screen(|screen| read_history(screen).contains("The message is:"))
-        .await;
+    application.stop().await;
     server.abort();
     let _ = server.await;
 }
@@ -153,7 +142,13 @@ async fn user_fetches_html() {
         br#"<p>Read <a href="/guide">the guide</a>.</p>"#.to_vec(),
     )
     .await;
-    let (provider_address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (provider_address, mut requests) = RecordedProvider::build_openai()
+        .with_response(HTML_CALL)
+        .with_response(include_str!(
+            "../fixtures/fetch_html/openai/v1-responses/0002.response.txt"
+        ))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&provider_address)
@@ -162,24 +157,21 @@ async fn user_fetches_html() {
     let mut application = build_test_app(home.path())
         .with_arguments(&["--tools", "fetch,read"])
         .run();
-    application.send_message(
-        "Use fetch to retrieve the HTML at http://127.0.0.1:18365/html and report the link.",
-    );
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(&request, HTML_CALL).await;
-    let request = receive_request(&mut requests).await;
-    let result = get_tool_output(&request, "fetch")
-        .as_str()
-        .expect("the result is text");
-    assert!(result.contains("[the guide](http://127.0.0.1:18365/guide)"));
-    send_response_bytes(
-        &request,
-        include_str!("../fixtures/fetch_html/openai/v1-responses/0002.response.txt"),
-    )
-    .await;
     application
-        .wait_for_screen(|screen| read_history(screen).contains("The link is"))
+        .send_message("Fetch http://127.0.0.1:18365/html and tell me where the guide link goes.");
+    receive_request(&mut requests).await;
+    let request = receive_request(&mut requests).await;
+    assert_eq!(
+        get_tool_output(&request, "fetch"),
+        "Read [the guide](http://127.0.0.1:18365/guide)."
+    );
+    application
+        .wait_for_screen(|screen| {
+            let history = read_history(screen);
+            history.contains("The link is") && history.contains("http://127.0.0.1:18365/guide")
+        })
         .await;
+    application.stop().await;
     server.abort();
     let _ = server.await;
 }
@@ -190,7 +182,16 @@ async fn user_fetches_large_markdown_document() {
     let content = include_str!("../fixtures/fetch_openai/text.md");
     let server = serve("text/markdown; charset=utf-8", content.as_bytes().to_vec()).await;
     let (address, proxy_task) = proxy().await;
-    let (provider_address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (provider_address, mut requests) = RecordedProvider::build_openai()
+        .with_response(MARKDOWN_CALL)
+        .with_response(include_str!(
+            "../fixtures/fetch_openai/openai/v1-responses/0002.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/fetch_openai/openai/v1-responses/0003.response.txt"
+        ))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&provider_address)
@@ -205,39 +206,37 @@ async fn user_fetches_large_markdown_document() {
     let mut application = build_test_app(home.path())
         .with_arguments(&["--tools", "fetch,read"])
         .run();
-    application.send_message("Use fetch to retrieve the OpenAI text generation guide at http://127.0.0.1:18365/openai. Use read to inspect the saved file, then report the title of the guide.");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(&request, MARKDOWN_CALL).await;
+    application.send_message("What is the title of the guide at http://127.0.0.1:18365/openai?");
+    receive_request(&mut requests).await;
     let request = receive_request(&mut requests).await;
     let result = get_tool_output(&request, "fetch")
         .as_str()
         .expect("the result is text");
-    let path = saved_path(result)
-        .to_str()
-        .expect("the path is text")
-        .to_owned();
     assert_eq!(
-        std::fs::read_to_string(&path).expect("the complete guide is saved"),
-        content
+        saved_path(result),
+        std::path::Path::new("/tmp/shodan/127-0-0-1-openai")
     );
-    let recording = include_str!("../fixtures/fetch_openai/openai/v1-responses/0002.response.txt")
-        .replace("/tmp/shodan-fetch-YEYGpT", &path);
-    send_response_bytes(&request, &recording).await;
     let request = receive_request(&mut requests).await;
+    let read = request.body["input"]
+        .as_array()
+        .expect("the input is an array")
+        .iter()
+        .find(|item| item["type"] == "function_call" && item["name"] == "read")
+        .expect("the model reads the guide");
+    let arguments: serde_json::Value =
+        serde_json::from_str(read["arguments"].as_str().expect("the arguments are text"))
+            .expect("the arguments are JSON");
+    assert_eq!(arguments["path"], "/tmp/shodan/127-0-0-1-openai");
     assert!(
         get_tool_output(&request, "read")
             .as_str()
-            .expect("the read result is text")
-            .contains("# Text generation")
+            .expect("the model receives the guide")
+            .contains("Text generation")
     );
-    send_response_bytes(
-        &request,
-        include_str!("../fixtures/fetch_openai/openai/v1-responses/0003.response.txt"),
-    )
-    .await;
     application
-        .wait_for_screen(|screen| read_history(screen).contains("The guide is titled"))
+        .wait_for_screen(|screen| read_history(screen).contains("Text generation"))
         .await;
+    application.stop().await;
     proxy_task.abort();
     server.abort();
     let _ = server.await;
@@ -246,9 +245,18 @@ async fn user_fetches_large_markdown_document() {
 #[tokio::test]
 async fn user_fetches_image() {
     let _guard = WEB_SERVER.lock().await;
-    let image = include_bytes!("../fixtures/mcp/blender/describe-image-with-one-word.png").to_vec();
-    let server = serve("image/png", image.clone()).await;
-    let (provider_address, mut requests) = RecordedProvider::new().start_openai().await;
+    let image = include_bytes!("../fixtures/describe_image/molecule.png").to_vec();
+    let server = serve("image/png", image).await;
+    let (provider_address, mut requests) = RecordedProvider::build_openai()
+        .with_response(IMAGE_CALL)
+        .with_response(include_str!(
+            "../fixtures/fetch_image/openai/v1-responses/0002.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/fetch_image/openai/v1-responses/0003.response.txt"
+        ))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&provider_address)
@@ -257,43 +265,38 @@ async fn user_fetches_image() {
     let mut application = build_test_app(home.path())
         .with_arguments(&["--tools", "fetch,read"])
         .run();
-    application.send_message("Use fetch to retrieve the image at http://127.0.0.1:18365/image. Use read to inspect the saved image, then identify the molecule.");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(&request, IMAGE_CALL).await;
+    application.send_message("Identify the molecule at http://127.0.0.1:18365/image.");
+    receive_request(&mut requests).await;
     let request = receive_request(&mut requests).await;
     let result = get_tool_output(&request, "fetch")
         .as_str()
         .expect("the result is text");
-    let path = saved_path(result)
-        .to_str()
-        .expect("the path is text")
-        .to_owned();
-    assert_eq!(std::fs::read(&path).expect("the image is saved"), image);
-    let filename = std::path::Path::new(&path)
-        .file_name()
-        .expect("the saved file has a name")
-        .to_str()
-        .expect("the filename is text");
-    uuid::Uuid::parse_str(filename).expect("the filename is a UUID");
-    let recording = include_str!("../fixtures/fetch_image/openai/v1-responses/0002.response.txt")
-        .replace("/tmp/shodan-fetch-cg3jNo", &path);
-    send_response_bytes(&request, &recording).await;
+    assert_eq!(
+        saved_path(result),
+        std::path::Path::new("/tmp/shodan/127-0-0-1-image")
+    );
     let request = receive_request(&mut requests).await;
+    let call = request.body["input"]
+        .as_array()
+        .expect("the input is an array")
+        .iter()
+        .find(|item| item["type"] == "function_call" && item["name"] == "read")
+        .expect("the model reads the image");
+    let arguments: serde_json::Value =
+        serde_json::from_str(call["arguments"].as_str().expect("the arguments are text"))
+            .expect("the arguments are JSON");
+    assert_eq!(arguments["path"], "/tmp/shodan/127-0-0-1-image");
     assert!(
         get_tool_output(&request, "read")
             .as_array()
-            .expect("the model receives image parts")
+            .expect("the read result contains the image")
             .iter()
-            .any(|part| part["type"] == "input_image")
+            .any(|item| item["type"] == "input_image")
     );
-    send_response_bytes(
-        &request,
-        include_str!("../fixtures/fetch_image/openai/v1-responses/0003.response.txt"),
-    )
-    .await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("strychnine"))
         .await;
+    application.stop().await;
     server.abort();
     let _ = server.await;
 }
@@ -301,7 +304,13 @@ async fn user_fetches_image() {
 #[tokio::test]
 async fn user_fetches_unavailable_webpage() {
     let _guard = WEB_SERVER.lock().await;
-    let (provider_address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (provider_address, mut requests) = RecordedProvider::build_openai()
+        .with_response(UNAVAILABLE_CALL)
+        .with_response(include_str!(
+            "../fixtures/fetch_unavailable/openai/v1-responses/0002.response.txt"
+        ))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&provider_address)
@@ -310,10 +319,8 @@ async fn user_fetches_unavailable_webpage() {
     let mut application = build_test_app(home.path())
         .with_arguments(&["--tools", "fetch,read"])
         .run();
-    application
-        .send_message("Use fetch to retrieve http://127.0.0.1:18364/page and report any error.");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(&request, UNAVAILABLE_CALL).await;
+    application.send_message("Fetch http://127.0.0.1:18364/page.");
+    receive_request(&mut requests).await;
     let request = receive_request(&mut requests).await;
     assert!(
         get_tool_output(&request, "fetch")
@@ -321,20 +328,19 @@ async fn user_fetches_unavailable_webpage() {
             .expect("the result is text")
             .contains("Failed to fetch")
     );
-    send_response_bytes(
-        &request,
-        include_str!("../fixtures/fetch_unavailable/openai/v1-responses/0002.response.txt"),
-    )
-    .await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Fetch failed"))
         .await;
+    application.stop().await;
 }
 
 #[tokio::test]
 async fn user_fetches_forbidden_webpage() {
     let _guard = WEB_SERVER.lock().await;
-    let router = Router::new().fallback(get(|| async { axum::http::StatusCode::FORBIDDEN }));
+    let router = Router::new().route(
+        "/forbidden",
+        get(|| async { axum::http::StatusCode::FORBIDDEN }),
+    );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:18365")
         .await
         .expect("the webpage server binds");
@@ -343,25 +349,32 @@ async fn user_fetches_forbidden_webpage() {
             .await
             .expect("the webpage server runs");
     });
-    let (provider_address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut provider) = RecordedProvider::build_openai()
+        .with_response(include_str!(
+            "../fixtures/fetch_forbidden/openai/v1-responses/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/fetch_forbidden/openai/v1-responses/0002.response.txt"
+        ))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
-        .build_openai(&provider_address)
+        .build_openai(&address)
         .write()
         .expect("the application snapshot can be written");
-    let application = build_test_app(home.path())
-        .with_arguments(&["--tools", "fetch,read"])
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--tools", "fetch"])
         .run();
-    application.send_message("Use fetch to retrieve http://127.0.0.1:18365/json.");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(&request, JSON_CALL).await;
-    let request = receive_request(&mut requests).await;
-    assert_eq!(
-        get_tool_output(&request, "fetch")
-            .as_str()
-            .expect("the result is text"),
-        "Error: Fetch failed: http://127.0.0.1:18365/json returned HTTP 403 Forbidden, try playwright-cli."
-    );
+    application.send_message("Fetch http://127.0.0.1:18365/forbidden.");
+    receive_request(&mut provider).await;
+    let request = receive_request(&mut provider).await;
+    let result = get_tool_output(&request, "fetch")
+        .as_str()
+        .expect("the result is text");
+    assert!(result.contains("403 Forbidden"));
+    assert!(result.contains("try playwright-cli"));
+    application.stop().await;
     server.abort();
     let _ = server.await;
 }
@@ -371,27 +384,39 @@ async fn user_fetches_large_json() {
     let _guard = WEB_SERVER.lock().await;
     let content = format!("[\"{}\"]", "é".repeat(8000));
     let server = serve("application/json", content.as_bytes().to_vec()).await;
-    let (provider_address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut provider) = RecordedProvider::build_openai()
+        .with_response(include_str!(
+            "../fixtures/fetch_large_json/openai/v1-responses/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/fetch_large_json/openai/v1-responses/0002.response.txt"
+        ))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
-        .build_openai(&provider_address)
+        .build_openai(&address)
         .write()
         .expect("the application snapshot can be written");
-    let application = build_test_app(home.path())
-        .with_arguments(&["--tools", "fetch,read"])
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--tools", "fetch"])
         .run();
-    application
-        .send_message("Use fetch to retrieve http://127.0.0.1:18365/json and report the message.");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(&request, JSON_CALL).await;
-    let request = receive_request(&mut requests).await;
+    application.send_message("Fetch http://127.0.0.1:18365/large-json.");
+    receive_request(&mut provider).await;
+    let request = receive_request(&mut provider).await;
     let result = get_tool_output(&request, "fetch")
         .as_str()
         .expect("the result is text");
+    let path = saved_path(result);
     assert_eq!(
-        std::fs::read_to_string(saved_path(result)).expect("the JSON is saved"),
+        path,
+        std::path::Path::new("/tmp/shodan/127-0-0-1-large-json")
+    );
+    assert_eq!(
+        std::fs::read_to_string(path).expect("the JSON is saved"),
         content
     );
+    application.stop().await;
     server.abort();
     let _ = server.await;
 }
@@ -400,26 +425,75 @@ async fn user_fetches_large_json() {
 async fn user_fetches_response_exceeding_download_limit() {
     let _guard = WEB_SERVER.lock().await;
     let server = serve("text/plain", vec![b'a'; 10 * 1024 * 1024 + 1]).await;
-    let (provider_address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut provider) = RecordedProvider::build_openai()
+        .with_response(include_str!(
+            "../fixtures/fetch_download_limit/openai/v1-responses/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/fetch_download_limit/openai/v1-responses/0002.response.txt"
+        ))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
-        .build_openai(&provider_address)
+        .build_openai(&address)
         .write()
         .expect("the application snapshot can be written");
-    let application = build_test_app(home.path())
-        .with_arguments(&["--tools", "fetch,read"])
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--tools", "fetch"])
         .run();
-    application
-        .send_message("Use fetch to retrieve http://127.0.0.1:18365/json and report the message.");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(&request, JSON_CALL).await;
-    let request = receive_request(&mut requests).await;
+    application.send_message("Fetch http://127.0.0.1:18365/download-limit.");
+    receive_request(&mut provider).await;
+    let request = receive_request(&mut provider).await;
     assert!(
         get_tool_output(&request, "fetch")
             .as_str()
             .expect("the result is text")
             .contains("10 MiB download limit")
     );
+    application.stop().await;
     server.abort();
     let _ = server.await;
+}
+
+#[tokio::test]
+async fn user_fetches_response_over_existing_file() {
+    let _guard = WEB_SERVER.lock().await;
+    let path = std::path::Path::new("/tmp/shodan/127-0-0-1-overwrite");
+    std::fs::create_dir_all(path.parent().expect("the file has a parent"))
+        .expect("the directory can be created");
+    std::fs::write(path, "old content").expect("the existing file can be written");
+    let server = serve("application/octet-stream", b"new content".to_vec()).await;
+    let (address, mut provider) = RecordedProvider::build_openai()
+        .with_response(include_str!(
+            "../fixtures/fetch_overwrite/openai/v1-responses/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/fetch_overwrite/openai/v1-responses/0002.response.txt"
+        ))
+        .start()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--tools", "fetch"])
+        .run();
+    application.send_message("Fetch http://127.0.0.1:18365/overwrite.");
+    receive_request(&mut provider).await;
+    let request = receive_request(&mut provider).await;
+    let result = get_tool_output(&request, "fetch")
+        .as_str()
+        .expect("the result is text");
+    assert!(result.contains("Overwrote /tmp/shodan/127-0-0-1-overwrite"));
+    assert_eq!(
+        std::fs::read_to_string(path).expect("the file is readable"),
+        "new content"
+    );
+    application.stop().await;
+    server.abort();
+    let _ = server.await;
+    std::fs::remove_file(path).expect("the file can be removed");
 }

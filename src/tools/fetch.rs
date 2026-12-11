@@ -1,5 +1,6 @@
 use std::{
-    io::Write,
+    fs,
+    io::{ErrorKind, Write},
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -106,20 +107,19 @@ fn prepare_result(
         .unwrap_or("")
         .trim()
         .to_ascii_lowercase();
-    let header = format!("Content-Type: {content_type}");
     let json = media_type == "application/json" || media_type.ends_with("+json");
     let html = media_type == "text/html" || media_type == "application/xhtml+xml";
     if !json && !html && !media_type.starts_with("text/") {
-        let path = save_response(&content, url)?;
-        return Ok(format!("{header}\nSaved response to {}", path.display()));
+        let (path, overwritten) = save_response(&content, url)?;
+        return Ok(describe_saved_response(&path, overwritten));
     }
     let content = match String::from_utf8(content) {
         Ok(content) => content,
         Err(error) => {
-            let path = save_response(&error.into_bytes(), url)?;
+            let (path, overwritten) = save_response(&error.into_bytes(), url)?;
             return Ok(format!(
-                "{header}\nResponse is not UTF-8. Saved original response to {}",
-                path.display()
+                "Response is not UTF-8. {}",
+                describe_saved_response(&path, overwritten)
             ));
         }
     };
@@ -137,14 +137,10 @@ fn prepare_result(
         },
     );
     if preview_end == content.len() {
-        return Ok(format!("{header}\n\n{content}"));
+        return Ok(content);
     }
-    let path = save_response(content.as_bytes(), url)?;
-    Ok(format!(
-        "{header}\nSaved complete response to {}. Use read to inspect it.\n\n{}",
-        path.display(),
-        &content[..preview_end]
-    ))
+    let (path, overwritten) = save_response(content.as_bytes(), url)?;
+    Ok(describe_saved_response(&path, overwritten))
 }
 
 fn convert_html_to_text(content: &str, base: &reqwest::Url) -> Result<String, String> {
@@ -183,32 +179,43 @@ fn convert_html_to_text(content: &str, base: &reqwest::Url) -> Result<String, St
         .map_err(|error| format!("Failed to convert HTML: {error}"))
 }
 
-fn save_response(content: &[u8], url: &reqwest::Url) -> Result<PathBuf, String> {
-    let extension = url
-        .path_segments()
-        .and_then(|mut segments| segments.next_back())
-        .and_then(|filename| Path::new(filename).extension())
-        .and_then(|extension| extension.to_str())
-        .filter(|extension| {
-            !extension.is_empty()
-                && extension.len() <= 200
-                && extension
-                    .chars()
-                    .all(|character| character.is_ascii_alphanumeric())
-        });
-    let filename = uuid::Uuid::new_v4().to_string();
-    let suffix = extension.map_or_else(String::new, |extension| format!(".{extension}"));
-    let mut file = tempfile::Builder::new()
-        .prefix(&filename)
-        .suffix(&suffix)
-        .rand_bytes(0)
-        .tempfile()
+fn save_response(content: &[u8], url: &reqwest::Url) -> Result<(PathBuf, bool), String> {
+    let directory = Path::new("/tmp/shodan");
+    fs::create_dir_all(directory)
+        .map_err(|error| format!("Failed to create temporary directory: {error}"))?;
+    let host = url
+        .host_str()
+        .ok_or("The URL has no host")?
+        .trim_matches(['[', ']'])
+        .replace(['.', ':'], "-");
+    let url_path = url.path().trim_matches('/').replace('/', "-");
+    let filename = if url_path.is_empty() {
+        host
+    } else {
+        format!("{host}-{url_path}")
+    };
+    let path = directory.join(filename);
+    let overwritten = match fs::symlink_metadata(&path) {
+        Ok(_) => true,
+        Err(error) if error.kind() == ErrorKind::NotFound => false,
+        Err(error) => return Err(format!("Failed to inspect temporary file: {error}")),
+    };
+    let mut file = tempfile::NamedTempFile::new_in(directory)
         .map_err(|error| format!("Failed to create temporary file: {error}"))?;
     file.write_all(content)
         .map_err(|error| format!("Failed to write temporary file: {error}"))?;
-    file.keep()
-        .map(|(_, path)| path)
-        .map_err(|error| format!("Failed to save temporary file: {error}"))
+    file.persist(&path)
+        .map_err(|error| format!("Failed to save temporary file: {error}"))?;
+    Ok((path, overwritten))
+}
+
+fn describe_saved_response(path: &Path, overwritten: bool) -> String {
+    let action = if overwritten {
+        "Overwrote"
+    } else {
+        "Saved complete response to"
+    };
+    format!("{action} {}. Consider using grep or read.", path.display())
 }
 
 fn preview_end(content: &str, line_limit: Option<usize>) -> usize {

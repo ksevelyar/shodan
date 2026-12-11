@@ -5,19 +5,17 @@ use crossterm::event::KeyCode;
 
 use super::super::super::support::{
     RecordedProvider, forward_proxy_connection, interrupt_response, read_bottom_line, read_history,
-    receive_request, send_response_bytes,
+    receive_request, send_response,
 };
 
 #[tokio::test]
 async fn user_sees_openai_bad_request_explanation() {
-    let (release, wait_for_release) = tokio::sync::oneshot::channel();
-    let (address, mut requests) = RecordedProvider::new()
+    let (address, _requests) = RecordedProvider::build_openai()
         .with_error_response(
             axum::http::StatusCode::BAD_REQUEST,
             include_str!("../../fixtures/openai/model-error.json"),
-            wait_for_release,
         )
-        .start_openai()
+        .start()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
@@ -26,8 +24,6 @@ async fn user_sees_openai_bad_request_explanation() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path()).run();
     application.send_message("Greet me");
-    receive_request(&mut requests).await;
-    release.send(()).expect("the mock is waiting for release");
     application
         .wait_for_screen(|screen| read_history(screen).contains("Request failed: Bad Request"))
         .await;
@@ -35,7 +31,20 @@ async fn user_sees_openai_bad_request_explanation() {
 
 #[tokio::test(start_paused = true)]
 async fn interrupted_response_retried() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let response = include_str!("../../fixtures/openai/chat.txt");
+    let content = response
+        .find("\"delta\":\"Hello\"")
+        .expect("the response contains text");
+    let end = content
+        + response[content..]
+            .find("\n\n")
+            .expect("the recorded event ends")
+        + 2;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_partial_response(response, std::iter::once(0..end))
+        .with_response(response)
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -43,11 +52,12 @@ async fn interrupted_response_retried() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path()).run();
     application.send_message("Greet me");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     let original_input = request.body.clone();
-    let response = include_str!("../../fixtures/openai/chat.txt");
-    let end = response.find("\n\n").expect("the recorded event ends") + 2;
-    send_response_bytes(&request, &response[..end]).await;
+    send_response(&mut request).await;
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("Hello"))
+        .await;
     interrupt_response(&request).await;
     application
         .wait_for_screen(|screen| {
@@ -56,9 +66,9 @@ async fn interrupted_response_retried() {
         })
         .await;
     tokio::time::advance(Duration::from_secs(4)).await;
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(request.body, original_input);
-    send_response_bytes(&request, response).await;
+    send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Hello, world!"))
         .await;
@@ -66,7 +76,13 @@ async fn interrupted_response_retried() {
 
 #[tokio::test]
 async fn user_recovers_from_prematurely_ended_response() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let response = include_str!("../../fixtures/openai/chat.txt");
+    let end = response.find("\n\n").expect("the recorded event ends") + 2;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_partial_response(response, std::iter::once(0..end))
+        .with_response(response)
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -74,12 +90,10 @@ async fn user_recovers_from_prematurely_ended_response() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path()).run();
     application.send_message("Greet me");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     let original_input = request.body.clone();
-    let response = include_str!("../../fixtures/openai/chat.txt");
-    let end = response.find("\n\n").expect("the recorded event ends") + 2;
-    send_response_bytes(&request, &response[..end]).await;
-    drop(request);
+    send_response(&mut request).await;
+    crate::features::support::close_response(&mut request);
     application
         .wait_for_screen(|screen| {
             let history = read_history(screen);
@@ -87,9 +101,9 @@ async fn user_recovers_from_prematurely_ended_response() {
                 && history.contains("retry 1 of 5")
         })
         .await;
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(request.body, original_input);
-    send_response_bytes(&request, response).await;
+    send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Hello, world!"))
         .await;
@@ -98,7 +112,10 @@ async fn user_recovers_from_prematurely_ended_response() {
 #[tokio::test]
 async fn failed_proxy_request_retried() {
     let home = tempfile::tempdir().expect("the test home can be created");
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!("../../fixtures/openai/chat.txt"))
+        .start_paused()
+        .await;
     let server_address = address
         .trim_start_matches("http://")
         .parse()
@@ -143,8 +160,8 @@ async fn failed_proxy_request_retried() {
                 && history.contains("retry 1 of 5")
         })
         .await;
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(&request, include_str!("../../fixtures/openai/chat.txt")).await;
+    let mut request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Hello, world!"))
         .await;
@@ -157,7 +174,13 @@ async fn failed_proxy_request_retried() {
 
 #[tokio::test(start_paused = true)]
 async fn user_recovers_from_openai_server_overload() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!("../../fixtures/openai/server-overload.txt"))
+        .with_response(include_str!("../../fixtures/openai/server-overload.txt"))
+        .with_response(include_str!("../../fixtures/openai/chat.txt"))
+        .with_response(include_str!("../../fixtures/openai/continuation.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -165,10 +188,9 @@ async fn user_recovers_from_openai_server_overload() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path()).run();
     application.send_message("Greet me");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     let original_input = request.body.clone();
-    let overload = include_str!("../../fixtures/openai/server-overload.txt");
-    send_response_bytes(&request, overload).await;
+    send_response(&mut request).await;
     application
         .wait_for_screen(|screen| {
             let history = read_history(screen);
@@ -178,20 +200,20 @@ async fn user_recovers_from_openai_server_overload() {
         })
         .await;
     tokio::time::advance(Duration::from_secs(4)).await;
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(request.body, original_input);
-    send_response_bytes(&request, overload).await;
+    send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("retry 2 of 5"))
         .await;
     tokio::time::advance(Duration::from_secs(6)).await;
     let request_timeout = Duration::from_secs(8);
-    let request = tokio::time::timeout(request_timeout, requests.recv())
+    let mut request = tokio::time::timeout(request_timeout, requests.recv())
         .await
         .expect("the second retry is sent")
         .expect("the provider remains available");
     assert_eq!(request.body, original_input);
-    send_response_bytes(&request, include_str!("../../fixtures/openai/chat.txt")).await;
+    send_response(&mut request).await;
     application
         .wait_for_screen(|screen| {
             let history = read_history(screen);
@@ -213,13 +235,9 @@ async fn user_recovers_from_openai_server_overload() {
         })
         .await;
     application.send_message("Continue");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert!(!request.body["input"].to_string().contains("Retrying"));
-    send_response_bytes(
-        &request,
-        include_str!("../../fixtures/openai/continuation.txt"),
-    )
-    .await;
+    send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
@@ -227,7 +245,11 @@ async fn user_recovers_from_openai_server_overload() {
 
 #[tokio::test(start_paused = true)]
 async fn user_resumes_session_during_overload_retry() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!("../../fixtures/openai/server-overload.txt"))
+        .with_response(include_str!("../../fixtures/openai/chat.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -235,12 +257,8 @@ async fn user_resumes_session_during_overload_retry() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path()).run();
     application.send_message("Greet me");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!("../../fixtures/openai/server-overload.txt"),
-    )
-    .await;
+    let mut request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("retry 1 of 5"))
         .await;
@@ -253,9 +271,9 @@ async fn user_resumes_session_during_overload_retry() {
         .wait_for_screen(|screen| read_history(screen).contains("retry 1 of 5"))
         .await;
     application.send_message("Continue");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert!(!request.body["input"].to_string().contains("Retrying"));
-    send_response_bytes(&request, include_str!("../../fixtures/openai/chat.txt")).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Hello, world!"))
         .await;
@@ -263,7 +281,11 @@ async fn user_resumes_session_during_overload_retry() {
 
 #[tokio::test(start_paused = true)]
 async fn user_cancels_overload_retry() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!("../../fixtures/openai/server-overload.txt"))
+        .with_response(include_str!("../../fixtures/openai/chat.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -271,12 +293,8 @@ async fn user_cancels_overload_retry() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path()).run();
     application.send_message("Greet me");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!("../../fixtures/openai/server-overload.txt"),
-    )
-    .await;
+    let mut request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("retry 1 of 5"))
         .await;
@@ -288,9 +306,9 @@ async fn user_cancels_overload_retry() {
         })
         .await;
     application.send_message("Greet me again");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert!(!request.body["input"].to_string().contains("Retrying"));
-    send_response_bytes(&request, include_str!("../../fixtures/openai/chat.txt")).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Hello, world!"))
         .await;
@@ -298,7 +316,13 @@ async fn user_cancels_overload_retry() {
 
 #[tokio::test(start_paused = true)]
 async fn user_recovers_from_overload_after_completed_tool() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!("../../fixtures/openai/tool-call.txt"))
+        .with_response(include_str!("../../fixtures/openai/server-overload.txt"))
+        .with_response(include_str!("../../fixtures/openai/tool-result.txt"))
+        .with_response(include_str!("../../fixtures/openai/continuation.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -308,30 +332,18 @@ async fn user_recovers_from_overload_after_completed_tool() {
         .with_arguments(&["--tools", "read"])
         .run();
     application.send_message("Read the greeting file");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!("../../fixtures/openai/tool-call.txt"),
-    )
-    .await;
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
+    let mut request = receive_request(&mut requests).await;
     let original_input = request.body.clone();
-    send_response_bytes(
-        &request,
-        include_str!("../../fixtures/openai/server-overload.txt"),
-    )
-    .await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("retry 1 of 5"))
         .await;
     tokio::time::advance(Duration::from_secs(4)).await;
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(request.body, original_input);
-    send_response_bytes(
-        &request,
-        include_str!("../../fixtures/openai/tool-result.txt"),
-    )
-    .await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
@@ -344,7 +356,7 @@ async fn user_recovers_from_overload_after_completed_tool() {
         .wait_for_screen(|screen| read_history(screen).contains("retry 1 of 5"))
         .await;
     application.send_message("Continue");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     let input = request.body["input"]
         .as_array()
         .expect("the conversation input is an array");
@@ -364,16 +376,21 @@ async fn user_recovers_from_overload_after_completed_tool() {
                 .is_some_and(|output| output.contains("Hello, Shodan!"))
     }));
     assert!(!request.body["input"].to_string().contains("Retrying"));
-    send_response_bytes(
-        &request,
-        include_str!("../../fixtures/openai/continuation.txt"),
-    )
-    .await;
+    crate::features::support::send_response(&mut request).await;
 }
 
 #[tokio::test(start_paused = true)]
 async fn user_sees_overload_retries_exhausted() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!("../../fixtures/openai/server-overload.txt"))
+        .with_response(include_str!("../../fixtures/openai/server-overload.txt"))
+        .with_response(include_str!("../../fixtures/openai/server-overload.txt"))
+        .with_response(include_str!("../../fixtures/openai/server-overload.txt"))
+        .with_response(include_str!("../../fixtures/openai/server-overload.txt"))
+        .with_response(include_str!("../../fixtures/openai/server-overload.txt"))
+        .with_response(include_str!("../../fixtures/openai/chat.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -381,10 +398,9 @@ async fn user_sees_overload_retries_exhausted() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path()).run();
     application.send_message("Greet me");
-    let overload = include_str!("../../fixtures/openai/server-overload.txt");
     for (retry_number, delay) in [4, 6, 8, 10, 12].into_iter().enumerate() {
-        let request = receive_request(&mut requests).await;
-        send_response_bytes(&request, overload).await;
+        let mut request = receive_request(&mut requests).await;
+        send_response(&mut request).await;
         let notice = format!(
             "Retrying in {delay} seconds (retry {} of 5)",
             retry_number + 1
@@ -394,8 +410,8 @@ async fn user_sees_overload_retries_exhausted() {
             .await;
         tokio::time::advance(Duration::from_secs(delay)).await;
     }
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(&request, overload).await;
+    let mut request = receive_request(&mut requests).await;
+    send_response(&mut request).await;
     application
         .wait_for_screen(|screen| {
             let history = read_history(screen);
@@ -404,8 +420,8 @@ async fn user_sees_overload_retries_exhausted() {
         })
         .await;
     application.send_message("Greet me again");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(&request, include_str!("../../fixtures/openai/chat.txt")).await;
+    let mut request = receive_request(&mut requests).await;
+    send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Hello, world!"))
         .await;

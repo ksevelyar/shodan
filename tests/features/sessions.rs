@@ -1,9 +1,7 @@
 use crate::features::support::{build_app_snapshot, build_test_app};
 mod model_selection;
 
-use super::support::{
-    RecordedProvider, read_bottom_line, read_screen, receive_request, send_recorded_response,
-};
+use super::support::{RecordedProvider, read_bottom_line, read_screen, receive_request};
 use crossterm::event::KeyCode;
 use shdn::settings::build_settings;
 
@@ -14,7 +12,10 @@ async fn user_resumes_session_with_mcp_image_result() {
         recorded_mcp_image,
     };
 
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!("fixtures/openai/chat.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/features/fixtures");
     let recorded_image =
@@ -82,7 +83,10 @@ async fn user_resumes_session_with_mcp_image_result() {
 
 #[tokio::test]
 async fn user_resumes_session() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .start_paused()
+        .await;
     let session_path = super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl");
     let saved_session = include_str!("fixtures/sessions/user_resumes_session.jsonl");
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -151,7 +155,12 @@ fn saved_session_path(home_directory: &std::path::Path) -> std::path::PathBuf {
 async fn user_recovers_session_after_incomplete_save() {
     use std::io::Write;
 
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(serde_json::json!({
@@ -162,8 +171,8 @@ async fn user_recovers_session_after_incomplete_save() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path()).run();
     application.send_message("first message");
-    let request = receive_request(&mut requests).await;
-    send_recorded_response(&request).await;
+    let mut request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
@@ -181,7 +190,7 @@ async fn user_recovers_session_after_incomplete_save() {
         .with_arguments(&["--session", "0"])
         .run();
     application.send_message("second message");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     let messages = request.body["messages"]
         .as_array()
         .expect("messages are present");
@@ -195,7 +204,7 @@ async fn user_recovers_session_after_incomplete_save() {
             .iter()
             .any(|message| message["content"] == "second message")
     );
-    send_recorded_response(&request).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
@@ -230,7 +239,10 @@ async fn user_recovers_session_after_incomplete_save() {
 async fn user_resumes_session_with_interrupted_retries() {
     use super::support::read_history;
 
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     let session = super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl");
     super::support::build_app_snapshot(home.path())
@@ -265,7 +277,13 @@ async fn user_resumes_session_with_interrupted_retries() {
 
 #[tokio::test]
 async fn user_selects_older_session() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(serde_json::json!({"default_provider":"llama", "providers":{"llama":{"address":address, "default_model":"model", "models":[{"name":"model"}]}}}))
@@ -274,8 +292,7 @@ async fn user_selects_older_session() {
     for message in ["first message", "second message"] {
         let mut application = build_test_app(home.path()).run();
         application.send_message(message);
-        let request = receive_request(&mut requests).await;
-        send_recorded_response(&request).await;
+        let _request = receive_request(&mut requests).await;
         application
             .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
             .await;
@@ -295,8 +312,7 @@ async fn user_selects_older_session() {
         .wait_for_screen(|screen| read_screen(screen).contains("first message"))
         .await;
     application.send_message("updated message");
-    let request = receive_request(&mut requests).await;
-    send_recorded_response(&request).await;
+    let _request = receive_request(&mut requests).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
@@ -343,7 +359,18 @@ fn assert_project_session_count(home: &std::path::Path, project: &std::path::Pat
 
 #[tokio::test]
 async fn user_resumes_project_session_with_its_prompt_model_and_tool_results() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!(
+            "fixtures/read_file/llama/v1-chat-completions/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "fixtures/read_file/llama/v1-chat-completions/0002.response.txt"
+        ))
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(serde_json::json!({"default_provider":"llama", "providers":{"llama":{"address":address, "default_model":"model", "models":[{"name":"model"}, {"name":"another"}]}}}))
@@ -360,10 +387,10 @@ async fn user_resumes_project_session_with_its_prompt_model_and_tool_results() {
         })
         .await;
     application.send_message("Read tests/features/fixtures/tools/user_reads_file/greeting.txt using the read tool and show its exact contents.");
-    let request = receive_request(&mut requests).await;
-    super::support::send_scenario_response(&request, "read_file", 1).await;
-    let request = receive_request(&mut requests).await;
-    super::support::send_scenario_response(&request, "read_file", 2).await;
+    let mut request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
+    let mut request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
@@ -380,8 +407,8 @@ async fn user_resumes_project_session_with_its_prompt_model_and_tool_results() {
         .kill_on_drop(true)
         .spawn()
         .expect("Shodan starts");
-    let request = receive_request(&mut requests).await;
-    send_recorded_response(&request).await;
+    let mut request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
     assert!(process.wait().await.expect("Shodan exits").success());
     let project_directory = std::env::current_dir().expect("the project directory exists");
     for directory in [&project_directory, &other_project] {
@@ -422,18 +449,18 @@ async fn user_resumes_project_session_with_its_prompt_model_and_tool_results() {
         .kill_on_drop(true)
         .spawn()
         .expect("Shodan starts");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(
         request.body["messages"][1]["content"],
         "other project message"
     );
-    send_recorded_response(&request).await;
+    crate::features::support::send_response(&mut request).await;
     assert!(process.wait().await.expect("Shodan exits").success());
 }
 
 #[tokio::test]
 async fn user_selects_unavailable_session() {
-    let (address, _requests) = RecordedProvider::new().start().await;
+    let (address, _requests) = RecordedProvider::build_llama().start().await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(serde_json::json!({"default_provider":"llama", "providers":{"llama":{"address":address, "default_model":"model", "models":[{"name":"model"}]}}}))
@@ -450,7 +477,11 @@ async fn user_selects_unavailable_session() {
 
 #[tokio::test]
 async fn user_resumes_active_session() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(serde_json::json!({"default_provider":"llama", "providers":{"llama":{"address":address, "default_model":"model", "models":[{"name":"model"}]}}}))
@@ -465,7 +496,7 @@ async fn user_resumes_active_session() {
         .kill_on_drop(true)
         .spawn()
         .expect("Shodan starts");
-    let first_request = receive_request(&mut requests).await;
+    let mut first_request = receive_request(&mut requests).await;
     let output = tokio::time::timeout(
         std::time::Duration::from_secs(5),
         tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
@@ -479,7 +510,7 @@ async fn user_resumes_active_session() {
     .expect("Shodan starts");
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("locked by another Shodan process"));
-    send_recorded_response(&first_request).await;
+    crate::features::support::send_response(&mut first_request).await;
     assert!(first_process.wait().await.expect("Shodan exits").success());
     let mut resumed = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
         .current_dir(home.path())
@@ -490,14 +521,17 @@ async fn user_resumes_active_session() {
         .kill_on_drop(true)
         .spawn()
         .expect("Shodan resumes");
-    let request = receive_request(&mut requests).await;
-    send_recorded_response(&request).await;
+    let mut request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
     assert!(resumed.wait().await.expect("Shodan exits").success());
 }
 
 #[tokio::test]
 async fn user_starts_session_in_local_time() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, _requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_llama(&address)
@@ -519,8 +553,6 @@ async fn user_starts_session_in_local_time() {
         .kill_on_drop(true)
         .spawn()
         .expect("Shodan starts");
-    let request = receive_request(&mut requests).await;
-    send_recorded_response(&request).await;
     assert!(process.wait().await.expect("Shodan exits").success());
     let after = time::OffsetDateTime::now_utc()
         .to_offset(offset)

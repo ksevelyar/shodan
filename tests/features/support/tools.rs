@@ -1,19 +1,6 @@
-use super::{CapturedRequest, send_response_bytes};
+use super::CapturedRequest;
 use std::{fs, path::Path};
 
-pub async fn send_scenario_response(
-    request: &CapturedRequest,
-    scenario: &str,
-    response_number: usize,
-) {
-    let path = Path::new("tests/features/fixtures")
-        .join(scenario)
-        .join("llama/v1-chat-completions")
-        .join(format!("{response_number:04}.response.txt"));
-    let response =
-        fs::read_to_string(&path).expect("the scenario has a recorded provider response");
-    send_response_bytes(request, &response).await;
-}
 pub fn get_tool_output<'request>(
     request: &'request CapturedRequest,
     tool: &str,

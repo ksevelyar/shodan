@@ -1,6 +1,5 @@
 use super::support::{
     MockedMcp, RecordedProvider, configure_blender_server, read_history, receive_request,
-    send_response_bytes,
 };
 use crate::features::support::{build_app_snapshot, build_test_app};
 use std::path::Path;
@@ -21,7 +20,13 @@ fn get_blender_transcript() -> std::path::PathBuf {
 
 #[tokio::test]
 async fn user_creates_character_blockout_from_reference_image() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(RESPONSES[0])
+        .with_response(RESPONSES[1])
+        .with_response(RESPONSES[2])
+        .with_response(RESPONSES[3])
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -44,8 +49,9 @@ async fn user_creates_character_blockout_from_reference_image() {
     application.paste_text(PROMPT);
     application.press_key(crossterm::event::KeyCode::Enter);
 
-    send_response_bytes(&receive_request(&mut requests).await, RESPONSES[0]).await;
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
+    let mut request = receive_request(&mut requests).await;
     assert!(
         request.body["input"]
             .as_array()
@@ -56,9 +62,9 @@ async fn user_creates_character_blockout_from_reference_image() {
     application
         .wait_for_screen(|screen| read_history(screen).contains("akira_blockout/akira.png"))
         .await;
-    send_response_bytes(&request, RESPONSES[1]).await;
+    crate::features::support::send_response(&mut request).await;
 
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     let input = request.body["input"]
         .as_array()
         .expect("provider input exists");
@@ -75,9 +81,9 @@ async fn user_creates_character_blockout_from_reference_image() {
     application
         .wait_for_screen(|screen| read_history(screen).contains("akira_character.blend"))
         .await;
-    send_response_bytes(&request, RESPONSES[2]).await;
+    crate::features::support::send_response(&mut request).await;
 
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     let input = request.body["input"]
         .as_array()
         .expect("provider input exists");
@@ -103,7 +109,7 @@ async fn user_creates_character_blockout_from_reference_image() {
             .as_str()
             .is_some_and(|url| url == format!("data:image/png;base64,{image}"))
     );
-    send_response_bytes(&request, RESPONSES[3]).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| {
             let history = read_history(screen);
@@ -114,7 +120,13 @@ async fn user_creates_character_blockout_from_reference_image() {
 
 #[tokio::test]
 async fn user_records_mcp_interactions() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(RESPONSES[0])
+        .with_response(RESPONSES[1])
+        .with_response(RESPONSES[2])
+        .with_response(RESPONSES[3])
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -146,8 +158,8 @@ async fn user_records_mcp_interactions() {
         .kill_on_drop(true)
         .spawn()
         .expect("Shodan starts");
-    for response in RESPONSES {
-        send_response_bytes(&receive_request(&mut requests).await, response).await;
+    for _ in RESPONSES {
+        receive_request(&mut requests).await;
     }
     let output = tokio::time::timeout(
         std::time::Duration::from_secs(10),

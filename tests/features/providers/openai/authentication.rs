@@ -1,10 +1,7 @@
 use crate::features::support::{build_app_snapshot, build_test_app};
 use shdn::settings::build_settings;
 
-use super::super::super::support::{
-    LOGIN_PORT, RecordedProvider, read_bottom_line, read_history, receive_request,
-    send_response_bytes,
-};
+use super::super::super::support::{LOGIN_PORT, RecordedProvider, read_bottom_line, read_history};
 
 #[tokio::test]
 async fn user_combines_login_with_session() {
@@ -84,7 +81,10 @@ fn get_login_state(screen: &ratatui::buffer::Buffer) -> String {
 
 #[tokio::test]
 async fn user_continues_with_refreshed_credentials() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, _requests) = RecordedProvider::build_openai()
+        .with_response(include_str!("../../fixtures/openai/chat.txt"))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -98,8 +98,6 @@ async fn user_continues_with_refreshed_credentials() {
     std::fs::write(&path, credential.to_string()).expect("the expired credentials can be written");
     let mut application = build_test_app(home.path()).run();
     application.send_message("Greet me");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(&request, include_str!("../../fixtures/openai/chat.txt")).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Hello, world!"))
         .await;
@@ -127,7 +125,7 @@ async fn user_continues_with_refreshed_credentials() {
 
 #[tokio::test]
 async fn user_sees_authentication_error() {
-    let (address, _) = RecordedProvider::new().start_openai().await;
+    let (address, _provider) = RecordedProvider::build_openai().start().await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -152,7 +150,7 @@ async fn user_sees_authentication_error() {
 #[tokio::test]
 async fn user_sees_invalid_openai_identity() {
     let _login_port = LOGIN_PORT.lock().await;
-    let (address, _) = RecordedProvider::new().start_openai().await;
+    let (address, _provider) = RecordedProvider::build_openai().start().await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)

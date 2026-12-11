@@ -6,19 +6,14 @@ use std::time::{Duration, Instant};
 use base64::Engine;
 use criterion::{Criterion, criterion_group, criterion_main};
 use image::GenericImageView;
-use support::{RecordedProvider, receive_request, send_response_bytes};
+use support::{RecordedProvider, receive_request, send_response};
 
 fn benchmark_image_read(criterion: &mut Criterion) {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .expect("the benchmark runtime starts");
-    let (address, mut requests) = runtime.block_on(RecordedProvider::new().start_openai());
     let home = tempfile::tempdir().expect("the benchmark home can be created");
-    support::build_app_snapshot(home.path())
-        .build_openai(&address)
-        .write()
-        .expect("the benchmark snapshot can be written");
     let mut group = criterion.benchmark_group("image_read");
     group.sample_size(10);
     group.bench_function("large_dimensions", |benchmark| {
@@ -26,13 +21,18 @@ fn benchmark_image_read(criterion: &mut Criterion) {
             runtime.block_on(async {
                 let mut elapsed = Duration::ZERO;
                 for _ in 0..iterations {
+                    let (address, mut requests) = RecordedProvider::build_openai()
+                        .with_response(include_str!("../tests/features/fixtures/ask_model_to_read_image_with_large_dimensions/openai/v1-responses/0001.response.txt"))
+                        .with_response(include_str!("../tests/features/fixtures/ask_model_to_read_image_with_large_dimensions/openai/v1-responses/0002.response.txt"))
+                        .start_paused().await;
+                    support::build_app_snapshot(home.path()).build_openai(&address).write().expect("the benchmark snapshot can be written");
                     let application = support::build_test_app(home.path())
                         .with_arguments(&["--tools", "read"])
                         .run();
                     application.send_message("Read tests/features/fixtures/akira_blockout/akira.png using the read tool and describe the image in one word.");
-                    let first_request = receive_request(&mut requests).await;
+                    let mut first_request = receive_request(&mut requests).await;
                     let started = Instant::now();
-                    send_response_bytes(&first_request, include_str!("../tests/features/fixtures/ask_model_to_read_image_with_large_dimensions/openai/v1-responses/0001.response.txt")).await;
+                    send_response(&mut first_request).await;
                     let second_request = tokio::time::timeout(Duration::from_secs(60), requests.recv())
                         .await
                         .expect("the model receives the converted image within the benchmark timeout")

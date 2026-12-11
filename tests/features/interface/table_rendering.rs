@@ -5,7 +5,10 @@ use ratatui::style::Modifier;
 
 #[tokio::test]
 async fn user_reads_table_in_message() {
-    let (address, _requests) = RecordedProvider::new().start().await;
+    let (address, _requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("../fixtures/llama/chat/inkling-hello-low.txt"))
+        .start_paused()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_configuration(serde_json::json!({
@@ -45,7 +48,10 @@ async fn user_reads_table_in_message() {
 
 #[tokio::test]
 async fn user_reads_table_on_narrow_terminal() {
-    let (address, _requests) = RecordedProvider::new().start().await;
+    let (address, _requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("../fixtures/llama/chat/inkling-hello-low.txt"))
+        .start_paused()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_configuration(serde_json::json!({

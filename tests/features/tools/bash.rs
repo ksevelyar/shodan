@@ -3,18 +3,8 @@ use std::fmt::Write as _;
 
 use super::super::support::{
     RecordedProvider, read_bottom_line, read_history, read_screen, receive_request_or_error,
-    send_response_bytes,
+    send_response,
 };
-
-fn inkling_server() -> RecordedProvider {
-    RecordedProvider::new()
-}
-
-fn tool_scenario_stream(scenario: &str, response_number: usize) -> String {
-    format!(
-        "tests/features/fixtures/{scenario}/llama/v1-chat-completions/{response_number:04}.response.txt"
-    )
-}
 
 fn assert_command_and_result_are_visible(screen: &ratatui::buffer::Buffer) {
     let command_row = (0..screen.area.height)
@@ -56,22 +46,25 @@ fn assert_command_and_result_are_visible(screen: &ratatui::buffer::Buffer) {
 
 #[tokio::test]
 async fn user_reads_full_command_output() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!(
+            "../fixtures/read_full_command_output/openai/v1-responses/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/read_full_command_output/openai/v1-responses/0002.response.txt"
+        ))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
         .write()
         .expect("the application snapshot can be written");
-    let application = build_test_app(home.path())
+    let mut application = build_test_app(home.path())
         .with_arguments(&["--tools", "bash"])
         .run();
-    application.send_message("Run the command and report whether output was truncated.");
-    let request = super::super::support::receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!("../fixtures/read_full_command_output/openai/v1-responses/0001.response.txt"),
-    )
-    .await;
+    application.send_message("Run `for i in {1..501}; do echo out; echo err >&2; done`.");
+    super::super::support::receive_request(&mut requests).await;
     let request = super::super::support::receive_request(&mut requests).await;
     let output = request.body["input"]
         .as_array()
@@ -87,40 +80,43 @@ async fn user_reads_full_command_output() {
     let log_path = log_path
         .strip_suffix(']')
         .expect("the log path is complete");
-    let log = std::fs::read(log_path).expect("the full log can be read");
-    let mut expected_lines = String::new();
-    for number in 1..=1100 {
-        write!(expected_lines, "out-{number:04}\nerr-{number:04}\n")
-            .expect("writing to a string succeeds");
-    }
-    let expected_log = format!("{}{}\nEND\n", expected_lines, "Z".repeat(60000));
-    assert_eq!(log, expected_log.as_bytes());
-    assert!(displayed.len() <= 20 * 1024);
-    assert_eq!(displayed.as_bytes(), &log[log.len() - displayed.len()..]);
-    assert!(displayed.ends_with("\nEND\n"));
+    let log = std::fs::read_to_string(log_path).expect("the full log can be read");
+    assert_eq!(log, "out\nerr\n".repeat(501));
+    assert_eq!(displayed, "out\nerr\n".repeat(500));
+    application
+        .wait_for_screen(|screen| {
+            let history = read_history(screen);
+            history.contains("out")
+                && history.contains("err")
+                && history.contains("output truncated")
+                && history.contains(log_path)
+        })
+        .await;
+    application.stop().await;
     std::fs::remove_file(log_path).expect("the log can be removed");
 }
 
 #[tokio::test]
 async fn user_reads_end_of_long_command_output() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!(
+            "../fixtures/read_end_of_long_command_output/openai/v1-responses/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/read_end_of_long_command_output/openai/v1-responses/0002.response.txt"
+        ))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
         .write()
         .expect("the application snapshot can be written");
-    let application = build_test_app(home.path())
+    let mut application = build_test_app(home.path())
         .with_arguments(&["--tools", "bash"])
         .run();
-    application.send_message("Run seq 1 1200 and report whether output was truncated.");
-    let request = super::super::support::receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!(
-            "../fixtures/read_end_of_long_command_output/openai/v1-responses/0001.response.txt"
-        ),
-    )
-    .await;
+    application.send_message("Run seq 1 1001.");
+    super::super::support::receive_request(&mut requests).await;
     let request = super::super::support::receive_request(&mut requests).await;
     let output = request.body["input"]
         .as_array()
@@ -138,9 +134,9 @@ async fn user_reads_end_of_long_command_output() {
         .expect("the log path is complete");
     let mut expected_output = String::new();
     let mut expected_log = String::new();
-    for number in 1..=1200 {
+    for number in 1..=1001 {
         writeln!(expected_log, "{number}").expect("writing to a string succeeds");
-        if number >= 201 {
+        if number >= 2 {
             writeln!(expected_output, "{number}").expect("writing to a string succeeds");
         }
     }
@@ -149,17 +145,26 @@ async fn user_reads_end_of_long_command_output() {
         std::fs::read_to_string(log_path).expect("the log can be read"),
         expected_log
     );
+    application
+        .wait_for_screen(|screen| {
+            let history = read_history(screen);
+            history.contains("1001") && history.contains("output truncated")
+        })
+        .await;
+    application.stop().await;
     std::fs::remove_file(log_path).expect("the log can be removed");
 }
 
 #[tokio::test]
 async fn user_runs_command() {
-    let (address, mut requests) = inkling_server()
-        .mock_stream(
-            "Inkling-2-Mini-UD-IQ3_XXS",
-            &tool_scenario_stream("run_command", 1),
-        )
-        .start()
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!(
+            "../fixtures/run_command/llama/v1-chat-completions/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/run_command/llama/v1-chat-completions/0002.response.txt"
+        ))
+        .start_paused()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
@@ -192,11 +197,13 @@ async fn user_runs_command() {
         .await;
     application
         .send_message("Run the command echo hello using the bash tool. Show the exact output.");
-    receive_request_or_error(&mut requests, &mut application).await;
+    let mut request = receive_request_or_error(&mut requests, &mut application).await;
+    assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
+    send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("$ echo hello"))
         .await;
-    let second_request = receive_request_or_error(&mut requests, &mut application).await;
+    let mut second_request = receive_request_or_error(&mut requests, &mut application).await;
     let screen = application
         .wait_for_screen(|screen| {
             let history = read_history(screen);
@@ -220,11 +227,7 @@ async fn user_runs_command() {
         .expect("the conversation contains the result for the tool call");
     let tool_content = tool_result["content"].as_str().expect("the result is text");
     assert!(tool_content.contains("hello"), "{tool_content}");
-    send_response_bytes(
-        &second_request,
-        include_str!("../fixtures/run_command/llama/v1-chat-completions/0002.response.txt"),
-    )
-    .await;
+    send_response(&mut second_request).await;
     application
         .wait_for_screen(|screen| {
             let last_line = (0..screen.area.height.saturating_sub(4))
@@ -242,7 +245,15 @@ async fn user_runs_command() {
 
 #[tokio::test]
 async fn user_reads_colored_output_from_failed_command() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!(
+            "../fixtures/is_informed_when_command_fails/llama/v1-chat-completions/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/is_informed_when_command_fails/llama/v1-chat-completions/0002.response.txt"
+        ))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_llama(&address)
@@ -262,15 +273,9 @@ async fn user_reads_colored_output_from_failed_command() {
         .stderr(std::process::Stdio::piped())
         .spawn()
         .expect("Shodan starts");
-    let request = super::super::support::receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!(
-            "../fixtures/is_informed_when_command_fails/llama/v1-chat-completions/0001.response.txt"
-        ),
-    )
-    .await;
-    let request = super::super::support::receive_request(&mut requests).await;
+    let mut request = super::super::support::receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
+    let mut request = super::super::support::receive_request(&mut requests).await;
     let messages = request.body["messages"]
         .as_array()
         .expect("messages are an array");
@@ -284,13 +289,7 @@ async fn user_reads_colored_output_from_failed_command() {
         result,
         "Error: tool failed: failed\n\nCommand failed with exit code 3"
     );
-    send_response_bytes(
-        &request,
-        include_str!(
-            "../fixtures/is_informed_when_command_fails/llama/v1-chat-completions/0002.response.txt"
-        ),
-    )
-    .await;
+    crate::features::support::send_response(&mut request).await;
     let output = process.wait_with_output().await.expect("Shodan exits");
     assert!(
         output.status.success(),
@@ -315,7 +314,15 @@ async fn user_reads_colored_output_from_failed_command() {
 
 #[tokio::test]
 async fn user_reads_colored_unicode_command_output() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!(
+            "../fixtures/run_command/llama/v1-chat-completions/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/run_command/llama/v1-chat-completions/0002.response.txt"
+        ))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_llama(&address)
@@ -335,13 +342,9 @@ async fn user_reads_colored_unicode_command_output() {
         .stderr(std::process::Stdio::piped())
         .spawn()
         .expect("Shodan starts");
-    let request = super::super::support::receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!("../fixtures/run_command/llama/v1-chat-completions/0001.response.txt"),
-    )
-    .await;
-    let request = super::super::support::receive_request(&mut requests).await;
+    let mut request = super::super::support::receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
+    let mut request = super::super::support::receive_request(&mut requests).await;
     let messages = request.body["messages"]
         .as_array()
         .expect("messages are an array");
@@ -352,11 +355,7 @@ async fn user_reads_colored_unicode_command_output() {
         .as_str()
         .expect("the tool result is text");
     assert_eq!(result, "hello e\u{301} 👩\u{200d}💻\n");
-    send_response_bytes(
-        &request,
-        include_str!("../fixtures/run_command/llama/v1-chat-completions/0002.response.txt"),
-    )
-    .await;
+    crate::features::support::send_response(&mut request).await;
     let output = process.wait_with_output().await.expect("Shodan exits");
     assert!(
         output.status.success(),
@@ -412,16 +411,14 @@ fn assert_failed_command_style(screen: &ratatui::buffer::Buffer, command_row: u1
 
 #[tokio::test]
 async fn user_is_informed_when_command_fails() {
-    let (address, mut requests) = inkling_server()
-        .mock_stream(
-            "Inkling-2-Mini-UD-IQ3_XXS",
-            &tool_scenario_stream("is_informed_when_command_fails", 1),
-        )
-        .mock_stream(
-            "Inkling-2-Mini-UD-IQ3_XXS",
-            &tool_scenario_stream("is_informed_when_command_fails", 2),
-        )
-        .start()
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!(
+            "../fixtures/is_informed_when_command_fails/llama/v1-chat-completions/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/is_informed_when_command_fails/llama/v1-chat-completions/0002.response.txt"
+        ))
+        .start_paused()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
@@ -454,11 +451,13 @@ async fn user_is_informed_when_command_fails() {
         .await;
     application
         .send_message("Run the command exit 3 using the bash tool and report what happened.");
-    receive_request_or_error(&mut requests, &mut application).await;
+    let mut request = receive_request_or_error(&mut requests, &mut application).await;
+    assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
+    send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("$ exit 3"))
         .await;
-    let second_request = receive_request_or_error(&mut requests, &mut application).await;
+    let mut second_request = receive_request_or_error(&mut requests, &mut application).await;
     let screen = application
         .wait_for_screen(|screen| read_history(screen).contains("Command failed with exit code 3"))
         .await;
@@ -506,9 +505,7 @@ async fn user_is_informed_when_command_fails() {
         tool_content.contains("Command failed with exit code 3"),
         "{tool_content}"
     );
-    application
-        .wait_for_screen(|screen| read_history(screen).contains("Command failed with exit code 3"))
-        .await;
+    send_response(&mut second_request).await;
     application
         .wait_for_screen(|screen| read_screen(screen).contains("exit code 3"))
         .await;

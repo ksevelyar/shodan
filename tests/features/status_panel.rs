@@ -1,6 +1,6 @@
 use super::support::{
     ASTEROIDS_PLAN_PROMPT, RecordedProvider, assert_received_messages, read_bottom_line,
-    read_history, receive_request, send_recorded_response, send_response_bytes,
+    read_history, receive_request,
 };
 use crate::features::support::{build_app_snapshot, build_test_app};
 use std::time::Duration;
@@ -9,8 +9,9 @@ use crossterm::event::KeyCode;
 
 #[tokio::test]
 async fn user_views_llama_context_usage_as_responses_replace_it() {
-    let (address, mut requests) = RecordedProvider::new()
-        .with_context_metadata()
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/inkling-architecture.txt"))
+        .with_response(include_str!("fixtures/llama/chat/inkling-chat-review.txt"))
         .start()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -26,12 +27,7 @@ async fn user_views_llama_context_usage_as_responses_replace_it() {
         "Summarize this architecture in one sentence:\n{}",
         include_str!("../../doc/architecture.md")
     ));
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!("fixtures/llama/chat/inkling-architecture.txt"),
-    )
-    .await;
+    receive_request(&mut requests).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("↑1k ↓272 CH0% CX3%/65k"))
         .await;
@@ -39,12 +35,7 @@ async fn user_views_llama_context_usage_as_responses_replace_it() {
         "Review this chat implementation against the architecture:\n{}",
         include_str!("../../src/chats.rs")
     ));
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!("fixtures/llama/chat/inkling-chat-review.txt"),
-    )
-    .await;
+    receive_request(&mut requests).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("↑4k ↓784 CH25% CX8%/65k"))
         .await;
@@ -52,7 +43,10 @@ async fn user_views_llama_context_usage_as_responses_replace_it() {
 
 #[tokio::test]
 async fn user_chats_when_context_metadata_is_unavailable() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .start()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_configuration(serde_json::json!({
@@ -63,8 +57,7 @@ async fn user_chats_when_context_metadata_is_unavailable() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(application_home.path()).run();
     application.send_message("Hello");
-    let request = receive_request(&mut requests).await;
-    send_recorded_response(&request).await;
+    receive_request(&mut requests).await;
     let screen = application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("↑82 ↓383 CH0%"))
         .await;
@@ -73,7 +66,10 @@ async fn user_chats_when_context_metadata_is_unavailable() {
 
 #[tokio::test]
 async fn user_views_rounded_cache_hits() {
-    let (server_address, mut requests) = RecordedProvider::new().start().await;
+    let (server_address, _requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/qwen-hello-cached.txt"))
+        .start()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_configuration(serde_json::json!({
@@ -106,12 +102,6 @@ async fn user_views_rounded_cache_hits() {
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Qwen3.8-27B-UD-IQ4_XS"))
         .await;
     application.send_message("Hello");
-    let request = receive_request(&mut requests).await;
-    send_response_bytes(
-        &request,
-        include_str!("fixtures/llama/chat/qwen-hello-cached.txt"),
-    )
-    .await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("↑4 ↓31 CH95%"))
         .await;
@@ -149,7 +139,10 @@ async fn user_views_thinking_level() {
 
 #[tokio::test]
 async fn user_views_session_statistics() {
-    let (server_address, mut requests) = RecordedProvider::new().start().await;
+    let (server_address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .start_paused()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_configuration(serde_json::json!({
@@ -177,9 +170,9 @@ async fn user_views_session_statistics() {
         .wait_for_screen(|screen| read_bottom_line(screen).contains("LFM3-Omni-2B-Q4_K_M"))
         .await;
     application.send_message(ASTEROIDS_PLAN_PROMPT);
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_received_messages(&request, &[("system", ""), ("user", ASTEROIDS_PLAN_PROMPT)]);
-    send_recorded_response(&request).await;
+    crate::features::support::send_response(&mut request).await;
     let screen = application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("↑82 ↓383 CH0%"))
         .await;
@@ -195,7 +188,10 @@ async fn user_views_session_statistics() {
 
 #[tokio::test]
 async fn user_restores_session_statistics() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, _requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     let session = super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl");
     super::support::build_app_snapshot(home.path())
@@ -217,8 +213,6 @@ async fn user_restores_session_statistics() {
         })
         .await;
     application.send_message("Continue");
-    let request = receive_request(&mut requests).await;
-    send_recorded_response(&request).await;
     application
         .wait_for_screen(|screen| {
             let status = read_bottom_line(screen);
@@ -235,7 +229,10 @@ async fn user_restores_session_statistics() {
 
 #[tokio::test]
 async fn user_scrolls_conversation() {
-    let (server_address, mut requests) = RecordedProvider::new().start().await;
+    let (server_address, _requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .start()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_configuration(serde_json::json!({
@@ -263,8 +260,6 @@ async fn user_scrolls_conversation() {
         .wait_for_screen(|screen| read_bottom_line(screen).contains("LFM3-Omni-2B-Q4_K_M"))
         .await;
     application.send_message(ASTEROIDS_PLAN_PROMPT);
-    let request = receive_request(&mut requests).await;
-    send_recorded_response(&request).await;
     let screen = application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("↑82 ↓383 CH0%"))
         .await;
@@ -279,7 +274,10 @@ async fn user_scrolls_conversation() {
 
 #[tokio::test]
 async fn user_views_response_time_on_narrow_terminal() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, _requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .start()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(serde_json::json!({
@@ -290,8 +288,6 @@ async fn user_views_response_time_on_narrow_terminal() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path()).with_terminal_size(40, 20).run();
     application.send_message("Hello");
-    let request = receive_request(&mut requests).await;
-    send_recorded_response(&request).await;
     let screen = application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("⌛0s"))
         .await;
@@ -308,7 +304,11 @@ async fn user_views_response_time_on_narrow_terminal() {
 
 #[tokio::test]
 async fn user_views_response_time() {
-    let (server_address, mut requests) = RecordedProvider::new().start().await;
+    let (server_address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .start_paused()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_llama(&server_address)
@@ -317,7 +317,7 @@ async fn user_views_response_time() {
     let mut application = build_test_app(application_home.path()).run();
 
     application.send_message(ASTEROIDS_PLAN_PROMPT);
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     let screen = application
         .wait_for_screen(|screen| {
             read_bottom_line(screen)
@@ -362,7 +362,7 @@ async fn user_views_response_time() {
             })
         })
         .await;
-    send_recorded_response(&request).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| {
             read_bottom_line(screen).contains("⌛5s")
@@ -373,7 +373,7 @@ async fn user_views_response_time() {
     tokio::time::resume();
 
     application.send_message(ASTEROIDS_PLAN_PROMPT);
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     tokio::time::pause();
     tokio::time::advance(Duration::from_secs(54)).await;
     application
@@ -399,7 +399,7 @@ async fn user_views_response_time() {
             ('⠁'..='⣿').any(|spinner| status.contains(&format!("1m {spinner} 1m12s")))
         })
         .await;
-    send_recorded_response(&request).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| {
             read_bottom_line(screen).contains("1m ⌛1m12s")

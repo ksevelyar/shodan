@@ -6,8 +6,7 @@ use std::path::Path;
 
 use super::support::{
     BLENDER_TOOLS_TRANSCRIPT, MockedMcp, RecordedProvider, read_bottom_line, read_history,
-    read_screen, receive_request, send_initial_recorded_response, send_recorded_response,
-    send_remaining_recorded_response, wait_for_session_unlock,
+    read_screen, receive_request, wait_for_session_unlock,
 };
 
 fn write_system_prompt(home: &Path, name: &str, order: usize, tools: &str, instructions: &str) {
@@ -22,7 +21,10 @@ fn write_system_prompt(home: &Path, name: &str, order: usize, tools: &str, instr
 
 #[tokio::test]
 async fn user_starts_session_with_project_instructions() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(serde_json::json!({
@@ -99,7 +101,10 @@ async fn user_starts_session_with_project_instructions() {
 
 #[tokio::test]
 async fn user_starts_session_with_workspace_and_project_instructions() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(serde_json::json!({
@@ -127,12 +132,12 @@ async fn user_starts_session_with_workspace_and_project_instructions() {
         .kill_on_drop(true)
         .spawn()
         .expect("Shodan starts");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert_eq!(
         request.body["messages"][0]["content"],
         "Prompt instructions\n\nWorkspace instructions\n\nProject instructions\n"
     );
-    send_recorded_response(&request).await;
+    crate::features::support::send_response(&mut request).await;
     let output = process.wait_with_output().await.expect("Shodan exits");
     assert!(
         output.status.success(),
@@ -143,7 +148,10 @@ async fn user_starts_session_with_workspace_and_project_instructions() {
 
 #[tokio::test]
 async fn user_selects_system_prompt() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(serde_json::json!({
@@ -172,7 +180,11 @@ async fn user_selects_system_prompt() {
 
 #[tokio::test]
 async fn user_switches_system_prompts() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(serde_json::json!({
@@ -188,14 +200,14 @@ async fn user_switches_system_prompts() {
         .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ inspect "))
         .await;
     application.send_message("Hello");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     assert!(
         request.body["messages"][0]["content"]
             .as_str()
             .expect("instructions are present")
             .starts_with("Inspect instructions")
     );
-    send_recorded_response(&request).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
@@ -206,7 +218,7 @@ async fn user_switches_system_prompts() {
         .await;
     assert!(!read_history(&screen).contains("Hello"));
     application.press_key(KeyCode::Enter);
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     let messages = request.body["messages"]
         .as_array()
         .expect("messages are present");
@@ -215,7 +227,7 @@ async fn user_switches_system_prompts() {
     let input = messages[1]["content"].as_str().expect("input is text");
     assert!(input.ends_with("\nDraft"));
     assert!(input.len() > "\nDraft".len());
-    send_recorded_response(&request).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
@@ -231,7 +243,23 @@ async fn user_switches_system_prompts() {
 
 #[tokio::test]
 async fn user_presses_tab_during_response() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let response = include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt");
+    let content = response
+        .find("\"content\":\"##")
+        .expect("the recorded response starts its content");
+    let end = content
+        + response[content..]
+            .find(
+                "
+
+",
+            )
+            .expect("the recorded event ends")
+        + 2;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_partial_response(response, [0..end, end..response.len()])
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(serde_json::json!({
@@ -244,14 +272,14 @@ async fn user_presses_tab_during_response() {
     write_system_prompt(home.path(), "change", 1, "write", "Change instructions");
     let mut application = build_test_app(home.path()).run();
     application.send_message("Hello");
-    let request = receive_request(&mut requests).await;
-    send_initial_recorded_response(&request).await;
+    let mut request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Hello"))
         .await;
     application.press_key(KeyCode::Tab);
     application.wait_for_next_frame().await;
-    send_remaining_recorded_response(&request).await;
+    crate::features::support::send_response(&mut request).await;
     let screen = application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
@@ -264,7 +292,10 @@ async fn user_presses_tab_during_response() {
 
 #[tokio::test]
 async fn user_starts_without_prompt_files() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .start_paused()
+        .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(application_home.path())
         .build_configuration(serde_json::json!({
@@ -299,7 +330,11 @@ async fn user_attempts_to_override_saved_session_prompt() {
 
 #[tokio::test]
 async fn user_enables_mcp_server_for_prompt() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .start_paused()
+        .await;
     let server = MockedMcp::new(Path::new(BLENDER_TOOLS_TRANSCRIPT));
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
@@ -321,14 +356,14 @@ async fn user_enables_mcp_server_for_prompt() {
         .with_terminal_size(120, 24)
         .run();
     application.send_message("Hello");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     let tools = request.body["tools"].as_array().expect("tools are present");
     assert!(
         tools
             .iter()
             .any(|tool| tool["function"]["name"] == "blender_execute_blender_code")
     );
-    send_recorded_response(&request).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
@@ -344,7 +379,10 @@ async fn user_enables_mcp_server_for_prompt() {
 
 #[tokio::test]
 async fn user_starts_with_unavailable_mcp_server() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(serde_json::json!({
@@ -376,7 +414,10 @@ async fn user_starts_with_unavailable_mcp_server() {
 
 #[tokio::test]
 async fn user_sends_openai_message_after_mcp_connection_error() {
-    let (address, mut requests) = RecordedProvider::new().start_openai().await;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!("fixtures/openai/chat.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -415,7 +456,11 @@ async fn user_sends_openai_message_after_mcp_connection_error() {
 
 #[tokio::test]
 async fn user_connects_available_server_with_multiple_unavailable_servers() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .start_paused()
+        .await;
     let server = MockedMcp::new(Path::new(BLENDER_TOOLS_TRANSCRIPT));
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
@@ -444,7 +489,7 @@ async fn user_connects_available_server_with_multiple_unavailable_servers() {
         })
         .await;
     application.send_message("Hello");
-    let request = receive_request(&mut requests).await;
+    let mut request = receive_request(&mut requests).await;
     let messages = request.body["messages"]
         .as_array()
         .expect("messages are present");
@@ -454,12 +499,17 @@ async fn user_connects_available_server_with_multiple_unavailable_servers() {
         .as_array()
         .expect("tools are present")
         .iter()
-        .map(|tool| tool["function"]["name"].as_str().expect("tool has a name"))
+        .map(|tool| {
+            tool["function"]["name"]
+                .as_str()
+                .expect("tool has a name")
+                .to_owned()
+        })
         .collect::<Vec<_>>();
     assert_eq!(&names[..2], ["read", "write"]);
     assert!(names[2..].iter().all(|name| name.starts_with("blender_")));
     assert!(names[2..].windows(2).all(|pair| pair[0] < pair[1]));
-    send_recorded_response(&request).await;
+    crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
@@ -497,7 +547,10 @@ async fn user_connects_available_server_with_multiple_unavailable_servers() {
 
 #[tokio::test]
 async fn user_resumes_session_after_changing_prompt() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     super::support::build_app_snapshot(home.path())
         .build_llama(&address)
@@ -530,7 +583,10 @@ async fn user_resumes_session_after_changing_prompt() {
 
 #[tokio::test]
 async fn user_starts_with_no_enabled_tools() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(serde_json::json!({
@@ -660,7 +716,10 @@ async fn user_starts_with_invalid_prompt_configuration() {
 
 #[tokio::test]
 async fn user_resumes_session_after_deleting_prompt() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     super::support::build_app_snapshot(home.path())
         .build_llama(&address)
@@ -689,7 +748,10 @@ async fn user_resumes_session_after_deleting_prompt() {
 
 #[tokio::test]
 async fn user_resumes_session_after_removing_mcp_server() {
-    let (address, _requests) = RecordedProvider::new().start().await;
+    let (address, _requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     super::support::build_app_snapshot(home.path())
         .build_llama(&address)
@@ -714,7 +776,10 @@ async fn user_resumes_session_after_removing_mcp_server() {
 
 #[tokio::test]
 async fn user_overrides_prompt_tools() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(serde_json::json!({
@@ -740,7 +805,10 @@ async fn user_overrides_prompt_tools() {
 
 #[tokio::test]
 async fn user_disables_prompt_tools_and_servers() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(serde_json::json!({
@@ -768,7 +836,10 @@ async fn user_disables_prompt_tools_and_servers() {
 
 #[tokio::test]
 async fn user_resumes_session_with_command_line_tool_selection() {
-    let (address, mut requests) = RecordedProvider::new().start().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     let server = MockedMcp::new(Path::new(BLENDER_TOOLS_TRANSCRIPT));
     super::support::build_app_snapshot(home.path())
