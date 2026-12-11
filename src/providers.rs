@@ -518,14 +518,9 @@ impl ProviderConnection {
         };
         let mut recording = recording.lock().expect("session recording is available");
         let sequence = recording.next_sequence()?;
-        let provider_name = if self.provider_name == "llama" {
-            "llama.cpp"
-        } else {
-            self.provider_name
-        };
         let directory = recording
             .directory
-            .join(provider_name)
+            .join(self.provider_name)
             .join(path.trim_matches('/').replace('/', "-"));
         std::fs::create_dir_all(&directory).map_err(|error| {
             ProviderError::Recording(format!(

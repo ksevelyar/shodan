@@ -92,7 +92,7 @@ async fn user_lists_current_directory() {
             .as_array()
             .is_some_and(|required| required.iter().any(|field| field == "path"))
     );
-    send_scenario_response(&request, "user_lists_current_directory", 1).await;
+    send_scenario_response(&request, "list_current_directory", 1).await;
     let request = receive_request(&mut requests).await;
     let messages = request.body["messages"]
         .as_array()
@@ -110,7 +110,7 @@ async fn user_lists_current_directory() {
             history.lines().any(|line| line.trim() == "ls") && history.contains("Cargo.toml")
         })
         .await;
-    send_scenario_response(&request, "user_lists_current_directory", 2).await;
+    send_scenario_response(&request, "list_current_directory", 2).await;
 }
 
 #[tokio::test]
@@ -118,7 +118,7 @@ async fn user_lists_home_directory() {
     let home = prepare_home();
     let (arguments, output) = run_recorded_tool(
         home.path(),
-        "user_lists_home_directory",
+        "list_home_directory",
         "ls",
         "Use ls exactly once with path \"~\" to list my home directory. Report the result.",
     )
@@ -131,7 +131,7 @@ async fn user_lists_home_directory() {
 async fn user_reads_file_in_home_directory() {
     let home = prepare_home();
     let (arguments, output) =
-        run_recorded_tool(home.path(), "user_reads_file_in_home_directory", "read", "Use read exactly once to read the file \"~/shodan-feature/notes.txt\". Report its contents.").await;
+        run_recorded_tool(home.path(), "read_file_in_home_directory", "read", "Use read exactly once to read the file \"~/shodan-feature/notes.txt\". Report its contents.").await;
     assert_eq!(arguments["path"], "~/shodan-feature/notes.txt");
     assert!(output.contains("original marker"), "{output}");
 }
@@ -140,7 +140,7 @@ async fn user_reads_file_in_home_directory() {
 async fn user_finds_files_in_home_directory() {
     let home = prepare_home();
     let (arguments, output) =
-        run_recorded_tool(home.path(), "user_finds_files_in_home_directory", "find", "Use find exactly once with path \"~/shodan-feature\" and pattern \"*.txt\". Report the result.").await;
+        run_recorded_tool(home.path(), "find_files_in_home_directory", "find", "Use find exactly once with path \"~/shodan-feature\" and pattern \"*.txt\". Report the result.").await;
     assert_eq!(arguments["path"], "~/shodan-feature");
     assert!(output.contains("notes.txt"), "{output}");
 }
@@ -149,7 +149,7 @@ async fn user_finds_files_in_home_directory() {
 async fn user_searches_in_home_directory() {
     let home = prepare_home();
     let (arguments, output) =
-        run_recorded_tool(home.path(), "user_searches_in_home_directory", "grep", "Use grep exactly once with path \"~/shodan-feature/notes.txt\" and pattern \"marker\". Report the result.").await;
+        run_recorded_tool(home.path(), "search_in_home_directory", "grep", "Use grep exactly once with path \"~/shodan-feature/notes.txt\" and pattern \"marker\". Report the result.").await;
     assert_eq!(arguments["path"], "~/shodan-feature/notes.txt");
     assert!(output.contains("original marker"), "{output}");
 }
@@ -158,7 +158,7 @@ async fn user_searches_in_home_directory() {
 async fn user_edits_file_in_home_directory() {
     let home = prepare_home();
     let (arguments, output) =
-        run_recorded_tool(home.path(), "user_edits_file_in_home_directory", "edit", "Use edit exactly once on \"~/shodan-feature/notes.txt\" to replace \"original marker\" with \"updated marker\". Report the result.").await;
+        run_recorded_tool(home.path(), "edit_file_in_home_directory", "edit", "Use edit exactly once on \"~/shodan-feature/notes.txt\" to replace \"original marker\" with \"updated marker\". Report the result.").await;
     assert_eq!(arguments["path"], "~/shodan-feature/notes.txt");
     assert!(output.contains("Successfully edited"), "{output}");
     assert_eq!(
@@ -172,7 +172,7 @@ async fn user_edits_file_in_home_directory() {
 async fn user_writes_file_in_home_directory() {
     let home = prepare_home();
     let (arguments, output) =
-        run_recorded_tool(home.path(), "user_writes_file_in_home_directory", "write", "Use write exactly once to write \"hello home\" to \"~/shodan-feature/written.txt\". Report the result.").await;
+        run_recorded_tool(home.path(), "write_file_in_home_directory", "write", "Use write exactly once to write \"hello home\" to \"~/shodan-feature/written.txt\". Report the result.").await;
     assert_eq!(arguments["path"], "~/shodan-feature/written.txt");
     assert!(output.contains("Successfully wrote"), "{output}");
     assert_eq!(

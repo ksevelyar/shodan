@@ -66,7 +66,7 @@ async fn user_submits_prompt() {
     let first_request = receive_request(&mut requests).await;
     send_response_bytes(
         &first_request,
-        include_str!("fixtures/llama/tools/user_reads_file/response-1.txt"),
+        include_str!("fixtures/read_file/llama/v1-chat-completions/0001.response.txt"),
     )
     .await;
     let second_request = receive_request(&mut requests).await;
@@ -81,7 +81,7 @@ async fn user_submits_prompt() {
     }));
     send_response_bytes(
         &second_request,
-        include_str!("fixtures/llama/tools/user_reads_file/response-2.txt"),
+        include_str!("fixtures/read_file/llama/v1-chat-completions/0002.response.txt"),
     )
     .await;
     let output = collect_output(process).await;
@@ -313,7 +313,7 @@ async fn user_records_prompt() {
         "Hello! How can I help you today?\n"
     );
     let directory = super::responses_recording::get_session_recording_directory(home.path())
-        .join("llama.cpp/v1-chat-completions");
+        .join("llama/v1-chat-completions");
     assert!(directory.join("0001.request.json").exists());
     assert!(directory.join("0001.response.txt").exists());
 }

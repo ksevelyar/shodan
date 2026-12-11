@@ -9,21 +9,31 @@ use shdn::settings::build_settings;
 
 #[tokio::test]
 async fn user_resumes_session_with_mcp_image_result() {
-    use super::support::{read_history, recorded_mcp_image};
+    use super::support::{
+        BLENDER_TOOLS_TRANSCRIPT, MockedMcp, configure_blender_server, read_history,
+        recorded_mcp_image,
+    };
 
     let (address, mut requests) = RecordedProvider::new().start_openai().await;
     let home = tempfile::tempdir().expect("the test home can be created");
-    let transcript_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/features/fixtures/mcp/blender/character-transcript.jsonl");
-    let recorded_image = recorded_mcp_image(&transcript_path);
-    let session =
-        include_str!("fixtures/sessions/user_resumes_session_with_mcp_image_result.jsonl");
-    let response: serde_json::Value =
-        serde_json::from_str(session.lines().nth(2).expect("the saved response exists"))
-            .expect("the saved response is valid");
-    let call_id = response["response"]["tool_calls"][0]["id"]
-        .as_str()
-        .expect("the saved tool call has an identifier");
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/features/fixtures");
+    let recorded_image =
+        recorded_mcp_image(&fixtures.join("akira_blockout/mcp/blender/character_blockout.jsonl"));
+    let session = include_str!("fixtures/akira_blockout/session.jsonl");
+    let call_id = session
+        .lines()
+        .map(|line| {
+            serde_json::from_str::<serde_json::Value>(line).expect("the saved entry is valid")
+        })
+        .find_map(|entry| {
+            entry["response"]["tool_calls"]
+                .as_array()?
+                .iter()
+                .find(|call| call["name"] == "blender_get_screenshot_of_area_as_image")?["id"]
+                .as_str()
+                .map(str::to_owned)
+        })
+        .expect("the saved screenshot call has an identifier");
     super::support::build_app_snapshot(home.path())
         .build_openai(&address)
         .build_file(
@@ -32,6 +42,8 @@ async fn user_resumes_session_with_mcp_image_result() {
         )
         .write()
         .expect("the application snapshot can be written");
+    let transcript = std::path::Path::new(BLENDER_TOOLS_TRANSCRIPT);
+    configure_blender_server(home.path(), MockedMcp::new(transcript).command());
     let mut application = super::support::build_test_app(home.path())
         .with_arguments(&["--session", "0"])
         .with_terminal_size(160, 80)
@@ -40,7 +52,7 @@ async fn user_resumes_session_with_mcp_image_result() {
     application
         .wait_for_screen(|screen| {
             let history = read_history(screen);
-            history.contains("768x768") && history.contains("capsule_rider_preview.png")
+            history.contains("633x619") && history.contains("akira_preview.png")
         })
         .await;
     application.send_message("Describe the preview again.");
@@ -54,17 +66,12 @@ async fn user_resumes_session_with_mcp_image_result() {
         .expect("the resumed result is available");
     let parts = result["output"]
         .as_array()
-        .expect("the result contains image and text");
-    assert_eq!(parts.len(), 2);
+        .expect("the result contains an image");
+    assert_eq!(parts.len(), 1);
     assert_eq!(parts[0]["type"], "input_image");
     assert_eq!(
         parts[0]["image_url"],
         format!("data:image/png;base64,{recorded_image}")
-    );
-    assert_eq!(parts[1]["type"], "input_text");
-    assert_eq!(
-        parts[1]["text"],
-        "Image '/tmp/shodan/capsule_rider_preview.png', 900x900, shown at 768x768."
     );
     assert!(
         input
@@ -354,9 +361,9 @@ async fn user_resumes_project_session_with_its_prompt_model_and_tool_results() {
         .await;
     application.send_message("Read tests/features/fixtures/tools/user_reads_file/greeting.txt using the read tool and show its exact contents.");
     let request = receive_request(&mut requests).await;
-    super::support::send_scenario_response(&request, "user_reads_file", 1).await;
+    super::support::send_scenario_response(&request, "read_file", 1).await;
     let request = receive_request(&mut requests).await;
-    super::support::send_scenario_response(&request, "user_reads_file", 2).await;
+    super::support::send_scenario_response(&request, "read_file", 2).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;

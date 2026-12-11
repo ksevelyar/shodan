@@ -63,7 +63,9 @@ async fn user_continues_reading_large_file() {
     let request = receive_request(&mut requests).await;
     send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_continues_reading_large_file/response-1.txt"),
+        include_str!(
+            "../fixtures/continue_reading_large_file/openai/v1-responses/0001.response.txt"
+        ),
     )
     .await;
     let request = receive_request(&mut requests).await;
@@ -72,7 +74,9 @@ async fn user_continues_reading_large_file() {
     assert_eq!(first_result.matches("hello\n").count(), 1000);
     send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_continues_reading_large_file/response-2.txt"),
+        include_str!(
+            "../fixtures/continue_reading_large_file/openai/v1-responses/0002.response.txt"
+        ),
     )
     .await;
     let request = receive_request(&mut requests).await;
@@ -105,7 +109,9 @@ async fn user_continues_reading_long_line() {
     let request = receive_request(&mut requests).await;
     send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_continues_reading_long_line/response-1.txt"),
+        include_str!(
+            "../fixtures/continue_reading_long_line/openai/v1-responses/0001.response.txt"
+        ),
     )
     .await;
     let request = receive_request(&mut requests).await;
@@ -117,7 +123,9 @@ async fn user_continues_reading_long_line() {
     assert_eq!(first_part.len(), 20480);
     send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_continues_reading_long_line/response-2.txt"),
+        include_str!(
+            "../fixtures/continue_reading_long_line/openai/v1-responses/0002.response.txt"
+        ),
     )
     .await;
     let request = receive_request(&mut requests).await;
@@ -197,7 +205,7 @@ async fn user_reads_file() {
         .await;
     application.send_message("Read tests/features/fixtures/tools/user_reads_file/greeting.txt using the read tool and show its exact contents.");
     let first_request = receive_request_or_error(&mut requests, &mut application).await;
-    send_scenario_response(&first_request, "user_reads_file", 1).await;
+    send_scenario_response(&first_request, "read_file", 1).await;
     let second_request = receive_request_or_error(&mut requests, &mut application).await;
     let messages = second_request.body["messages"]
         .as_array()
@@ -263,7 +271,7 @@ async fn user_reads_file() {
     application
         .wait_for_screen(|screen| !read_tool_history(screen).contains("1  Hello, Shodan!"))
         .await;
-    send_scenario_response(&second_request, "user_reads_file", 2).await;
+    send_scenario_response(&second_request, "read_file", 2).await;
     application
         .wait_for_screen(|screen| {
             let screen = read_screen(screen);
@@ -289,7 +297,7 @@ async fn user_reads_multiple_files() {
     send_response_bytes(
         &request,
         include_str!(
-            "../fixtures/openai/tools/user_asks_model_to_write_technical_debt_plan/response-3.txt"
+            "../fixtures/ask_model_to_write_technical_debt_plan/openai/v1-responses/0003.response.txt"
         ),
     )
     .await;
@@ -357,7 +365,7 @@ async fn user_reads_part_of_file() {
         .await;
     application.send_message("Read only line 2 of tests/features/fixtures/tools/user_reads_part_of_file/lines.txt using the read tool with offset 2 and limit 1. Show the exact line.");
     let first_request = receive_request_or_error(&mut requests, &mut application).await;
-    send_scenario_response(&first_request, "user_reads_part_of_file", 1).await;
+    send_scenario_response(&first_request, "read_part_of_file", 1).await;
     let second_request = receive_request_or_error(&mut requests, &mut application).await;
     let messages = second_request.body["messages"]
         .as_array()
@@ -409,7 +417,7 @@ async fn user_reads_part_of_file() {
         line.trim()
             == "read tests/features/fixtures/tools/user_reads_part_of_file/lines.txt 2-2 limit=1"
     }));
-    send_scenario_response(&second_request, "user_reads_part_of_file", 2).await;
+    send_scenario_response(&second_request, "read_part_of_file", 2).await;
     let expected_responses: &[&str] = &["Line 2 is:", "Second line"];
     application
         .wait_for_screen(|screen| {
@@ -439,13 +447,13 @@ async fn user_scrolls_through_file_read_and_aborts_response() {
     send_response_bytes(
         &request,
         include_str!(
-            "../fixtures/openai/tools/user_asks_model_to_write_technical_debt_plan/response-3.txt"
+            "../fixtures/ask_model_to_write_technical_debt_plan/openai/v1-responses/0003.response.txt"
         ),
     )
     .await;
     let request = receive_request(&mut requests).await;
     let response = include_str!(
-        "../fixtures/openai/tools/user_asks_model_to_write_technical_debt_plan/response-6.txt"
+        "../fixtures/ask_model_to_write_technical_debt_plan/openai/v1-responses/0006.response.txt"
     );
     let streamed_events = response
         .split("\n\n")
@@ -524,7 +532,7 @@ async fn user_reads_source_file() {
     let request = receive_request(&mut requests).await;
     send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_reads_source_file/response-1.txt"),
+        include_str!("../fixtures/read_source_file/openai/v1-responses/0001.response.txt"),
     )
     .await;
     let request = receive_request(&mut requests).await;
@@ -569,7 +577,7 @@ async fn user_reads_source_file() {
     );
     send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_reads_source_file/response-2.txt"),
+        include_str!("../fixtures/read_source_file/openai/v1-responses/0002.response.txt"),
     )
     .await;
     let screen = application
@@ -615,7 +623,7 @@ async fn user_reads_nonexistent_file() {
         .await;
     application.send_message("Read missing.txt using the read tool and report the result.");
     let first_request = receive_request_or_error(&mut requests, &mut application).await;
-    send_scenario_response(&first_request, "user_reads_nonexistent_file", 1).await;
+    send_scenario_response(&first_request, "read_nonexistent_file", 1).await;
     let second_request = receive_request_or_error(&mut requests, &mut application).await;
     let messages = second_request.body["messages"]
         .as_array()
@@ -660,7 +668,7 @@ async fn user_reads_nonexistent_file() {
                     .all(|expected| history.contains(expected))
         })
         .await;
-    send_scenario_response(&second_request, "user_reads_nonexistent_file", 2).await;
+    send_scenario_response(&second_request, "read_nonexistent_file", 2).await;
     let expected_responses: &[&str] = &["I attempted to read", "failed"];
     application
         .wait_for_screen(|screen| {
@@ -704,7 +712,7 @@ async fn user_asks_model_to_describe_image_with_one_word() {
             .expect("description is text")
             .contains("image")
     );
-    send_response_bytes(&first_request, include_str!("../fixtures/openai/tools/user_asks_model_to_describe_image_with_one_word/response-1.txt")).await;
+    send_response_bytes(&first_request, include_str!("../fixtures/ask_model_to_describe_image_with_one_word/openai/v1-responses/0001.response.txt")).await;
     let second_request = receive_request(&mut requests).await;
     let input = second_request.body["input"]
         .as_array()
@@ -746,7 +754,7 @@ async fn user_asks_model_to_describe_image_with_one_word() {
                 && history.contains("Read image file [image/png]")
         })
         .await;
-    send_response_bytes(&second_request, include_str!("../fixtures/openai/tools/user_asks_model_to_describe_image_with_one_word/response-2.txt")).await;
+    send_response_bytes(&second_request, include_str!("../fixtures/ask_model_to_describe_image_with_one_word/openai/v1-responses/0002.response.txt")).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Molecule"))
         .await;
@@ -828,7 +836,7 @@ async fn verify_converted_image(
 
 #[tokio::test]
 async fn user_asks_model_to_read_image_with_large_dimensions() {
-    verify_converted_image("tests/features/fixtures/mcp/blender/akira.png", "2560x1600", (2000, 1250), include_str!("../fixtures/openai/tools/user_asks_model_to_read_image_with_large_dimensions/response-1.txt"), include_str!("../fixtures/openai/tools/user_asks_model_to_read_image_with_large_dimensions/response-2.txt")).await;
+    verify_converted_image("tests/features/fixtures/akira_blockout/akira.png", "2560x1600", (2000, 1250), include_str!("../fixtures/ask_model_to_read_image_with_large_dimensions/openai/v1-responses/0001.response.txt"), include_str!("../fixtures/ask_model_to_read_image_with_large_dimensions/openai/v1-responses/0002.response.txt")).await;
 }
 
 #[tokio::test]
@@ -838,10 +846,10 @@ async fn user_asks_model_to_read_large_image_file() {
         "1999x1249",
         (1999, 1249),
         include_str!(
-            "../fixtures/openai/tools/user_asks_model_to_read_large_image_file/response-1.txt"
+            "../fixtures/ask_model_to_read_large_image_file/openai/v1-responses/0001.response.txt"
         ),
         include_str!(
-            "../fixtures/openai/tools/user_asks_model_to_read_large_image_file/response-2.txt"
+            "../fixtures/ask_model_to_read_large_image_file/openai/v1-responses/0002.response.txt"
         ),
     )
     .await;
@@ -864,7 +872,7 @@ async fn user_asks_model_to_read_oversized_image_file() {
     verify_image_limit_error(
         path,
         include_str!(
-            "../fixtures/openai/tools/user_asks_model_to_read_oversized_image_file/response-1.txt"
+            "../fixtures/ask_model_to_read_oversized_image_file/openai/v1-responses/0001.response.txt"
         ),
         "32 MiB",
     )
@@ -882,7 +890,7 @@ async fn user_asks_model_to_read_image_exceeding_dimension_limit() {
         .expect("image is saved");
     verify_image_limit_error(
         path,
-        include_str!("../fixtures/openai/tools/user_asks_model_to_read_image_exceeding_dimension_limit/response-1.txt"),
+        include_str!("../fixtures/ask_model_to_read_image_exceeding_dimension_limit/openai/v1-responses/0001.response.txt"),
         "8000 pixels",
     ).await;
     std::fs::remove_file(path).expect("image is removed");

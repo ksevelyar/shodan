@@ -29,10 +29,10 @@ fn benchmark_image_read(criterion: &mut Criterion) {
                     let application = support::build_test_app(home.path())
                         .with_arguments(&["--tools", "read"])
                         .run();
-                    application.send_message("Read tests/features/fixtures/mcp/blender/akira.png using the read tool and describe the image in one word.");
+                    application.send_message("Read tests/features/fixtures/akira_blockout/akira.png using the read tool and describe the image in one word.");
                     let first_request = receive_request(&mut requests).await;
                     let started = Instant::now();
-                    send_response_bytes(&first_request, include_str!("../tests/features/fixtures/openai/tools/user_asks_model_to_read_image_with_large_dimensions/response-1.txt")).await;
+                    send_response_bytes(&first_request, include_str!("../tests/features/fixtures/ask_model_to_read_image_with_large_dimensions/openai/v1-responses/0001.response.txt")).await;
                     let second_request = tokio::time::timeout(Duration::from_secs(60), requests.recv())
                         .await
                         .expect("the model receives the converted image within the benchmark timeout")

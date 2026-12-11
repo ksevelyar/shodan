@@ -1,9 +1,7 @@
-use std::path::Path;
-
 use crate::features::support::{
-    MockedMcp, RecordedProvider, build_app_snapshot, build_test_app, configure_blender_server,
-    get_project_session_path, read_screen, receive_request, send_recorded_response,
-    wait_for_session_unlock,
+    BLENDER_TOOLS_TRANSCRIPT, MockedMcp, RecordedProvider, build_app_snapshot, build_test_app,
+    configure_blender_server, get_project_session_path, read_screen, receive_request,
+    send_recorded_response, wait_for_session_unlock,
 };
 
 #[tokio::test]
@@ -18,9 +16,7 @@ async fn user_views_prompt_and_available_tools() {
         )
         .write()
         .expect("the application snapshot can be written");
-    let transcript = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/features/fixtures/openai/mcp/user_counts_available_tools/blender.jsonl");
-    let blender = MockedMcp::new(&transcript);
+    let blender = MockedMcp::new(std::path::Path::new(BLENDER_TOOLS_TRANSCRIPT));
     configure_blender_server(home.path(), blender.command());
     let mut application = build_test_app(home.path())
         .with_system_prompt("blender")

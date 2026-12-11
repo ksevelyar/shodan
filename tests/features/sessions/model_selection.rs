@@ -199,10 +199,10 @@ async fn user_selects_model_while_response_is_in_progress() {
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Qwen3.8-27B-UD-IQ4_XS"))
         .await;
-    super::super::support::send_scenario_response(&request, "user_reads_file", 1).await;
+    super::super::support::send_scenario_response(&request, "read_file", 1).await;
     let request = receive_request(&mut requests).await;
     assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
-    super::super::support::send_scenario_response(&request, "user_reads_file", 2).await;
+    super::super::support::send_scenario_response(&request, "read_file", 2).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;

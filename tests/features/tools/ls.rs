@@ -40,7 +40,7 @@ async fn user_lists_directory_with_many_entries() {
     let output = list_recorded_directory(
         "List the directory",
         include_str!(
-            "../fixtures/openai/tools/user_lists_directory_with_many_entries/response-1.txt"
+            "../fixtures/list_directory_with_many_entries/openai/v1-responses/0001.response.txt"
         ),
     )
     .await;
@@ -66,7 +66,7 @@ async fn user_lists_directory_with_long_entry_names() {
     let output = list_recorded_directory(
         "List the directory",
         include_str!(
-            "../fixtures/openai/tools/user_lists_directory_with_long_entry_names/response-1.txt"
+            "../fixtures/list_directory_with_long_entry_names/openai/v1-responses/0001.response.txt"
         ),
     )
     .await;
@@ -105,7 +105,7 @@ async fn user_lists_directory() {
         .await;
     application.send_message("List all entries in tests/features/fixtures/tools/user_lists_directory, including hidden entries, using the ls tool. Show the exact listing.");
     let first_request = receive_request_or_error(&mut requests, &mut application).await;
-    send_scenario_response(&first_request, "user_lists_directory", 1).await;
+    send_scenario_response(&first_request, "list_directory", 1).await;
     let second_request = receive_request_or_error(&mut requests, &mut application).await;
     let messages = second_request.body["messages"]
         .as_array()
@@ -151,7 +151,7 @@ async fn user_lists_directory() {
                     .all(|expected| history.contains(expected))
         })
         .await;
-    send_scenario_response(&second_request, "user_lists_directory", 2).await;
+    send_scenario_response(&second_request, "list_directory", 2).await;
     let expected_responses: &[&str] = &["Entries shown", ".settings", "notes.txt", "src/"];
     application
         .wait_for_screen(|screen| {
@@ -192,7 +192,7 @@ async fn user_lists_nonexistent_directory() {
         "List the directory missing-directory using the ls tool and report the result.",
     );
     let first_request = receive_request_or_error(&mut requests, &mut application).await;
-    send_scenario_response(&first_request, "user_lists_nonexistent_directory", 1).await;
+    send_scenario_response(&first_request, "list_nonexistent_directory", 1).await;
     let second_request = receive_request_or_error(&mut requests, &mut application).await;
     let messages = second_request.body["messages"]
         .as_array()
@@ -237,7 +237,7 @@ async fn user_lists_nonexistent_directory() {
                     .all(|expected| history.contains(expected))
         })
         .await;
-    send_scenario_response(&second_request, "user_lists_nonexistent_directory", 2).await;
+    send_scenario_response(&second_request, "list_nonexistent_directory", 2).await;
     let expected_responses: &[&str] = &["I attempted to list", "failed"];
     application
         .wait_for_screen(|screen| {

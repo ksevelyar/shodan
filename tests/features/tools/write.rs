@@ -21,7 +21,7 @@ async fn user_creates_file() {
     let request = super::super::support::receive_request(&mut requests).await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_creates_file/response-1.txt"),
+        include_str!("../fixtures/create_file/openai/v1-responses/0001.response.txt"),
     )
     .await;
     let request = super::super::support::receive_request(&mut requests).await;
@@ -35,7 +35,7 @@ async fn user_creates_file() {
         .await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_creates_file/response-2.txt"),
+        include_str!("../fixtures/create_file/openai/v1-responses/0002.response.txt"),
     )
     .await;
     application
@@ -70,7 +70,7 @@ async fn user_replaces_file() {
     let request = super::super::support::receive_request(&mut requests).await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_replaces_file/response-1.txt"),
+        include_str!("../fixtures/replace_file/openai/v1-responses/0001.response.txt"),
     )
     .await;
     let request = super::super::support::receive_request(&mut requests).await;
@@ -84,7 +84,7 @@ async fn user_replaces_file() {
         .await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_replaces_file/response-2.txt"),
+        include_str!("../fixtures/replace_file/openai/v1-responses/0002.response.txt"),
     )
     .await;
     application
@@ -119,7 +119,7 @@ async fn user_writes_to_invalid_path() {
     let request = super::super::support::receive_request(&mut requests).await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_writes_to_invalid_path/response-1.txt"),
+        include_str!("../fixtures/write_to_invalid_path/openai/v1-responses/0001.response.txt"),
     )
     .await;
     let request = super::super::support::receive_request(&mut requests).await;
@@ -133,7 +133,7 @@ async fn user_writes_to_invalid_path() {
         .await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_writes_to_invalid_path/response-2.txt"),
+        include_str!("../fixtures/write_to_invalid_path/openai/v1-responses/0002.response.txt"),
     )
     .await;
     application
@@ -196,7 +196,7 @@ async fn user_writes_source_file() {
     let request = super::super::support::receive_request(&mut requests).await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_writes_source_file/response-1.txt"),
+        include_str!("../fixtures/write_source_file/openai/v1-responses/0001.response.txt"),
     )
     .await;
     let request = super::super::support::receive_request(&mut requests).await;
@@ -210,7 +210,7 @@ async fn user_writes_source_file() {
         .await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_writes_source_file/response-2.txt"),
+        include_str!("../fixtures/write_source_file/openai/v1-responses/0002.response.txt"),
     )
     .await;
     application

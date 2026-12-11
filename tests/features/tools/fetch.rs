@@ -13,12 +13,16 @@ use super::super::support::{
 
 static WEB_SERVER: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-const JSON_CALL: &str = include_str!("../fixtures/openai/tools/fetch/json/0001.response.txt");
-const HTML_CALL: &str = include_str!("../fixtures/openai/tools/fetch/html/0001.response.txt");
-const MARKDOWN_CALL: &str = include_str!("../fixtures/openai/tools/fetch/openai/0001.response.txt");
-const IMAGE_CALL: &str = include_str!("../fixtures/openai/tools/fetch/image/0001.response.txt");
+const JSON_CALL: &str =
+    include_str!("../fixtures/fetch_json/openai/v1-responses/0001.response.txt");
+const HTML_CALL: &str =
+    include_str!("../fixtures/fetch_html/openai/v1-responses/0001.response.txt");
+const MARKDOWN_CALL: &str =
+    include_str!("../fixtures/fetch_openai/openai/v1-responses/0001.response.txt");
+const IMAGE_CALL: &str =
+    include_str!("../fixtures/fetch_image/openai/v1-responses/0001.response.txt");
 const UNAVAILABLE_CALL: &str =
-    include_str!("../fixtures/openai/tools/fetch/unavailable/0001.response.txt");
+    include_str!("../fixtures/fetch_unavailable/openai/v1-responses/0001.response.txt");
 
 async fn serve(content_type: &'static str, content: Vec<u8>) -> tokio::task::JoinHandle<()> {
     let router = Router::new().fallback(get(move || {
@@ -131,7 +135,7 @@ async fn user_fetches_json() {
         .await;
     send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/fetch/json/0002.response.txt"),
+        include_str!("../fixtures/fetch_json/openai/v1-responses/0002.response.txt"),
     )
     .await;
     application
@@ -170,7 +174,7 @@ async fn user_fetches_html() {
     assert!(result.contains("[the guide](http://127.0.0.1:18365/guide)"));
     send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/fetch/html/0002.response.txt"),
+        include_str!("../fixtures/fetch_html/openai/v1-responses/0002.response.txt"),
     )
     .await;
     application
@@ -183,7 +187,7 @@ async fn user_fetches_html() {
 #[tokio::test]
 async fn user_fetches_large_markdown_document() {
     let _guard = WEB_SERVER.lock().await;
-    let content = include_str!("../fixtures/openai/tools/fetch/openai/text.md");
+    let content = include_str!("../fixtures/fetch_openai/text.md");
     let server = serve("text/markdown; charset=utf-8", content.as_bytes().to_vec()).await;
     let (address, proxy_task) = proxy().await;
     let (provider_address, mut requests) = RecordedProvider::new().start_openai().await;
@@ -216,7 +220,7 @@ async fn user_fetches_large_markdown_document() {
         std::fs::read_to_string(&path).expect("the complete guide is saved"),
         content
     );
-    let recording = include_str!("../fixtures/openai/tools/fetch/openai/0002.response.txt")
+    let recording = include_str!("../fixtures/fetch_openai/openai/v1-responses/0002.response.txt")
         .replace("/tmp/shodan-fetch-YEYGpT", &path);
     send_response_bytes(&request, &recording).await;
     let request = receive_request(&mut requests).await;
@@ -228,7 +232,7 @@ async fn user_fetches_large_markdown_document() {
     );
     send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/fetch/openai/0003.response.txt"),
+        include_str!("../fixtures/fetch_openai/openai/v1-responses/0003.response.txt"),
     )
     .await;
     application
@@ -271,7 +275,7 @@ async fn user_fetches_image() {
         .to_str()
         .expect("the filename is text");
     uuid::Uuid::parse_str(filename).expect("the filename is a UUID");
-    let recording = include_str!("../fixtures/openai/tools/fetch/image/0002.response.txt")
+    let recording = include_str!("../fixtures/fetch_image/openai/v1-responses/0002.response.txt")
         .replace("/tmp/shodan-fetch-cg3jNo", &path);
     send_response_bytes(&request, &recording).await;
     let request = receive_request(&mut requests).await;
@@ -284,7 +288,7 @@ async fn user_fetches_image() {
     );
     send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/fetch/image/0003.response.txt"),
+        include_str!("../fixtures/fetch_image/openai/v1-responses/0003.response.txt"),
     )
     .await;
     application
@@ -319,7 +323,7 @@ async fn user_fetches_unavailable_webpage() {
     );
     send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/fetch/unavailable/0002.response.txt"),
+        include_str!("../fixtures/fetch_unavailable/openai/v1-responses/0002.response.txt"),
     )
     .await;
     application

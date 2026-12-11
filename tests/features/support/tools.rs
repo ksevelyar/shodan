@@ -6,8 +6,10 @@ pub async fn send_scenario_response(
     scenario: &str,
     response_number: usize,
 ) {
-    let directory = Path::new("tests/features/fixtures/llama/tools").join(scenario);
-    let path = directory.join(format!("response-{response_number}.txt"));
+    let path = Path::new("tests/features/fixtures")
+        .join(scenario)
+        .join("llama/v1-chat-completions")
+        .join(format!("{response_number:04}.response.txt"));
     let response =
         fs::read_to_string(&path).expect("the scenario has a recorded provider response");
     send_response_bytes(request, &response).await;

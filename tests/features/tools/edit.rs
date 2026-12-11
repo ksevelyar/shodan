@@ -44,7 +44,7 @@ async fn user_edits_file() {
     );
     send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_edits_file/response-1.txt"),
+        include_str!("../fixtures/edit_file/openai/v1-responses/0001.response.txt"),
     )
     .await;
     let request = receive_request(&mut requests).await;
@@ -56,7 +56,7 @@ async fn user_edits_file() {
         .await;
     send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_edits_file/response-2.txt"),
+        include_str!("../fixtures/edit_file/openai/v1-responses/0002.response.txt"),
     )
     .await;
     application
@@ -141,7 +141,9 @@ async fn user_edits_multiple_parts_of_file() {
     );
     send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_edits_multiple_parts_of_file/response-1.txt"),
+        include_str!(
+            "../fixtures/edit_multiple_parts_of_file/openai/v1-responses/0001.response.txt"
+        ),
     )
     .await;
     let request = receive_request(&mut requests).await;
@@ -155,7 +157,9 @@ async fn user_edits_multiple_parts_of_file() {
         .await;
     send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_edits_multiple_parts_of_file/response-2.txt"),
+        include_str!(
+            "../fixtures/edit_multiple_parts_of_file/openai/v1-responses/0002.response.txt"
+        ),
     )
     .await;
     application
@@ -195,7 +199,7 @@ async fn user_edits_nonexistent_file() {
     );
     send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_edits_nonexistent_file/response-1.txt"),
+        include_str!("../fixtures/edit_nonexistent_file/openai/v1-responses/0001.response.txt"),
     )
     .await;
     let request = receive_request(&mut requests).await;
@@ -207,7 +211,7 @@ async fn user_edits_nonexistent_file() {
         .await;
     send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_edits_nonexistent_file/response-2.txt"),
+        include_str!("../fixtures/edit_nonexistent_file/openai/v1-responses/0002.response.txt"),
     )
     .await;
     application
@@ -248,7 +252,7 @@ async fn user_edits_text_that_cannot_be_found() {
     send_response_bytes(
         &request,
         include_str!(
-            "../fixtures/openai/tools/user_edits_text_that_cannot_be_found/response-1.txt"
+            "../fixtures/edit_text_that_cannot_be_found/openai/v1-responses/0001.response.txt"
         ),
     )
     .await;
@@ -262,7 +266,7 @@ async fn user_edits_text_that_cannot_be_found() {
     send_response_bytes(
         &request,
         include_str!(
-            "../fixtures/openai/tools/user_edits_text_that_cannot_be_found/response-2.txt"
+            "../fixtures/edit_text_that_cannot_be_found/openai/v1-responses/0002.response.txt"
         ),
     )
     .await;
@@ -314,7 +318,7 @@ async fn user_edits_text_that_occurs_more_than_once() {
     send_response_bytes(
         &request,
         include_str!(
-            "../fixtures/openai/tools/user_edits_text_that_occurs_more_than_once/response-1.txt"
+            "../fixtures/edit_text_that_occurs_more_than_once/openai/v1-responses/0001.response.txt"
         ),
     )
     .await;
@@ -328,7 +332,7 @@ async fn user_edits_text_that_occurs_more_than_once() {
     send_response_bytes(
         &request,
         include_str!(
-            "../fixtures/openai/tools/user_edits_text_that_occurs_more_than_once/response-2.txt"
+            "../fixtures/edit_text_that_occurs_more_than_once/openai/v1-responses/0002.response.txt"
         ),
     )
     .await;
@@ -379,7 +383,9 @@ async fn user_requests_overlapping_changes() {
     );
     send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_requests_overlapping_changes/response-1.txt"),
+        include_str!(
+            "../fixtures/request_overlapping_changes/openai/v1-responses/0001.response.txt"
+        ),
     )
     .await;
     let request = receive_request(&mut requests).await;
@@ -391,7 +397,9 @@ async fn user_requests_overlapping_changes() {
         .await;
     send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_requests_overlapping_changes/response-2.txt"),
+        include_str!(
+            "../fixtures/request_overlapping_changes/openai/v1-responses/0002.response.txt"
+        ),
     )
     .await;
     application
@@ -439,7 +447,7 @@ async fn user_requests_changes_that_leave_file_unchanged() {
             .len(),
         1
     );
-    send_response_bytes(&request, include_str!("../fixtures/openai/tools/user_requests_changes_that_leave_file_unchanged/response-1.txt")).await;
+    send_response_bytes(&request, include_str!("../fixtures/request_changes_that_leave_file_unchanged/openai/v1-responses/0001.response.txt")).await;
     let request = receive_request(&mut requests).await;
     let output = super::super::support::get_tool_output(&request, "edit")
         .as_str()
@@ -447,7 +455,7 @@ async fn user_requests_changes_that_leave_file_unchanged() {
     let _screen = application
         .wait_for_screen(|screen| read_history(screen).contains("No changes made"))
         .await;
-    send_response_bytes(&request, include_str!("../fixtures/openai/tools/user_requests_changes_that_leave_file_unchanged/response-2.txt")).await;
+    send_response_bytes(&request, include_str!("../fixtures/request_changes_that_leave_file_unchanged/openai/v1-responses/0002.response.txt")).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("The edit made no changes"))
         .await;
@@ -496,7 +504,7 @@ async fn user_requests_change_alongside_invalid_change() {
     send_response_bytes(
         &request,
         include_str!(
-            "../fixtures/openai/tools/user_requests_change_alongside_invalid_change/response-1.txt"
+            "../fixtures/request_change_alongside_invalid_change/openai/v1-responses/0001.response.txt"
         ),
     )
     .await;
@@ -510,7 +518,7 @@ async fn user_requests_change_alongside_invalid_change() {
     send_response_bytes(
         &request,
         include_str!(
-            "../fixtures/openai/tools/user_requests_change_alongside_invalid_change/response-2.txt"
+            "../fixtures/request_change_alongside_invalid_change/openai/v1-responses/0002.response.txt"
         ),
     )
     .await;

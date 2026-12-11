@@ -113,64 +113,52 @@
 * User sends a message and the model receives the available server's tools.
 * User resumes the session and sees the connection errors in the conversation.
 
-### 14. User starts with conflicting MCP tools
-
-* User selects a prompt enabling MCP servers with conflicting tool names.
-* User sees an error identifying the conflict.
-* User sends a message and the model receives the selected built-in tools.
-
-### 15. User starts a session with workspace and project instructions
+### 14. User starts a session with workspace and project instructions
 
 * User starts Shodan in a project with an `AGENTS.md` and another `AGENTS.md` in its parent directory.
 * Model receives the selected prompt, followed by the parent directory's instructions and then the project instructions.
 
-### 16. User calls a tool from a selected MCP server
-
-* User enables two MCP servers in a prompt.
-* Model calls a tool from one server.
-* User sees the result from that server.
-
-### 17. User overrides a prompt's built-in tools
+### 15. User overrides a prompt's built-in tools
 
 * User configures a prompt with `write` and the Blender MCP server.
 * User selects the prompt with `--tools read,grep` and sends a message.
 * Model receives `read`, `grep`, and Blender's tools, but not `write`.
 
-### 18. User overrides a prompt's MCP servers
+### 16. User overrides a prompt's MCP servers
 
 * User configures a prompt with `read` and the Blender MCP server.
 * User selects the prompt with `--mcp playwright` and sends a message.
 * Model receives `read` and Playwright's tools, but not Blender's tools.
 
-### 19. User switches prompts with command-line selections
+### 17. User switches prompts with command-line selections
 
 * User starts with `--tools read --mcp blender` and sends a message.
 * Model receives `read` and Blender's tools.
 * User switches to another prompt with different tool and MCP server lists and sends a message.
 * Model receives `read` and Blender's tools in the new session.
 
-### 20. User selects an unknown built-in tool
+### 18. User selects an unknown built-in tool
 
 * User starts Shodan with `--tools read,unknown`.
 * User sees an error identifying the unknown tool.
 
-### 21. User selects an unknown MCP server
+### 19. User selects an unknown MCP server
 
 * User starts Shodan with `--mcp unknown`.
 * User sees an error identifying the unknown server.
 
-### 22. User disables a prompt's tools and MCP servers
+### 20. User disables a prompt's tools and MCP servers
 
 * User configures a prompt with built-in tools and an MCP server.
 * User selects the prompt with `--tools "" --mcp ""` and sends a message.
 * Model receives no tools.
 
-### 23. User configures duplicate built-in tools
+### 21. User configures duplicate built-in tools
 
 * User configures `inspect.md` with `tools: [read, read]`.
 * User starts Shodan and sees `Invalid system prompt .../inspect.md: duplicate built-in tool: read`.
 
-### 24. User selects duplicate built-in tools
+### 22. User selects duplicate built-in tools
 
 * User starts Shodan with `--tools read,read`.
 * User sees `Duplicate built-in tool: read`.

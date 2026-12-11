@@ -86,11 +86,11 @@ async fn user_records_openai_requests_and_responses() {
         .expect("Shodan starts");
     let first_request = receive_request(&mut requests).await;
     let first_response =
-        include_str!("fixtures/openai/tools/user_reads_source_file/response-1.txt");
+        include_str!("fixtures/read_source_file/openai/v1-responses/0001.response.txt");
     send_response_bytes(&first_request, first_response).await;
     let second_request = receive_request(&mut requests).await;
     let second_response =
-        include_str!("fixtures/openai/tools/user_reads_source_file/response-2.txt");
+        include_str!("fixtures/read_source_file/openai/v1-responses/0002.response.txt");
     send_response_bytes(&second_request, second_response).await;
     assert!(
         process
@@ -141,7 +141,7 @@ async fn user_records_session_in_custom_state_directory() {
         .expect("the directory is readable")
         .path();
     assert_recorded_exchange(
-        &recording.join("llama.cpp/v1-chat-completions"),
+        &recording.join("llama/v1-chat-completions"),
         "0001",
         &request,
         response,
@@ -181,8 +181,7 @@ async fn user_records_llama_request_and_response() {
             .status
             .success()
     );
-    let directory =
-        get_session_recording_directory(home.path()).join("llama.cpp/v1-chat-completions");
+    let directory = get_session_recording_directory(home.path()).join("llama/v1-chat-completions");
     assert_recorded_exchange(&directory, "0001", &request, response);
 }
 

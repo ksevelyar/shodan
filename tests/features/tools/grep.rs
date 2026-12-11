@@ -34,7 +34,7 @@ async fn user_searches_file_contents() {
     let request = super::super::support::receive_request(&mut requests).await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_searches_file_contents/response-1.txt"),
+        include_str!("../fixtures/search_file_contents/openai/v1-responses/0001.response.txt"),
     )
     .await;
     let request = super::super::support::receive_request(&mut requests).await;
@@ -48,7 +48,7 @@ async fn user_searches_file_contents() {
         .await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_searches_file_contents/response-2.txt"),
+        include_str!("../fixtures/search_file_contents/openai/v1-responses/0002.response.txt"),
     )
     .await;
     application
@@ -93,7 +93,7 @@ async fn user_searches_with_file_filter() {
     let request = super::super::support::receive_request(&mut requests).await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_searches_with_file_filter/response-1.txt"),
+        include_str!("../fixtures/search_with_file_filter/openai/v1-responses/0001.response.txt"),
     )
     .await;
     let request = super::super::support::receive_request(&mut requests).await;
@@ -107,7 +107,7 @@ async fn user_searches_with_file_filter() {
         .await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_searches_with_file_filter/response-2.txt"),
+        include_str!("../fixtures/search_with_file_filter/openai/v1-responses/0002.response.txt"),
     )
     .await;
     application
@@ -139,7 +139,7 @@ async fn user_searches_for_literal_text_without_regard_to_case() {
         .run();
     application.send_message("Use grep once to search target/search-scenarios/user_searches_for_literal_text_without_regard_to_case/notes.txt for literal text version 1.0 ignoring case. Report the result.");
     let request = super::super::support::receive_request(&mut requests).await;
-    super::super::support::send_response_bytes(&request, include_str!("../fixtures/openai/tools/user_searches_for_literal_text_without_regard_to_case/response-1.txt")).await;
+    super::super::support::send_response_bytes(&request, include_str!("../fixtures/search_for_literal_text_without_regard_to_case/openai/v1-responses/0001.response.txt")).await;
     let request = super::super::support::receive_request(&mut requests).await;
     let output = super::super::support::get_tool_output(&request, "grep")
         .as_str()
@@ -149,7 +149,7 @@ async fn user_searches_for_literal_text_without_regard_to_case() {
             super::super::support::read_history(screen).contains("notes.txt:1:Version 1.0")
         })
         .await;
-    super::super::support::send_response_bytes(&request, include_str!("../fixtures/openai/tools/user_searches_for_literal_text_without_regard_to_case/response-2.txt")).await;
+    super::super::support::send_response_bytes(&request, include_str!("../fixtures/search_for_literal_text_without_regard_to_case/openai/v1-responses/0002.response.txt")).await;
     application
         .wait_for_screen(|screen| super::super::support::read_bottom_line(screen).contains('⌛'))
         .await;
@@ -184,7 +184,7 @@ async fn user_searches_directory_with_ignored_files() {
     super::super::support::send_response_bytes(
         &request,
         include_str!(
-            "../fixtures/openai/tools/user_searches_directory_with_ignored_files/response-1.txt"
+            "../fixtures/search_directory_with_ignored_files/openai/v1-responses/0001.response.txt"
         ),
     )
     .await;
@@ -200,7 +200,7 @@ async fn user_searches_directory_with_ignored_files() {
     super::super::support::send_response_bytes(
         &request,
         include_str!(
-            "../fixtures/openai/tools/user_searches_directory_with_ignored_files/response-2.txt"
+            "../fixtures/search_directory_with_ignored_files/openai/v1-responses/0002.response.txt"
         ),
     )
     .await;
@@ -232,7 +232,9 @@ async fn user_sees_truncated_search_results() {
     let request = super::super::support::receive_request(&mut requests).await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_sees_truncated_search_results/response-1.txt"),
+        include_str!(
+            "../fixtures/see_truncated_search_results/openai/v1-responses/0001.response.txt"
+        ),
     )
     .await;
     let request = super::super::support::receive_request(&mut requests).await;
@@ -246,7 +248,9 @@ async fn user_sees_truncated_search_results() {
         .await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_sees_truncated_search_results/response-2.txt"),
+        include_str!(
+            "../fixtures/see_truncated_search_results/openai/v1-responses/0002.response.txt"
+        ),
     )
     .await;
     application
@@ -286,7 +290,7 @@ async fn user_limits_search_results() {
     let request = receive_request(&mut requests).await;
     send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_limits_search_results/response-1.txt"),
+        include_str!("../fixtures/limit_search_results/openai/v1-responses/0001.response.txt"),
     )
     .await;
     let request = receive_request(&mut requests).await;
@@ -307,7 +311,7 @@ async fn user_limits_search_results() {
     application.press_control_end();
     send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_limits_search_results/response-2.txt"),
+        include_str!("../fixtures/limit_search_results/openai/v1-responses/0002.response.txt"),
     )
     .await;
     application
@@ -341,7 +345,7 @@ async fn user_requests_more_than_default_search_results() {
     super::super::support::send_response_bytes(
         &request,
         include_str!(
-            "../fixtures/openai/tools/user_requests_more_than_default_search_results/response-1.txt"
+            "../fixtures/request_more_than_default_search_results/openai/v1-responses/0001.response.txt"
         ),
     )
     .await;
@@ -383,7 +387,7 @@ async fn user_sees_search_results_truncated_by_size() {
     super::super::support::send_response_bytes(
         &request,
         include_str!(
-            "../fixtures/openai/tools/user_sees_search_results_truncated_by_size/response-1.txt"
+            "../fixtures/see_search_results_truncated_by_size/openai/v1-responses/0001.response.txt"
         ),
     )
     .await;
@@ -417,7 +421,7 @@ async fn user_searches_with_no_matches() {
     let request = super::super::support::receive_request(&mut requests).await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_searches_with_no_matches/response-1.txt"),
+        include_str!("../fixtures/search_with_no_matches/openai/v1-responses/0001.response.txt"),
     )
     .await;
     let request = super::super::support::receive_request(&mut requests).await;
@@ -431,7 +435,7 @@ async fn user_searches_with_no_matches() {
         .await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_searches_with_no_matches/response-2.txt"),
+        include_str!("../fixtures/search_with_no_matches/openai/v1-responses/0002.response.txt"),
     )
     .await;
     application
@@ -461,7 +465,7 @@ async fn user_searches_invalid_path() {
     let request = super::super::support::receive_request(&mut requests).await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_searches_invalid_path/response-1.txt"),
+        include_str!("../fixtures/search_invalid_path/openai/v1-responses/0001.response.txt"),
     )
     .await;
     let request = super::super::support::receive_request(&mut requests).await;
@@ -475,7 +479,7 @@ async fn user_searches_invalid_path() {
         .await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_searches_invalid_path/response-2.txt"),
+        include_str!("../fixtures/search_invalid_path/openai/v1-responses/0002.response.txt"),
     )
     .await;
     application

@@ -3,7 +3,7 @@ use std::fs::File;
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 
-use serde_json::{Value, json};
+use serde_json::Value;
 
 type ReplayResult<T> = Result<T, Box<dyn std::error::Error>>;
 
@@ -20,38 +20,6 @@ fn send_message(message: &Value) -> ReplayResult<()> {
     serde_json::to_writer(&mut output, message)?;
     writeln!(output)?;
     output.flush()?;
-    Ok(())
-}
-
-fn replay_scene(recording: &[Value], request_path: &Path) -> ReplayResult<()> {
-    let mut request_file = File::create(request_path)?;
-    for line in io::stdin().lock().lines() {
-        let request: Value = serde_json::from_str(&line?)?;
-        serde_json::to_writer(&mut request_file, &request)?;
-        writeln!(request_file)?;
-        request_file.flush()?;
-        let method = request["method"].as_str().ok_or("Missing MCP method")?;
-        let response_index = match method {
-            "notifications/initialized" => continue,
-            "initialize" => 1,
-            "tools/list" => 4,
-            "tools/call" => {
-                if request["params"]["name"] != "get_scene_info"
-                    || request["params"]["arguments"] != json!({})
-                {
-                    return Err(format!("Unexpected MCP tool call: {request}").into());
-                }
-                6
-            }
-            _ => return Err(format!("Unexpected MCP request: {method}").into()),
-        };
-        let mut response = recording
-            .get(response_index)
-            .ok_or("Missing recorded response")?
-            .clone();
-        response["id"] = request.get("id").ok_or("Missing MCP request ID")?.clone();
-        send_message(&response)?;
-    }
     Ok(())
 }
 
@@ -135,26 +103,15 @@ impl TranscriptReplay<'_> {
 
 fn main() -> ReplayResult<()> {
     let mut arguments = std::env::args_os().skip(1);
-    let mode = arguments.next().ok_or("Missing replay mode")?;
     let recording_path = PathBuf::from(arguments.next().ok_or("Missing recording path")?);
-    let recording = read_recording(&recording_path)?;
-    if mode == "scene" {
-        let output_path = PathBuf::from(arguments.next().ok_or("Missing request path")?);
-        if arguments.next().is_some() {
-            return Err("Unexpected arguments".into());
-        }
-        replay_scene(&recording, &output_path)
-    } else if mode == "transcript" {
-        if arguments.next().is_some() {
-            return Err("Unexpected arguments".into());
-        }
-        TranscriptReplay {
-            recording: &recording,
-            position: 0,
-            identifiers: HashMap::new(),
-        }
-        .run()
-    } else {
-        Err("Unknown replay mode".into())
+    if arguments.next().is_some() {
+        return Err("Unexpected arguments".into());
     }
+    let recording = read_recording(&recording_path)?;
+    TranscriptReplay {
+        recording: &recording,
+        position: 0,
+        identifiers: HashMap::new(),
+    }
+    .run()
 }

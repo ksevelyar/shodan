@@ -9,21 +9,19 @@
 * User is informed when the MCP connection or a tool call fails.
 * When an enabled MCP server cannot connect, Shodan continues without that server.
 * The terminal remains clean when the MCP server writes diagnostic messages.
-* User can record MCP interactions with `--record` and is informed when recording fails.
 
 ## User scenarios
 
-### 1. User creates a character model from a reference image
+### 1. User creates a character blockout from a reference image
 
-* User starts Blender with the MCP for Blender add-on connected.
-* User asks: "Create a low-poly 3D character model in Blender of the person wearing the pink jacket in `tests/features/fixtures/mcp/blender/akira.png`, using the image as a reference. Optimize the model for use in a 3D game, with a compact mesh and a recognizable silhouette, outfit, and jacket emblem. Interpret details that aren’t visible in the reference.
+1. User starts Blender with the Blender MCP add-on connected.
+2. User asks:
 
-  Save the model as a `.blend` file and a preview as a `.png` file in `/tmp/shodan/`, and report both file paths."
-* User sees tool calls and their results as Shodan creates the model and preview.
-* User sees the preview image’s dimensions and accompanying text in the conversation.
-* Shodan saves both files and reports their paths.
+   > Create a low-poly blockout of the character in `tests/features/fixtures/akira_blockout/akira.png` using three colors.
+   >
+   > When finished, save the model as a `.blend` file and a preview as a `.png` file in `/tmp/shodan/`. Focus Blender on the character’s silhouette, show me the Blender viewport as a PNG limited to 256 KiB, and report both file paths. Do not apply the size limit to the saved preview file.
 
-### 2. User records MCP interactions
-
-* User starts Shodan with `--record` and uses connected MCP tools.
-* Shodan saves the connection's MCP messages in order under the session directory, including their directions and complete contents.
+3. User sees the reference image read and the Blender tool calls and results.
+4. Blender is focused on the character’s silhouette.
+5. The model and preview are saved in `/tmp/shodan/`.
+6. User sees both file paths in the response.

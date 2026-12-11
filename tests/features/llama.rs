@@ -48,11 +48,11 @@ async fn user_aborts_running_command() {
     let (address, mut requests) = RecordedProvider::new()
         .mock_stream(
             "Inkling-2-Mini-UD-IQ3_XXS",
-            "tests/features/fixtures/llama/tools/user_aborts_running_command/response-1.txt",
+            "tests/features/fixtures/abort_running_command/llama/v1-chat-completions/0001.response.txt",
         )
         .mock_stream(
             "Inkling-2-Mini-UD-IQ3_XXS",
-            "tests/features/fixtures/llama/tools/user_aborts_running_command/response-2.txt",
+            "tests/features/fixtures/abort_running_command/llama/v1-chat-completions/0002.response.txt",
         )
         .start()
         .await;

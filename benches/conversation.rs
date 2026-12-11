@@ -9,7 +9,8 @@ use std::{
 use criterion::Criterion;
 use crossterm::event::{MouseButton, MouseEventKind};
 use support::{
-    TestApplication, build_app_snapshot, build_test_app, get_project_session_path, read_screen,
+    BLENDER_TOOLS_TRANSCRIPT, MockedMcp, TestApplication, build_app_snapshot, build_test_app,
+    configure_blender_server, get_project_session_path, read_screen,
 };
 
 async fn run_restored_history(home: &Path) -> TestApplication {
@@ -19,7 +20,7 @@ async fn run_restored_history(home: &Path) -> TestApplication {
     let frame = application.wait_for_next_frame().await;
     let screen = read_screen(&frame);
     assert!(
-        screen.contains("expand_recorded_image"),
+        screen.contains("akira_preview.png"),
         "the restored response appears in the first frame: {screen}"
     );
     application
@@ -28,15 +29,15 @@ async fn run_restored_history(home: &Path) -> TestApplication {
 fn prepare_history() -> tempfile::TempDir {
     let home = tempfile::tempdir().expect("the benchmark home can be created");
     build_app_snapshot(home.path())
-        .build_openrouter("http://127.0.0.1:1")
+        .build_openai("http://127.0.0.1:1")
         .build_file(
             get_project_session_path("26-01-01_00-00-00-000.jsonl"),
-            include_str!(
-                "../tests/features/fixtures/sessions/user_asks_model_to_shrink_fixtures.jsonl"
-            ),
+            include_str!("../tests/features/fixtures/akira_blockout/session.jsonl"),
         )
         .write()
         .expect("the benchmark snapshot can be written");
+    let blender = MockedMcp::new(Path::new(BLENDER_TOOLS_TRANSCRIPT));
+    configure_blender_server(home.path(), blender.command());
     home
 }
 

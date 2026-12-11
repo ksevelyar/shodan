@@ -20,15 +20,18 @@ replace = "## {{version}}"
 [lib]
 test = false
 doctest = false
+bench = false
 
 [[bin]]
 name = "shdn"
 test = false
+bench = false
 
 [[bin]]
 name = "mock-mcp-server"
 path = "tests/features/support/mocked_mcp_server.rs"
 test = false
+bench = false
 required-features = ["behavioural-tests"]
 
 [features]

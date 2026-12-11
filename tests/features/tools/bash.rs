@@ -11,7 +11,9 @@ fn inkling_server() -> RecordedProvider {
 }
 
 fn tool_scenario_stream(scenario: &str, response_number: usize) -> String {
-    format!("tests/features/fixtures/llama/tools/{scenario}/response-{response_number}.txt")
+    format!(
+        "tests/features/fixtures/{scenario}/llama/v1-chat-completions/{response_number:04}.response.txt"
+    )
 }
 
 fn assert_command_and_result_are_visible(screen: &ratatui::buffer::Buffer) {
@@ -67,7 +69,7 @@ async fn user_reads_full_command_output() {
     let request = super::super::support::receive_request(&mut requests).await;
     send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_reads_full_command_output/response-1.txt"),
+        include_str!("../fixtures/read_full_command_output/openai/v1-responses/0001.response.txt"),
     )
     .await;
     let request = super::super::support::receive_request(&mut requests).await;
@@ -115,7 +117,7 @@ async fn user_reads_end_of_long_command_output() {
     send_response_bytes(
         &request,
         include_str!(
-            "../fixtures/openai/tools/user_reads_end_of_long_command_output/response-1.txt"
+            "../fixtures/read_end_of_long_command_output/openai/v1-responses/0001.response.txt"
         ),
     )
     .await;
@@ -155,7 +157,7 @@ async fn user_runs_command() {
     let (address, mut requests) = inkling_server()
         .mock_stream(
             "Inkling-2-Mini-UD-IQ3_XXS",
-            &tool_scenario_stream("user_runs_command", 1),
+            &tool_scenario_stream("run_command", 1),
         )
         .start()
         .await;
@@ -220,7 +222,7 @@ async fn user_runs_command() {
     assert!(tool_content.contains("hello"), "{tool_content}");
     send_response_bytes(
         &second_request,
-        include_str!("../fixtures/llama/tools/user_runs_command/response-2.txt"),
+        include_str!("../fixtures/run_command/llama/v1-chat-completions/0002.response.txt"),
     )
     .await;
     application
@@ -263,7 +265,9 @@ async fn user_reads_colored_output_from_failed_command() {
     let request = super::super::support::receive_request(&mut requests).await;
     send_response_bytes(
         &request,
-        include_str!("../fixtures/llama/tools/user_is_informed_when_command_fails/response-1.txt"),
+        include_str!(
+            "../fixtures/is_informed_when_command_fails/llama/v1-chat-completions/0001.response.txt"
+        ),
     )
     .await;
     let request = super::super::support::receive_request(&mut requests).await;
@@ -282,7 +286,9 @@ async fn user_reads_colored_output_from_failed_command() {
     );
     send_response_bytes(
         &request,
-        include_str!("../fixtures/llama/tools/user_is_informed_when_command_fails/response-2.txt"),
+        include_str!(
+            "../fixtures/is_informed_when_command_fails/llama/v1-chat-completions/0002.response.txt"
+        ),
     )
     .await;
     let output = process.wait_with_output().await.expect("Shodan exits");
@@ -332,7 +338,7 @@ async fn user_reads_colored_unicode_command_output() {
     let request = super::super::support::receive_request(&mut requests).await;
     send_response_bytes(
         &request,
-        include_str!("../fixtures/llama/tools/user_runs_command/response-1.txt"),
+        include_str!("../fixtures/run_command/llama/v1-chat-completions/0001.response.txt"),
     )
     .await;
     let request = super::super::support::receive_request(&mut requests).await;
@@ -348,7 +354,7 @@ async fn user_reads_colored_unicode_command_output() {
     assert_eq!(result, "hello e\u{301} 👩\u{200d}💻\n");
     send_response_bytes(
         &request,
-        include_str!("../fixtures/llama/tools/user_runs_command/response-2.txt"),
+        include_str!("../fixtures/run_command/llama/v1-chat-completions/0002.response.txt"),
     )
     .await;
     let output = process.wait_with_output().await.expect("Shodan exits");
@@ -409,11 +415,11 @@ async fn user_is_informed_when_command_fails() {
     let (address, mut requests) = inkling_server()
         .mock_stream(
             "Inkling-2-Mini-UD-IQ3_XXS",
-            &tool_scenario_stream("user_is_informed_when_command_fails", 1),
+            &tool_scenario_stream("is_informed_when_command_fails", 1),
         )
         .mock_stream(
             "Inkling-2-Mini-UD-IQ3_XXS",
-            &tool_scenario_stream("user_is_informed_when_command_fails", 2),
+            &tool_scenario_stream("is_informed_when_command_fails", 2),
         )
         .start()
         .await;

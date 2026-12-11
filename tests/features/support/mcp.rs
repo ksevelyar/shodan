@@ -15,36 +15,10 @@ pub fn configure_blender_server(home: &Path, command: impl AsRef<[String]>) {
     .expect("settings can be written");
 }
 
-pub struct MockedBlenderMcp {
-    request_path: PathBuf,
-}
-
-impl MockedBlenderMcp {
-    pub fn new(directory: &Path) -> Self {
-        Self {
-            request_path: directory.join("blender-mcp-requests.jsonl"),
-        }
-    }
-
-    pub fn command(&self) -> Vec<String> {
-        let fixtures =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/features/fixtures/mcp/blender");
-        vec![
-            env!("CARGO_BIN_EXE_mock-mcp-server").to_owned(),
-            "scene".to_owned(),
-            fixtures.join("get-scene-info.jsonl").display().to_string(),
-            self.request_path.display().to_string(),
-        ]
-    }
-
-    pub fn received_requests(&self) -> Vec<Value> {
-        std::fs::read_to_string(&self.request_path)
-            .expect("MCP requests are recorded")
-            .lines()
-            .map(|line| serde_json::from_str(line).expect("MCP request is valid JSON"))
-            .collect()
-    }
-}
+pub const BLENDER_TOOLS_TRANSCRIPT: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/features/fixtures/blender_tools/mcp/blender/connection.jsonl"
+);
 
 pub struct MockedMcp {
     transcript_path: PathBuf,
@@ -60,7 +34,6 @@ impl MockedMcp {
     pub fn command(&self) -> Vec<String> {
         vec![
             env!("CARGO_BIN_EXE_mock-mcp-server").to_owned(),
-            "transcript".to_owned(),
             self.transcript_path.display().to_string(),
         ]
     }

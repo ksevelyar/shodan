@@ -646,7 +646,8 @@ async fn user_aborts_tool_call_response() {
     let prompt = "List all entries in tests/features/fixtures/tools/user_lists_directory, including hidden entries, using the ls tool. Show the exact listing.";
     application.send_message(prompt);
     let first_request = receive_request_or_error(&mut requests, &mut application).await;
-    let response = include_str!("fixtures/llama/tools/user_lists_directory/response-1.txt");
+    let response =
+        include_str!("fixtures/list_directory/llama/v1-chat-completions/0001.response.txt");
     let call_start = response
         .find("\"tool_calls\"")
         .expect("the recorded response contains a tool call");
@@ -668,8 +669,7 @@ async fn user_aborts_tool_call_response() {
         &second_request,
         &[("system", ""), ("user", prompt), ("user", next_prompt)],
     );
-    super::support::send_scenario_response(&second_request, "user_aborts_tool_call_response", 2)
-        .await;
+    super::support::send_scenario_response(&second_request, "abort_tool_call_response", 2).await;
     application
         .wait_for_screen(|screen| read_screen(screen).contains("Hello"))
         .await;
@@ -711,7 +711,7 @@ async fn user_watches_model_thinking() {
         .await;
     application.send_message("Read tests/features/fixtures/tools/user_reads_file/greeting.txt using the read tool and show its exact contents.");
     let first_request = receive_request_or_error(&mut requests, &mut application).await;
-    let response = include_str!("fixtures/llama/tools/user_reads_file/response-1.txt");
+    let response = include_str!("fixtures/read_file/llama/v1-chat-completions/0001.response.txt");
     let thinking_end = response
         .find("\"reasoning_content\":\" asking\"")
         .expect("the recorded response contains the model's thinking");
@@ -749,7 +749,7 @@ async fn user_watches_model_thinking() {
     }
     send_response_bytes(&first_request, &response[thinking_end..]).await;
     let second_request = receive_request_or_error(&mut requests, &mut application).await;
-    super::support::send_scenario_response(&second_request, "user_reads_file", 2).await;
+    super::support::send_scenario_response(&second_request, "read_file", 2).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Hello, Shodan!"))
         .await;

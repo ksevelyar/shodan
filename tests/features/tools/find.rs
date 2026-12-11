@@ -24,7 +24,7 @@ async fn user_finds_many_paths() {
     let request = super::super::support::receive_request(&mut requests).await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_finds_many_paths/response-1.txt"),
+        include_str!("../fixtures/find_many_paths/openai/v1-responses/0001.response.txt"),
     )
     .await;
     let request = super::super::support::receive_request(&mut requests).await;
@@ -62,7 +62,7 @@ async fn user_finds_files() {
     let request = super::super::support::receive_request(&mut requests).await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_finds_files/response-1.txt"),
+        include_str!("../fixtures/find_files/openai/v1-responses/0001.response.txt"),
     )
     .await;
     let request = super::super::support::receive_request(&mut requests).await;
@@ -76,7 +76,7 @@ async fn user_finds_files() {
         .await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_finds_files/response-2.txt"),
+        include_str!("../fixtures/find_files/openai/v1-responses/0002.response.txt"),
     )
     .await;
     application
@@ -110,7 +110,7 @@ async fn user_finds_hidden_entries() {
     let request = super::super::support::receive_request(&mut requests).await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_finds_hidden_entries/response-1.txt"),
+        include_str!("../fixtures/find_hidden_entries/openai/v1-responses/0001.response.txt"),
     )
     .await;
     let request = super::super::support::receive_request(&mut requests).await;
@@ -122,7 +122,7 @@ async fn user_finds_hidden_entries() {
         .await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_finds_hidden_entries/response-2.txt"),
+        include_str!("../fixtures/find_hidden_entries/openai/v1-responses/0002.response.txt"),
     )
     .await;
     application
@@ -153,7 +153,7 @@ async fn user_finds_directory() {
     let request = super::super::support::receive_request(&mut requests).await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_finds_directory/response-1.txt"),
+        include_str!("../fixtures/find_directory/openai/v1-responses/0001.response.txt"),
     )
     .await;
     let request = super::super::support::receive_request(&mut requests).await;
@@ -165,7 +165,7 @@ async fn user_finds_directory() {
         .await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_finds_directory/response-2.txt"),
+        include_str!("../fixtures/find_directory/openai/v1-responses/0002.response.txt"),
     )
     .await;
     application
@@ -199,7 +199,7 @@ async fn user_limits_results() {
     let request = super::super::support::receive_request(&mut requests).await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_limits_results/response-1.txt"),
+        include_str!("../fixtures/limit_results/openai/v1-responses/0001.response.txt"),
     )
     .await;
     let request = super::super::support::receive_request(&mut requests).await;
@@ -213,7 +213,7 @@ async fn user_limits_results() {
         .await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_limits_results/response-2.txt"),
+        include_str!("../fixtures/limit_results/openai/v1-responses/0002.response.txt"),
     )
     .await;
     application
@@ -247,7 +247,7 @@ async fn user_finds_no_matching_paths() {
     let request = super::super::support::receive_request(&mut requests).await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_finds_no_matching_paths/response-1.txt"),
+        include_str!("../fixtures/find_no_matching_paths/openai/v1-responses/0001.response.txt"),
     )
     .await;
     let request = super::super::support::receive_request(&mut requests).await;
@@ -261,7 +261,7 @@ async fn user_finds_no_matching_paths() {
         .await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_finds_no_matching_paths/response-2.txt"),
+        include_str!("../fixtures/find_no_matching_paths/openai/v1-responses/0002.response.txt"),
     )
     .await;
     application
@@ -291,7 +291,7 @@ async fn user_searches_invalid_directory() {
     let request = super::super::support::receive_request(&mut requests).await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_searches_invalid_directory/response-1.txt"),
+        include_str!("../fixtures/search_invalid_directory/openai/v1-responses/0001.response.txt"),
     )
     .await;
     let request = super::super::support::receive_request(&mut requests).await;
@@ -305,7 +305,7 @@ async fn user_searches_invalid_directory() {
         .await;
     super::super::support::send_response_bytes(
         &request,
-        include_str!("../fixtures/openai/tools/user_searches_invalid_directory/response-2.txt"),
+        include_str!("../fixtures/search_invalid_directory/openai/v1-responses/0002.response.txt"),
     )
     .await;
     application
