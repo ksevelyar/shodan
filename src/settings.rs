@@ -1,7 +1,9 @@
 mod hotkeys;
 mod system_prompts;
 
-pub(crate) use hotkeys::{ApplicationAction, Command, Hotkey, Hotkeys, InterfaceAction};
+pub(crate) use hotkeys::{
+    ApplicationAction, CONFIGURED_HOTKEY_DESCRIPTION, Command, Hotkey, Hotkeys, InterfaceAction,
+};
 pub(crate) use system_prompts::{SystemPrompt, SystemPrompts};
 
 use std::{

@@ -24,11 +24,27 @@ fn user_views_command_line_help() {
     assert!(help.contains("--session cannot be combined with --system-prompt, --tools, or --mcp:"));
     assert!(help.contains("changing these selections would cause a cache miss"));
     assert!(help.contains("ask the model to summarize it, and start a new session"));
+    assert!(
+        help.lines()
+            .any(|line| line.contains("Ctrl+S") && line.contains("Insert handoff template"))
+    );
+    for line in help.lines().skip_while(|line| *line != "Hotkeys:").skip(1) {
+        let (_, description) = line
+            .trim_start()
+            .split_once("  ")
+            .expect("a hotkey has a description");
+        assert!(
+            description.trim_start().starts_with(char::is_uppercase),
+            "{line}"
+        );
+    }
     for hotkey in [
         "Enter",
         "Shift+Enter",
         "Escape",
         "Ctrl+C",
+        "Ctrl+H",
+        "Toggle help",
         "Tab",
         "Ctrl+S",
         "Ctrl+R",
@@ -36,10 +52,13 @@ fn user_views_command_line_help() {
         "Ctrl+L",
         "Ctrl+Space",
         "Configured hotkey",
-        "Page Up / Page Down",
+        "Page Up",
+        "Page Down",
         "Ctrl+End",
-        "Left / Right",
-        "Up / Down",
+        "Left",
+        "Right",
+        "Up",
+        "Down",
         "Backspace",
     ] {
         assert!(help.contains(hotkey), "help includes {hotkey}");
@@ -301,7 +320,27 @@ fn user_assigns_hotkey_reserved_for_exit() {
         error.contains("reserved")
             && error.contains("ctrl+c")
             && error.contains("llama/model")
-            && error.contains("exit"),
+            && error.contains("Exit"),
+        "{error}"
+    );
+}
+
+#[test]
+fn user_assigns_hotkey_reserved_for_help() {
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
+            "default_provider": "llama",
+            "providers": {"llama": {"address": "http://localhost:8080", "default_model": "model", "models": [{"name": "model", "hotkey": "ctrl+h"}]}}
+        }))
+        .write()
+        .expect("the application snapshot can be written");
+    let Err(error) = build_settings(home.path().to_owned(), Vec::new()) else {
+        panic!("reserved hotkey must fail");
+    };
+    let error = error.to_string();
+    assert!(
+        error.contains("reserved") && error.contains("ctrl+h") && error.contains("Toggle help"),
         "{error}"
     );
 }

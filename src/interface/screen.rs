@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::{collections::HashSet, fmt::Write};
 
 use crossterm::event::MouseEvent;
 use ratatui::{
@@ -11,6 +11,7 @@ use ratatui::{
 use super::{
     conversation::FormattedMessages,
     input::Input,
+    markdown::format_markdown,
     selection::{
         ScreenSelection, Viewport, begin_selection, draw_selection, get_clicked_row,
         take_selected_text, update_selection,
@@ -18,10 +19,23 @@ use super::{
     status,
     theme::Palette,
 };
-use crate::sessions::{Message, Session};
+use crate::{
+    sessions::{Message, Session},
+    settings::{ApplicationAction, Command, Hotkeys, InterfaceAction},
+};
+
+#[derive(Default)]
+pub(super) enum View {
+    #[default]
+    Conversation,
+    Help,
+}
 
 pub(super) struct Screen {
     pub(super) input: Input,
+    pub(super) view: View,
+    pub(super) help_scroll: usize,
+    pub(super) maximum_help_scroll: usize,
     error: Option<String>,
     scroll_from_bottom: usize,
     maximum_scroll: usize,
@@ -36,6 +50,9 @@ impl Default for Screen {
     fn default() -> Self {
         Self {
             input: Input::default(),
+            view: View::default(),
+            help_scroll: 0,
+            maximum_help_scroll: 0,
             error: None,
             scroll_from_bottom: usize::MAX,
             maximum_scroll: 0,
@@ -144,13 +161,17 @@ pub(super) fn scroll_down(screen: &mut Screen, lines: usize) {
 }
 
 pub(super) fn is_selection_dragging(screen: &Screen) -> bool {
-    screen
-        .selection
-        .as_ref()
-        .is_some_and(|selection| selection.drag_pointer.is_some())
+    matches!(screen.view, View::Conversation)
+        && screen
+            .selection
+            .as_ref()
+            .is_some_and(|selection| selection.drag_pointer.is_some())
 }
 
 pub(super) fn advance_selection_scroll(screen: &mut Screen) {
+    if matches!(screen.view, View::Help) {
+        return;
+    }
     let Some(mouse) = screen
         .selection
         .as_ref()
@@ -221,12 +242,12 @@ pub(super) fn draw_screen(
     providers: &crate::providers::Providers,
     mcp_tool_count: usize,
     response_started: Option<tokio::time::Instant>,
+    hotkeys: &Hotkeys,
 ) {
     if screen.area != frame.area() {
         screen.selection = None;
         screen.area = frame.area();
     }
-    let formatted_messages = &mut screen.formatted_messages;
     frame.render_widget(
         Block::default().style(
             Style::default()
@@ -235,6 +256,30 @@ pub(super) fn draw_screen(
         ),
         frame.area(),
     );
+    match screen.view {
+        View::Conversation => {
+            draw_conversation(
+                frame,
+                screen,
+                session,
+                providers,
+                mcp_tool_count,
+                response_started,
+            );
+        }
+        View::Help => draw_help(frame, screen, hotkeys),
+    }
+}
+
+fn draw_conversation(
+    frame: &mut Frame<'_>,
+    screen: &mut Screen,
+    session: &Session,
+    providers: &crate::providers::Providers,
+    mcp_tool_count: usize,
+    response_started: Option<tokio::time::Instant>,
+) {
+    let formatted_messages = &mut screen.formatted_messages;
     let input_height = screen
         .input
         .get_height(frame.area().width, frame.area().height);
@@ -316,4 +361,76 @@ pub(super) fn draw_screen(
         viewport.start,
         viewport.conversation_height,
     );
+}
+
+fn format_help(hotkeys: &Hotkeys) -> String {
+    let mut builtin = String::new();
+    let mut prompts = String::new();
+    let mut models = String::new();
+    let mut bindings = hotkeys.get_bindings();
+    bindings.sort_by_key(|(_, command)| {
+        !matches!(command, Command::Interface(InterfaceAction::ToggleHelp))
+    });
+    for (key, command) in bindings {
+        let section = match command {
+            Command::Application(ApplicationAction::SelectPrompt { .. }) => &mut prompts,
+            Command::Application(ApplicationAction::SelectModel { .. }) => &mut models,
+            _ => &mut builtin,
+        };
+        let instruction = if matches!(command, Command::Interface(InterfaceAction::ToggleHelp)) {
+            ". Use this to exit this screen."
+        } else {
+            ""
+        };
+        writeln!(section, "| `{key}` | {command}{instruction} |")
+            .expect("writing to a string succeeds");
+    }
+    format!(
+        "## Builtin
+| Hotkey | Action |
+| --- | --- |
+{builtin}
+## Prompts
+| Hotkey | Action |
+| --- | --- |
+{prompts}
+## Models
+| Hotkey | Action |
+| --- | --- |
+{models}"
+    )
+}
+
+fn draw_help(frame: &mut Frame<'_>, screen: &mut Screen, hotkeys: &Hotkeys) {
+    let area = frame.area();
+    let lines = format_markdown(
+        &format_help(hotkeys),
+        Style::default(),
+        usize::from(area.width).max(1),
+        Color::Cyan,
+    );
+    let height = usize::from(area.height);
+    screen.maximum_help_scroll = lines.len().saturating_sub(height);
+    screen.help_scroll = screen.help_scroll.min(screen.maximum_help_scroll);
+    let visible = lines
+        .iter()
+        .skip(screen.help_scroll)
+        .take(height)
+        .cloned()
+        .collect::<Vec<_>>();
+    let width = visible
+        .iter()
+        .map(ratatui::text::Line::width)
+        .max()
+        .unwrap_or_default()
+        .min(usize::from(area.width));
+    let width = u16::try_from(width).expect("help width fits in the terminal");
+    let height = u16::try_from(visible.len()).expect("help height fits in the terminal");
+    let target = Rect::new(
+        area.x + (area.width - width) / 2,
+        area.y + (area.height - height) / 2,
+        width,
+        height,
+    );
+    frame.render_widget(Paragraph::new(visible), target);
 }

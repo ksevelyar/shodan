@@ -12,7 +12,7 @@ mod theme;
 use screen::Screen;
 use terminal::Console;
 
-use std::io;
+use std::{fmt::Write, io};
 
 use crossterm::event::{Event, KeyEvent, KeyEventKind, MouseEvent};
 use futures_util::{Stream, StreamExt};
@@ -21,10 +21,24 @@ use ratatui::backend::Backend;
 use crate::{
     application::ApplicationError,
     sessions::{Message, Session},
-    settings::ApplicationAction,
+    settings::{ApplicationAction, CONFIGURED_HOTKEY_DESCRIPTION, Hotkeys},
 };
 
 pub(crate) use clipboard::copy_to_clipboard;
+
+pub fn format_command_line_hotkeys() -> String {
+    let mut output = String::from("Hotkeys:\n");
+    for (key, command) in Hotkeys::default().get_bindings() {
+        writeln!(output, "  {key:<26}  {command}").expect("writing to a string succeeds");
+    }
+    write!(
+        output,
+        "  {:<26}  {CONFIGURED_HOTKEY_DESCRIPTION}",
+        "Configured hotkey"
+    )
+    .expect("writing to a string succeeds");
+    output
+}
 
 #[derive(Clone, Copy)]
 pub enum TerminalMode {
@@ -73,6 +87,7 @@ pub(crate) fn draw<BackendType: Backend, EventSource>(
     providers: &crate::providers::Providers,
     mcp_tool_count: usize,
     response_started: Option<tokio::time::Instant>,
+    hotkeys: &crate::settings::Hotkeys,
 ) -> Result<(), ApplicationError>
 where
     BackendType::Error: Send + Sync + 'static,
@@ -86,6 +101,7 @@ where
             providers,
             mcp_tool_count,
             response_started,
+            hotkeys,
         );
     })?;
     if let Some(text) = screen.take_selected_text()
@@ -213,8 +229,15 @@ pub(crate) fn handle_input<BackendType: Backend, EventSource>(
     input: InterfaceInput,
     messages: &[Message],
     hotkeys: &crate::settings::Hotkeys,
+    conversation: bool,
 ) -> Option<ApplicationAction> {
-    controls::handle_input(&mut interface.screen, input, messages, hotkeys)
+    controls::handle_input(
+        &mut interface.screen,
+        input,
+        messages,
+        hotkeys,
+        conversation,
+    )
 }
 
 pub(crate) fn is_selection_dragging<BackendType: Backend, EventSource>(

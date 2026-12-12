@@ -89,7 +89,12 @@ fn highlight_list_marker(content: &str, range: Range<usize>, styles: &mut [Style
     }
 }
 
-fn format_table(rows: &[Vec<&str>], base_style: Style, width: usize) -> Vec<Line<'static>> {
+fn format_table(
+    rows: &[Vec<&str>],
+    base_style: Style,
+    width: usize,
+    code_color: Color,
+) -> Vec<Line<'static>> {
     let column_count = rows.first().map_or(0, Vec::len);
     if column_count == 0 {
         return Vec::new();
@@ -101,7 +106,7 @@ fn format_table(rows: &[Vec<&str>], base_style: Style, width: usize) -> Vec<Line
     let mut column_widths = vec![1; column_count];
     for row in rows {
         for (column, cell) in row.iter().enumerate().take(column_count) {
-            let lines = format_plain_markdown(cell.trim(), cell_style, usize::MAX);
+            let lines = format_plain_markdown(cell.trim(), cell_style, usize::MAX, code_color);
             let cell_width = lines.iter().map(Line::width).max().unwrap_or_default();
             column_widths[column] = column_widths[column].max(cell_width);
         }
@@ -111,7 +116,7 @@ fn format_table(rows: &[Vec<&str>], base_style: Style, width: usize) -> Vec<Line
         return rows
             .iter()
             .flat_map(|row| row.iter())
-            .flat_map(|cell| format_markdown(cell.trim(), base_style, width.max(1)))
+            .flat_map(|cell| format_markdown(cell.trim(), base_style, width.max(1), code_color))
             .collect();
     }
     while column_widths.iter().sum::<usize>() + spacing > width {
@@ -131,6 +136,7 @@ fn format_table(rows: &[Vec<&str>], base_style: Style, width: usize) -> Vec<Line
                     row.get(column).copied().unwrap_or_default().trim(),
                     cell_style,
                     column_width,
+                    code_color,
                 )
             })
             .collect();
@@ -168,6 +174,7 @@ pub(super) fn format_markdown(
     content: &str,
     base_style: Style,
     width: usize,
+    code_color: Color,
 ) -> Vec<Line<'static>> {
     let mut tables = Vec::new();
     let mut table = None;
@@ -195,20 +202,21 @@ pub(super) fn format_markdown(
         }
     }
     if tables.is_empty() {
-        return format_plain_markdown(content, base_style, width);
+        return format_plain_markdown(content, base_style, width, code_color);
     }
     let mut lines = Vec::new();
     let mut position = 0;
     for (range, rows) in tables {
         if position < range.start {
             let preceding = &content[position..range.start];
-            let mut preceding_lines = format_plain_markdown(preceding, base_style, width);
+            let mut preceding_lines =
+                format_plain_markdown(preceding, base_style, width, code_color);
             if preceding.ends_with('\n') {
                 preceding_lines.pop();
             }
             lines.extend(preceding_lines);
         }
-        lines.extend(format_table(&rows, base_style, width));
+        lines.extend(format_table(&rows, base_style, width, code_color));
         position = range.end;
     }
     if position < content.len() {
@@ -216,6 +224,7 @@ pub(super) fn format_markdown(
             &content[position..],
             base_style,
             width,
+            code_color,
         ));
     }
     lines
@@ -240,7 +249,12 @@ fn format_line(
     Line::from(spans).style(style)
 }
 
-fn format_plain_markdown(content: &str, base_style: Style, width: usize) -> Vec<Line<'static>> {
+fn format_plain_markdown(
+    content: &str,
+    base_style: Style,
+    width: usize,
+    code_color: Color,
+) -> Vec<Line<'static>> {
     let heading_color = Color::from(Palette::Yellow);
     let mut visible = vec![true; content.len()];
     let mut styles = vec![base_style; content.len()];
@@ -292,7 +306,7 @@ fn format_plain_markdown(content: &str, base_style: Style, width: usize) -> Vec<
                 hide_delimiters(&mut visible, range.clone(), delimiter_length);
                 if base_style.fg.is_none() {
                     for style in &mut styles[range] {
-                        *style = style.fg(Color::from(Palette::Teal));
+                        *style = style.fg(code_color);
                     }
                 }
             }

@@ -384,7 +384,7 @@ async fn verify_editor(
 }
 
 #[cfg(unix)]
-async fn wait_for_terminal_output(
+pub(super) async fn wait_for_terminal_output(
     receiver: &mut tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>,
     output: &mut Vec<u8>,
     expected: &[u8],

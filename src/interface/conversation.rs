@@ -333,7 +333,8 @@ fn format_conversation_section(
         } else {
             style
         };
-        let mut lines = markdown::format_markdown(content, message_style, width);
+        let mut lines =
+            markdown::format_markdown(content, message_style, width, Color::from(Palette::Teal));
         if user || matches!(message, Message::System(_)) {
             let padding = message_padding(message_style, width);
             lines.insert(0, padding.clone());

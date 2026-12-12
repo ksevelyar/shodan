@@ -4,7 +4,7 @@ use crossterm::event::EventStream;
 use ratatui::backend::CrosstermBackend;
 use shdn::{
     application::run,
-    interface::TerminalMode,
+    interface::{TerminalMode, format_command_line_hotkeys},
     settings::{CommandLine, build_settings_from_arguments, parse_command_line},
 };
 
@@ -29,31 +29,13 @@ Options:
 Pass an empty value to --tools or --mcp to select none.
 --session cannot be combined with --system-prompt, --tools, or --mcp:
 changing these selections would cause a cache miss. To change them, resume
-the session, ask the model to summarize it, and start a new session.
-
-Hotkeys:
-  Enter                       Send or queue the input
-  Shift+Enter                 Insert a newline
-  Escape                      Abort the response
-  Ctrl+C                      Exit
-  Tab                         Start a new session with the current prompt
-  Configured hotkey           Select an assigned system prompt or model
-  Ctrl+S                      Prepend the handoff request
-  Ctrl+R                      Toggle rendered and raw model responses
-  Ctrl+E                      Edit the input with $EDITOR
-  Ctrl+L                      Clear the input
-  Ctrl+Space                  Cycle through configured models
-  Page Up / Page Down         Scroll the conversation
-  Ctrl+End                    Scroll to the bottom
-  Left / Right                Move the input cursor
-  Up / Down                   Move the cursor or navigate message history
-  Backspace                   Delete the previous character";
+the session, ask the model to summarize it, and start a new session.";
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let arguments = match parse_command_line(std::env::args().skip(1))? {
         CommandLine::Help => {
-            println!("{HELP}");
+            println!("{HELP}\n\n{}", format_command_line_hotkeys());
             return Ok(());
         }
         CommandLine::Version => {

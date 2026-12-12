@@ -2,7 +2,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventK
 
 use super::{
     InterfaceInput,
-    screen::{Screen, scroll_down, scroll_up},
+    screen::{Screen, View, scroll_down, scroll_up},
 };
 use crate::{
     sessions::Message,
@@ -14,13 +14,17 @@ pub(super) fn handle_input(
     input: InterfaceInput,
     messages: &[Message],
     hotkeys: &Hotkeys,
+    conversation: bool,
 ) -> Option<ApplicationAction> {
+    if matches!(screen.view, View::Help) {
+        return handle_help_input(screen, &input, messages, hotkeys, conversation);
+    }
     if matches!(input, InterfaceInput::Key(_) | InterfaceInput::Paste(_)) {
         screen.clear_error();
     }
     match input {
         InterfaceInput::Exit => Some(ApplicationAction::Exit),
-        InterfaceInput::Key(key) => handle_key(screen, key, messages, hotkeys),
+        InterfaceInput::Key(key) => handle_key(screen, key, messages, hotkeys, conversation),
         InterfaceInput::Paste(text) => {
             screen.input.insert(&text);
             None
@@ -40,31 +44,95 @@ pub(super) fn handle_input(
     }
 }
 
+fn handle_help_input(
+    screen: &mut Screen,
+    input: &InterfaceInput,
+    messages: &[Message],
+    hotkeys: &Hotkeys,
+    conversation: bool,
+) -> Option<ApplicationAction> {
+    match input {
+        InterfaceInput::Key(key) => match key.code {
+            KeyCode::Esc => None,
+            KeyCode::PageUp => {
+                screen.help_scroll = screen.help_scroll.saturating_sub(8);
+                None
+            }
+            KeyCode::PageDown => {
+                screen.help_scroll = screen
+                    .help_scroll
+                    .saturating_add(8)
+                    .min(screen.maximum_help_scroll);
+                None
+            }
+            _ => {
+                let command = hotkeys.get(key.code, key.modifiers)?;
+                handle_command(screen, command, messages, conversation)
+            }
+        },
+        InterfaceInput::Exit => Some(ApplicationAction::Exit),
+        _ => None,
+    }
+}
+
 fn handle_key(
     screen: &mut Screen,
     key: KeyEvent,
     messages: &[Message],
     hotkeys: &Hotkeys,
+    conversation: bool,
 ) -> Option<ApplicationAction> {
-    match hotkeys.get(key.code, key.modifiers) {
-        Some(Command::Application(action)) => Some(action.clone()),
-        Some(Command::Interface(action)) => {
-            handle_interface_action(screen, *action, messages);
-            None
-        }
-        None => {
-            if let KeyCode::Char(character) = key.code
-                && (key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT)
-            {
-                screen.input.insert(&character.to_string());
-            }
+    if let Some(command) = hotkeys.get(key.code, key.modifiers) {
+        return handle_command(screen, command, messages, conversation);
+    }
+
+    if let KeyCode::Char(character) = key.code
+        && (key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT)
+    {
+        screen.input.insert(&character.to_string());
+    }
+    None
+}
+
+fn handle_command(
+    screen: &mut Screen,
+    command: &Command,
+    messages: &[Message],
+    conversation: bool,
+) -> Option<ApplicationAction> {
+    if matches!(screen.view, View::Help)
+        && !matches!(command, Command::Interface(InterfaceAction::ToggleHelp))
+    {
+        screen.view = View::Conversation;
+    }
+
+    match command {
+        Command::Application(action) => Some(action.clone()),
+        Command::Interface(action) => {
+            handle_interface_action(screen, *action, messages, conversation);
             None
         }
     }
 }
 
-fn handle_interface_action(screen: &mut Screen, action: InterfaceAction, messages: &[Message]) {
+fn handle_interface_action(
+    screen: &mut Screen,
+    action: InterfaceAction,
+    messages: &[Message],
+    conversation: bool,
+) {
     match action {
+        InterfaceAction::ToggleHelp => {
+            if conversation {
+                screen.view = match screen.view {
+                    View::Conversation => {
+                        screen.help_scroll = 0;
+                        View::Help
+                    }
+                    View::Help => View::Conversation,
+                };
+            }
+        }
         InterfaceAction::ClearInput => screen.input.replace_text(String::new()),
         InterfaceAction::ToggleRawResponses => screen.toggle_raw_responses(),
         InterfaceAction::DeletePrevious => screen.input.delete_previous(),

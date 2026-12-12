@@ -136,10 +136,11 @@ where
             &application.providers,
             application.mcp_servers.count_tools(),
             application.response_started,
+            &application.hotkeys,
         )?;
         tokio::select! {
             input = interface::wait_for_input(interface) => {
-                let action = interface::handle_input(interface, input?, &application.session.messages, &application.hotkeys);
+                let action = interface::handle_input(interface, input?, &application.session.messages, &application.hotkeys, matches!(application.mode, crate::settings::Mode::Interactive));
                 if crate::application::handle_action(application, interface, action).await? {
                     return Ok(());
                 }
