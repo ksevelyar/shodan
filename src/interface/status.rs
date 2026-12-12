@@ -17,17 +17,22 @@ pub(super) fn render(
     area: Rect,
     statistics: &Statistics,
     response_started: Option<tokio::time::Instant>,
+    mcp_status: super::McpStatus,
     providers: &Providers,
     selection: &ModelSelection,
 ) {
     let token_statistics = format_token_statistics(statistics, providers.context_budget);
-    let response_time = match response_started {
-        Some(started) => format_spinner(statistics, started),
-        None => format_response_time(statistics),
+    let status = match (response_started, mcp_status) {
+        (Some(started), _) => format_spinner(statistics.total_response_time, started),
+        (None, super::McpStatus::Connecting(started)) => {
+            format!("MCP {}", get_spinner_frame(started))
+        }
+        (None, super::McpStatus::Failed) => "Tab to reconnect".to_owned(),
+        (None, super::McpStatus::Ready) => format_response_time(statistics),
     };
     let model_selection = format_model_selection(providers, selection);
 
-    let center_width = u16::try_from(response_time.width())
+    let center_width = u16::try_from(status.width())
         .unwrap_or(u16::MAX)
         .min(area.width);
     let [center] = Layout::horizontal([Constraint::Length(center_width)])
@@ -46,7 +51,7 @@ pub(super) fn render(
         area,
     );
     frame.render_widget(Paragraph::new(token_statistics), left);
-    frame.render_widget(Paragraph::new(response_time), center);
+    frame.render_widget(Paragraph::new(status), center);
     frame.render_widget(Paragraph::new(model_selection).right_aligned(), right);
 }
 
@@ -80,24 +85,25 @@ fn format_token_statistics(statistics: &Statistics, context_budget: Option<u64>)
     )
 }
 
-fn format_spinner(statistics: &Statistics, started: tokio::time::Instant) -> String {
-    let spinner_frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
-    let frame_duration = 80;
+fn format_spinner(
+    total_response_time: std::time::Duration,
+    started: tokio::time::Instant,
+) -> String {
     let elapsed = started.elapsed();
-    let frame_index =
-        usize::try_from(elapsed.as_millis() / frame_duration % spinner_frames.len() as u128)
-            .expect("the spinner frame index fits in usize");
-    let seconds = statistics
-        .total_response_time
-        .saturating_add(elapsed)
-        .as_secs();
+    let seconds = total_response_time.saturating_add(elapsed).as_secs();
     let total = format_total_time(seconds);
 
     format!(
         "{total}{} {}",
-        spinner_frames[frame_index],
+        get_spinner_frame(started),
         format_duration(elapsed.as_secs())
     )
+}
+
+fn get_spinner_frame(started: tokio::time::Instant) -> char {
+    let frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+    let frame = started.elapsed().as_millis() / 80 % frames.len() as u128;
+    frames[usize::try_from(frame).expect("the spinner frame index fits in usize")]
 }
 
 fn format_response_time(statistics: &Statistics) -> String {

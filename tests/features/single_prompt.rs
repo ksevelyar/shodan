@@ -98,7 +98,7 @@ async fn user_submits_prompt() {
 
 #[tokio::test]
 async fn user_submits_prompt_with_unavailable_mcp_server() {
-    let (address, _requests) = RecordedProvider::build_llama()
+    let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!("fixtures/llama/chat/qwen-hello-cached.txt"))
         .start()
         .await;
@@ -120,9 +120,10 @@ async fn user_submits_prompt_with_unavailable_mcp_server() {
     .expect("prompt can be written");
     let process = start_shodan(home.path(), &["--prompt", "Hello"]);
     let output = collect_output(process).await;
-    assert!(output.status.success());
+    assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("missing"));
-    assert!(String::from_utf8_lossy(&output.stdout).contains("Hello"));
+    assert_eq!(output.stdout, [] as [u8; 0]);
+    assert!(requests.try_recv().is_err());
 }
 
 #[tokio::test]

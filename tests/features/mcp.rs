@@ -46,6 +46,9 @@ async fn user_creates_character_blockout_from_reference_image() {
         ])
         .with_terminal_size(160, 80)
         .run();
+    application
+        .wait_for_screen(super::support::is_mcp_status_hidden)
+        .await;
     application.paste_text(PROMPT);
     application.press_key(crossterm::event::KeyCode::Enter);
 
@@ -200,4 +203,251 @@ async fn user_records_mcp_interactions() {
             "MCP message {index} differs from the original recording"
         );
     }
+}
+
+fn configure_connection_scenarios(home: &Path, address: &str, command: &[String]) {
+    build_app_snapshot(home)
+        .build_configuration(serde_json::json!({
+            "default_provider": "llama",
+            "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}},
+            "mcp": {"blender": {"command": command}}
+        }))
+        .build_file(".shodan/system-prompts/default.md", "---\ndefault: true\ntools: []\nmcp_servers: []\n---\nDefault\n")
+        .build_file(".shodan/system-prompts/blender.md", "---\nhotkey: ctrl+b\ntools: []\nmcp_servers: [blender]\n---\nBlender\n")
+        .build_file(".shodan/system-prompts/other.md", "---\nhotkey: ctrl+f\ntools: []\nmcp_servers: []\n---\nOther\n")
+        .write()
+        .expect("the application snapshot can be written");
+}
+
+fn get_retry_command(gate: &Path) -> Vec<String> {
+    let server = MockedMcp::new(Path::new(super::support::BLENDER_TOOLS_TRANSCRIPT));
+    let mut command = server.command();
+    command.push("--require".to_owned());
+    command.push(gate.display().to_string());
+    command
+}
+
+async fn wait_for_process_exit(pid: &str) {
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let status = tokio::process::Command::new("/bin/sh")
+                .args(["-c", "kill -0 \"$1\" 2>/dev/null", "sh", pid])
+                .status()
+                .await
+                .expect("process can be checked");
+            if !status.success() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the previous MCP server exits");
+}
+
+#[tokio::test]
+async fn user_switches_to_prompt_while_mcp_server_connects() {
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .start_paused()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    let gate = home.path().join("release");
+    let mut command = MockedMcp::new(Path::new(super::support::BLENDER_TOOLS_TRANSCRIPT)).command();
+    command.push(gate.display().to_string());
+    configure_connection_scenarios(home.path(), &address, &command);
+    let mut application = build_test_app(home.path())
+        .with_terminal_size(120, 30)
+        .run();
+    application.press_control_key('b');
+    let screen = application
+        .wait_for_screen(|screen| {
+            super::support::read_screen(screen).starts_with("╰─ blender ")
+                && super::support::read_bottom_line(screen).contains("MCP ")
+        })
+        .await;
+    let status = super::support::read_bottom_line(&screen);
+    let spinner = status.split_once("MCP ").expect("MCP spinner is visible").1;
+    assert!(spinner.starts_with(['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']));
+    assert_eq!(spinner.chars().nth(1), Some(' '));
+    application.send_message("Draft while connecting");
+    application
+        .wait_for_screen(|screen| {
+            super::support::read_screen(screen).contains("Draft while connecting")
+        })
+        .await;
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(100), requests.recv())
+            .await
+            .is_err()
+    );
+    let pid_path = gate.with_extension("pid");
+    let pid = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            if let Ok(pid) = std::fs::read_to_string(&pid_path) {
+                break pid;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the MCP server starts");
+    application.press_control_key('f');
+    application
+        .wait_for_screen(|screen| super::support::read_screen(screen).starts_with("╰─ other "))
+        .await;
+    wait_for_process_exit(&pid).await;
+    std::fs::write(&gate, "ready").expect("connection can be released");
+    application.press_key(crossterm::event::KeyCode::Enter);
+    let mut request = receive_request(&mut requests).await;
+    assert_eq!(
+        request.body["tools"]
+            .as_array()
+            .expect("tools exist")
+            .as_slice(),
+        [] as [serde_json::Value; 0]
+    );
+    assert!(
+        request.body["messages"]
+            .to_string()
+            .contains("Draft while connecting")
+    );
+    super::support::send_response(&mut request).await;
+    application
+        .wait_for_screen(|screen| super::support::read_bottom_line(screen).contains('⌛'))
+        .await;
+    application.press_control_key('b');
+    application
+        .wait_for_screen(|screen| {
+            super::support::read_screen(screen).starts_with("╰─ blender ")
+                && super::support::is_mcp_status_hidden(screen)
+        })
+        .await;
+    application.send_message("Use Blender");
+    let mut request = receive_request(&mut requests).await;
+    assert!(
+        request.body["tools"]
+            .as_array()
+            .expect("tools exist")
+            .iter()
+            .any(|tool| tool["function"]["name"]
+                .as_str()
+                .is_some_and(|name| name.starts_with("blender_")))
+    );
+    super::support::send_response(&mut request).await;
+    application
+        .wait_for_screen(|screen| {
+            let line = super::support::read_bottom_line(screen);
+            line.contains('⌛') && !line.contains("MCP")
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn user_reconnects_after_mcp_connection_fails() {
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .start_paused()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    let gate = home.path().join("available");
+    configure_connection_scenarios(home.path(), &address, &get_retry_command(&gate));
+    let mut application = build_test_app(home.path())
+        .with_terminal_size(120, 30)
+        .run();
+    application.press_control_key('b');
+    application
+        .wait_for_screen(|screen| {
+            read_history(screen).contains("MCP server blender connection failed")
+                && super::support::read_bottom_line(screen).contains("Tab to reconnect")
+        })
+        .await;
+    application.send_message("Keep this draft");
+    application
+        .wait_for_screen(|screen| super::support::read_screen(screen).contains("Keep this draft"))
+        .await;
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(100), requests.recv())
+            .await
+            .is_err()
+    );
+    std::fs::write(gate, "ready").expect("server can be enabled");
+    application.press_key(crossterm::event::KeyCode::Tab);
+    application
+        .wait_for_screen(super::support::is_mcp_status_hidden)
+        .await;
+    application.press_key(crossterm::event::KeyCode::Enter);
+    let request = receive_request(&mut requests).await;
+    assert!(
+        request.body["messages"]
+            .to_string()
+            .contains("Keep this draft")
+    );
+}
+
+#[tokio::test]
+async fn user_reconnects_to_mcp_server_with_prompt_hotkey() {
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .start_paused()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    let gate = home.path().join("available");
+    configure_connection_scenarios(home.path(), &address, &get_retry_command(&gate));
+    let mut application = build_test_app(home.path())
+        .with_terminal_size(120, 30)
+        .run();
+    application.press_control_key('b');
+    application
+        .wait_for_screen(|screen| {
+            read_history(screen).contains("MCP server blender connection failed")
+                && super::support::read_bottom_line(screen).contains("Tab to reconnect")
+        })
+        .await;
+    std::fs::write(gate, "ready").expect("server can be enabled");
+    application.press_control_key('b');
+    application
+        .wait_for_screen(super::support::is_mcp_status_hidden)
+        .await;
+    application.send_message("Hello");
+    receive_request(&mut requests).await;
+}
+
+#[tokio::test]
+async fn user_starts_with_mcp_enabled_prompt() {
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .start_paused()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    let gate = home.path().join("release");
+    let mut command = MockedMcp::new(Path::new(super::support::BLENDER_TOOLS_TRANSCRIPT)).command();
+    command.push(gate.display().to_string());
+    configure_connection_scenarios(home.path(), &address, &command);
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--system-prompt", "blender"])
+        .run();
+    application
+        .wait_for_screen(|screen| {
+            super::support::read_screen(screen).starts_with("╰─ blender ")
+                && super::support::read_bottom_line(screen).contains("MCP ")
+        })
+        .await;
+    application.send_message("Start draft");
+    application
+        .wait_for_screen(|screen| super::support::read_screen(screen).contains("Start draft"))
+        .await;
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(100), requests.recv())
+            .await
+            .is_err()
+    );
+    std::fs::write(gate, "ready").expect("connection can be released");
+    application
+        .wait_for_screen(super::support::is_mcp_status_hidden)
+        .await;
+    application.press_key(crossterm::event::KeyCode::Enter);
+    let request = receive_request(&mut requests).await;
+    assert!(request.body["messages"].to_string().contains("Start draft"));
 }

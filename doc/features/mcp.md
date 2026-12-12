@@ -9,8 +9,7 @@
 * User is informed when the MCP connection or a tool call fails.
 * User can interact with the conversation while enabled MCP servers connect.
 * User can submit a message only after all enabled MCP servers have connected successfully.
-* User sees MCP connection progress and elapsed time while servers connect.
-* After connection succeeds, the elapsed connection time remains visible until response timing replaces it.
+* User sees an MCP spinner while servers connect; it disappears when they connect successfully.
 * If a connection fails, the draft remains available and the user can retry.
 * Switching prompts uses only the newly selected prompt's MCP servers.
 * In single-prompt mode, a connection failure is reported without sending the message.
@@ -35,16 +34,16 @@
 ### 2. User switches to a prompt while its MCP server connects
 
 1. User switches to a prompt that enables Blender.
-2. User immediately sees the selected prompt and an MCP spinner showing the connection time.
+2. User immediately sees the selected prompt and an MCP spinner.
 3. User edits the draft while Blender connects.
 4. User attempts to submit the draft; it remains in the input.
 5. While Blender is still connecting, user selects another prompt.
 6. User immediately sees the newly selected prompt.
 7. The earlier Blender connection does not make its tools available to the newly selected prompt.
 8. User selects the Blender prompt again.
-9. Blender connects, and the MCP connection time remains visible.
+9. Blender connects, and the MCP spinner disappears.
 10. User submits the draft.
-11. User sees the model response and its response time replaces the MCP connection time.
+11. User sees the model response and its response time.
 
 ### 3. User reconnects after an MCP connection fails
 

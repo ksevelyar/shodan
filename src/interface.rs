@@ -81,12 +81,20 @@ where
     interface.terminal.restore()
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum McpStatus {
+    Ready,
+    Connecting(tokio::time::Instant),
+    Failed,
+}
+
 pub(crate) fn draw<BackendType: Backend, EventSource>(
     interface: &mut Interface<BackendType, EventSource>,
     session: &Session,
     providers: &crate::providers::Providers,
     mcp_tool_count: usize,
     response_started: Option<tokio::time::Instant>,
+    mcp_status: McpStatus,
     hotkeys: &crate::settings::Hotkeys,
 ) -> Result<(), ApplicationError>
 where
@@ -100,7 +108,7 @@ where
             session,
             providers,
             mcp_tool_count,
-            response_started,
+            (response_started, mcp_status),
             hotkeys,
         );
     })?;

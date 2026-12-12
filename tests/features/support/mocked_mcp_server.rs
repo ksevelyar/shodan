@@ -104,8 +104,24 @@ impl TranscriptReplay<'_> {
 fn main() -> ReplayResult<()> {
     let mut arguments = std::env::args_os().skip(1);
     let recording_path = PathBuf::from(arguments.next().ok_or("Missing recording path")?);
+    let gate = match arguments.next() {
+        Some(option) if option == "--require" => {
+            let path = PathBuf::from(arguments.next().ok_or("Missing required path")?);
+            if !path.exists() {
+                return Err("MCP server is unavailable".into());
+            }
+            None
+        }
+        path => path.map(PathBuf::from),
+    };
     if arguments.next().is_some() {
         return Err("Unexpected arguments".into());
+    }
+    if let Some(gate) = gate {
+        std::fs::write(gate.with_extension("pid"), std::process::id().to_string())?;
+        while !gate.exists() {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
     }
     let recording = read_recording(&recording_path)?;
     TranscriptReplay {

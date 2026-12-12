@@ -262,6 +262,13 @@ pub fn read_screen(buffer: &Buffer) -> String {
     buffer.content().iter().map(Cell::symbol).collect()
 }
 
+pub fn is_mcp_status_hidden(buffer: &Buffer) -> bool {
+    let status = read_bottom_line(buffer);
+    read_screen(buffer).starts_with("╰─ ")
+        && !status.contains("MCP ")
+        && !status.contains("Tab to reconnect")
+}
+
 pub fn read_bottom_line(buffer: &Buffer) -> String {
     let width = usize::from(buffer.area.width);
     let height = usize::from(buffer.area.height);

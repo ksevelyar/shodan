@@ -15,6 +15,11 @@ pub(crate) fn send_message(
     application: &mut Application,
     content: String,
 ) -> Result<(), ApplicationError> {
+    if application.get_mcp_servers().is_none() {
+        return Err(ApplicationError::Tool(
+            "MCP servers are not ready".to_owned(),
+        ));
+    }
     let messages = application.session.prepare_user_request(content)?;
     application.turn_provider_and_model = Some((
         application
@@ -42,7 +47,12 @@ fn start_response(application: &mut Application, messages: Vec<Message>) {
         .get_identifier()
         .clone_into(&mut provider.connection.session_identifier);
     let mut available_tools = tools::describe_tools(&application.session.get_prompt().tools);
-    available_tools.extend(application.mcp_servers.describe_tools());
+    available_tools.extend(
+        application
+            .get_mcp_servers()
+            .expect("an active response has connected MCP servers")
+            .describe_tools(),
+    );
     provider.connection.tools = available_tools;
     let model = selected_model.name.clone();
     let thinking_level = selected_model.thinking_level;
@@ -84,7 +94,10 @@ fn start_next_tool(application: &mut Application) {
     let turn = application.session.turn;
     let event_sender = application.event_sender.clone();
     let allowed = application.session.get_prompt().tools.contains(&call.name);
-    let selected_tool = application.mcp_servers.select_tool(&call.name);
+    let selected_tool = application
+        .get_mcp_servers()
+        .expect("an active response has connected MCP servers")
+        .select_tool(&call.name);
     let tools = application.tools.clone();
     application.active_request = Some(tokio::spawn(async move {
         let result = if let Some(tool) = selected_tool {

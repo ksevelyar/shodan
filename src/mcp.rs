@@ -54,7 +54,7 @@ impl Transport<RoleClient> for ConnectionTransport {
 }
 
 #[derive(Default)]
-pub(crate) struct Servers {
+pub struct Servers {
     connections: BTreeMap<String, Arc<Connection>>,
     tools: BTreeMap<String, RegisteredTool>,
 }
@@ -100,35 +100,36 @@ impl Servers {
         builtin_tools: &[String],
         recording_directory: Option<&std::path::Path>,
         event_sender: crate::events::EventSender,
-    ) -> Result<(Self, Vec<String>), ApplicationError> {
+    ) -> Result<Self, ApplicationError> {
         let mut servers = Self::default();
-        let mut errors = Vec::new();
         for name in names {
             let server = configured_servers.get(name).ok_or_else(|| {
                 ApplicationError::Configuration(format!(
                     "Saved MCP server is not configured: {name}"
                 ))
             })?;
-            match Connection::connect(
+            let connection = Connection::connect(
                 &server.command,
                 name,
                 recording_directory,
                 event_sender.clone(),
             )
             .await
-            {
-                Ok(connection) => {
-                    servers.connections.insert(name.clone(), connection);
+            .map_err(|error| match error {
+                ApplicationError::Recording(_) => error,
+                ApplicationError::Tool(message) => ApplicationError::Tool(format!(
+                    "MCP server {name} connection failed: {message}"
+                )),
+                _ => {
+                    ApplicationError::Tool(format!("MCP server {name} connection failed: {error}"))
                 }
-                Err(error @ ApplicationError::Recording(_)) => return Err(error),
-                Err(error) => errors.push(format!("MCP server {name} connection failed: {error}")),
-            }
+            })?;
+            servers.connections.insert(name.clone(), connection);
         }
-        if let Err(error) = servers.register_tools(builtin_tools) {
-            errors.push(error);
-            servers = Self::default();
-        }
-        Ok((servers, errors))
+        servers
+            .register_tools(builtin_tools)
+            .map_err(ApplicationError::Tool)?;
+        Ok(servers)
     }
 
     fn register_tools(&mut self, builtin_tools: &[String]) -> Result<(), String> {

@@ -61,17 +61,50 @@ pub struct Application {
     pub(crate) mode: Mode,
     pub(crate) pending_authorization: Option<mpsc::UnboundedSender<String>>,
     pub(crate) clipboard_command: Option<Vec<String>>,
-    pub(crate) mcp_servers: crate::mcp::Servers,
+    mcp_state: McpState,
     pub(crate) tools: crate::tools::Tools,
     configured_mcp_servers: std::collections::BTreeMap<String, crate::settings::McpServer>,
     record: bool,
     resumed_session: bool,
 }
 
+enum McpState {
+    Ready {
+        servers: crate::mcp::Servers,
+    },
+    Connecting {
+        attempt: uuid::Uuid,
+        started: Instant,
+        task: tokio::task::JoinHandle<()>,
+        recording_directory: Option<std::path::PathBuf>,
+    },
+    Failed,
+}
+
+impl Application {
+    pub(crate) fn get_mcp_servers(&self) -> Option<&crate::mcp::Servers> {
+        match &self.mcp_state {
+            McpState::Ready { servers, .. } => Some(servers),
+            McpState::Connecting { .. } | McpState::Failed => None,
+        }
+    }
+
+    pub(crate) fn get_mcp_status(&self) -> interface::McpStatus {
+        match &self.mcp_state {
+            McpState::Ready { .. } => interface::McpStatus::Ready,
+            McpState::Connecting { started, .. } => interface::McpStatus::Connecting(*started),
+            McpState::Failed => interface::McpStatus::Failed,
+        }
+    }
+}
+
 impl Drop for Application {
     fn drop(&mut self) {
         if let Some(request) = &self.active_request {
             request.abort();
+        }
+        if let McpState::Connecting { task, .. } = &self.mcp_state {
+            task.abort();
         }
     }
 }
@@ -114,7 +147,9 @@ pub async fn build(
         pending_tool_calls: std::collections::VecDeque::new(),
         state_directory: settings.state_directory,
         clipboard_command: settings.clipboard_command,
-        mcp_servers: crate::mcp::Servers::default(),
+        mcp_state: McpState::Ready {
+            servers: crate::mcp::Servers::default(),
+        },
         tools: crate::tools::Tools::new(settings.webpage_proxy),
         configured_mcp_servers: settings.mcp_servers,
         record,
@@ -128,30 +163,42 @@ pub async fn build(
     Ok((application, background_events))
 }
 
-pub(crate) async fn connect_mcp_servers(
-    application: &mut Application,
-) -> Result<(), ApplicationError> {
-    let prompt = application.session.get_prompt();
-    let (servers, errors) = crate::mcp::Servers::connect(
-        &prompt.mcp_servers,
-        &application.configured_mcp_servers,
-        &prompt.tools,
-        application
-            .record
-            .then(|| application.session.get_recording_directory())
-            .as_deref(),
-        application.event_sender.clone(),
-    )
-    .await?;
-    application.mcp_servers = servers;
-    for error in errors {
-        if matches!(application.mode, Mode::SinglePrompt(_)) {
-            eprintln!("{error}");
-        } else {
-            application.session.record_application_error(error)?;
-        }
+pub(crate) fn connect_mcp_servers(application: &mut Application) {
+    if let McpState::Connecting { task, .. } = &application.mcp_state {
+        task.abort();
     }
-    Ok(())
+    let prompt = application.session.get_prompt().clone();
+    if prompt.mcp_servers.is_empty() {
+        application.mcp_state = McpState::Ready {
+            servers: crate::mcp::Servers::default(),
+        };
+        return;
+    }
+    let configured = application.configured_mcp_servers.clone();
+    let recording_directory = application
+        .record
+        .then(|| application.session.get_recording_directory());
+    let directory = recording_directory.clone();
+    let sender = application.event_sender.clone();
+    let attempt = uuid::Uuid::new_v4();
+    let started = Instant::now();
+    let task = tokio::spawn(async move {
+        let result = crate::mcp::Servers::connect(
+            &prompt.mcp_servers,
+            &configured,
+            &prompt.tools,
+            directory.as_deref(),
+            sender.clone(),
+        )
+        .await;
+        let _ = sender.send(events::Event::McpConnected { attempt, result });
+    });
+    application.mcp_state = McpState::Connecting {
+        attempt,
+        started,
+        task,
+        recording_directory,
+    };
 }
 
 #[doc = "# Errors\nReturns an error if the application cannot run."]
@@ -165,8 +212,8 @@ where
     EventSource: Stream<Item = io::Result<Event>> + Unpin,
 {
     let (mut application, mut background_events) = build(settings).await?;
-    if !matches!(application.mode, Mode::OpenaiLogin) {
-        connect_mcp_servers(&mut application).await?;
+    if matches!(application.mode, Mode::Interactive) {
+        connect_mcp_servers(&mut application);
     }
     match &application.mode {
         Mode::SinglePrompt(prompt) => {
@@ -189,6 +236,19 @@ async fn run_single_prompt(
     background_events: &mut Events,
     prompt: String,
 ) -> Result<(), ApplicationError> {
+    let selected = application.session.get_prompt();
+    let directory = application
+        .record
+        .then(|| application.session.get_recording_directory());
+    let servers = crate::mcp::Servers::connect(
+        &selected.mcp_servers,
+        &application.configured_mcp_servers,
+        &selected.tools,
+        directory.as_deref(),
+        application.event_sender.clone(),
+    )
+    .await?;
+    application.mcp_state = McpState::Ready { servers };
     chats::send_message(application, prompt)?;
     let result = events::run_single_prompt_loop(application, background_events).await;
     if let Some(request) = application.active_request.take() {
@@ -308,7 +368,9 @@ where
                 {
                     let _ = sender.send(input);
                 }
-            } else if !matches!(application.mode, Mode::OpenaiLogin) {
+            } else if !matches!(application.mode, Mode::OpenaiLogin)
+                && application.get_mcp_servers().is_some()
+            {
                 if application.response_started.is_some() {
                     interface::queue_input(interface);
                     interface::scroll_to_bottom(interface);
@@ -323,37 +385,7 @@ where
         ) if !matches!(application.mode, Mode::OpenaiLogin)
             && application.response_started.is_none() =>
         {
-            let prompt_name = match &action {
-                ApplicationAction::SelectPrompt { name } => Some(name.as_str()),
-                _ => None,
-            };
-            if let Some(start) = application.session.start_session(prompt_name).await? {
-                if application.record {
-                    application
-                        .providers
-                        .set_recording_directory(application.session.get_recording_directory());
-                }
-                let last_response = match start {
-                    SessionStart::CurrentPrompt { last_response } => {
-                        if application.record {
-                            application.mcp_servers.set_recording_directory(
-                                &application.session.get_recording_directory(),
-                                &application.event_sender,
-                            )?;
-                        }
-                        last_response
-                    }
-                    SessionStart::DifferentPrompt { last_response } => {
-                        application.mcp_servers = crate::mcp::Servers::default();
-                        connect_mcp_servers(application).await?;
-                        last_response
-                    }
-                };
-                interface::reset_view(interface, true);
-                if let Some(response) = last_response {
-                    interface::prepend_text(interface, &response);
-                }
-            }
+            handle_session_selection(application, interface, action).await?;
         }
         Some(ApplicationAction::SwitchModel) if !matches!(application.mode, Mode::OpenaiLogin) => {
             application.session.selection = application
@@ -376,6 +408,55 @@ where
     Ok(false)
 }
 
+async fn handle_session_selection<BackendType: Backend, EventSource>(
+    application: &mut Application,
+    interface: &mut Interface<BackendType, EventSource>,
+    action: ApplicationAction,
+) -> Result<(), ApplicationError>
+where
+    BackendType::Error: Send + Sync + 'static,
+{
+    let prompt_name = match &action {
+        ApplicationAction::SelectPrompt { name } => Some(name.as_str()),
+        _ => None,
+    };
+    let retry = matches!(application.mcp_state, McpState::Failed)
+        && prompt_name.is_none_or(|name| name == application.session.get_prompt().name);
+    if retry {
+        connect_mcp_servers(application);
+        return Ok(());
+    }
+    if let Some(start) = application.session.start_session(prompt_name).await? {
+        if application.record {
+            application
+                .providers
+                .set_recording_directory(application.session.get_recording_directory());
+        }
+        let last_response = match start {
+            SessionStart::CurrentPrompt { last_response } => {
+                if application.record
+                    && let Some(servers) = application.get_mcp_servers()
+                {
+                    servers.set_recording_directory(
+                        &application.session.get_recording_directory(),
+                        &application.event_sender,
+                    )?;
+                }
+                last_response
+            }
+            SessionStart::DifferentPrompt { last_response } => {
+                connect_mcp_servers(application);
+                last_response
+            }
+        };
+        interface::reset_view(interface, true);
+        if let Some(response) = last_response {
+            interface::prepend_text(interface, &response);
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn apply_event(
     application: &mut Application,
     event: events::Event,
@@ -385,6 +466,38 @@ pub(crate) fn apply_event(
             application
                 .providers
                 .update_context_budget(generation, budget);
+        }
+        events::Event::McpConnected { attempt, result } => {
+            if let McpState::Connecting {
+                attempt: current,
+                recording_directory,
+                ..
+            } = &application.mcp_state
+                && *current == attempt
+            {
+                let directory = recording_directory.clone();
+                match result {
+                    Ok(servers) => {
+                        if application.record
+                            && directory.as_ref()
+                                != Some(&application.session.get_recording_directory())
+                        {
+                            servers.set_recording_directory(
+                                &application.session.get_recording_directory(),
+                                &application.event_sender,
+                            )?;
+                        }
+                        application.mcp_state = McpState::Ready { servers };
+                    }
+                    Err(error @ ApplicationError::Recording(_)) => return Err(error),
+                    Err(error) => {
+                        application
+                            .session
+                            .record_application_error(error.to_string())?;
+                        application.mcp_state = McpState::Failed;
+                    }
+                }
+            }
         }
         events::Event::McpRecordingFailed(message) => {
             return Err(ApplicationError::Recording(message));

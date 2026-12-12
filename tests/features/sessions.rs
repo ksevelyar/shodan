@@ -56,6 +56,9 @@ async fn user_resumes_session_with_mcp_image_result() {
             history.contains("633x619") && history.contains("akira_preview.png")
         })
         .await;
+    application
+        .wait_for_screen(super::support::is_mcp_status_hidden)
+        .await;
     application.send_message("Describe the preview again.");
     let request = receive_request(&mut requests).await;
     let input = request.body["input"]

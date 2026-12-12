@@ -241,9 +241,10 @@ pub(super) fn draw_screen(
     session: &Session,
     providers: &crate::providers::Providers,
     mcp_tool_count: usize,
-    response_started: Option<tokio::time::Instant>,
+    status: (Option<tokio::time::Instant>, super::McpStatus),
     hotkeys: &Hotkeys,
 ) {
+    let (response_started, mcp_status) = status;
     if screen.area != frame.area() {
         screen.selection = None;
         screen.area = frame.area();
@@ -265,6 +266,7 @@ pub(super) fn draw_screen(
                 providers,
                 mcp_tool_count,
                 response_started,
+                mcp_status,
             );
         }
         View::Help => draw_help(frame, screen, hotkeys),
@@ -278,6 +280,7 @@ fn draw_conversation(
     providers: &crate::providers::Providers,
     mcp_tool_count: usize,
     response_started: Option<tokio::time::Instant>,
+    mcp_status: super::McpStatus,
 ) {
     let formatted_messages = &mut screen.formatted_messages;
     let input_height = screen
@@ -350,6 +353,7 @@ fn draw_conversation(
             areas[4],
             statistics,
             response_started,
+            mcp_status,
             providers,
             &session.selection,
         );

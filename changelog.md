@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+* implement non-blocking mcp connections
+* append working directory to combined context
+* toggle help screen with ctrl+h
+* allow custom hotkeys for system prompts / model slots
+* create new session for current system prompt with `<tab>`
+
 ## 0.38.0
 * fix cursor flicker during terminal redraw
 * show session start and tool count in top panel

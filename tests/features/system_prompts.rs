@@ -6,7 +6,7 @@ use std::path::Path;
 
 use super::support::{
     BLENDER_TOOLS_TRANSCRIPT, MockedMcp, RecordedProvider, read_bottom_line, read_history,
-    read_screen, receive_request, wait_for_session_unlock,
+    read_screen, receive_request,
 };
 
 #[tokio::test]
@@ -519,6 +519,9 @@ async fn user_enables_mcp_server_for_prompt() {
     let mut application = build_test_app(home.path())
         .with_terminal_size(120, 24)
         .run();
+    application
+        .wait_for_screen(super::support::is_mcp_status_hidden)
+        .await;
     application.send_message("Hello");
     let mut request = receive_request(&mut requests).await;
     let tools = request.body["tools"].as_array().expect("tools are present");
@@ -567,17 +570,22 @@ async fn user_starts_with_unavailable_mcp_server() {
         .with_terminal_size(120, 24)
         .run();
     application
-        .wait_for_screen(|screen| read_screen(screen).contains("MCP"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("Tab to reconnect"))
         .await;
     application.send_message("Hello");
-    let request = receive_request(&mut requests).await;
-    let tools = request.body["tools"].as_array().expect("tools are present");
-    assert_eq!(tools.len(), 1);
-    assert_eq!(tools[0]["function"]["name"], "read");
+    application.paste_text("!");
+    application
+        .wait_for_screen(|screen| read_screen(screen).contains("Hello!"))
+        .await;
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(100), requests.recv())
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test]
-async fn user_sends_openai_message_after_mcp_connection_error() {
+async fn user_keeps_openai_draft_after_mcp_connection_error() {
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(include_str!("fixtures/openai/chat.txt"))
         .start_paused()
@@ -608,18 +616,22 @@ async fn user_sends_openai_message_after_mcp_connection_error() {
         .with_terminal_size(120, 24)
         .run();
     application
-        .wait_for_screen(|screen| read_history(screen).contains("missing"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("Tab to reconnect"))
         .await;
     application.send_message("Hello");
-    let request = receive_request(&mut requests).await;
-    let input = request.body["input"].as_array().expect("input is present");
-    assert_eq!(input.len(), 1);
-    assert_eq!(input[0]["role"], "user");
-    assert_eq!(input[0]["content"], "Hello");
+    application.paste_text("!");
+    application
+        .wait_for_screen(|screen| read_screen(screen).contains("Hello!"))
+        .await;
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(100), requests.recv())
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test]
-async fn user_connects_available_server_with_multiple_unavailable_servers() {
+async fn user_cannot_send_with_unavailable_mcp_servers() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
         .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
@@ -641,72 +653,24 @@ async fn user_connects_available_server_with_multiple_unavailable_servers() {
         .expect("the application snapshot can be written");
     let directory = home.path().join(".shodan/system-prompts");
     std::fs::create_dir_all(&directory).expect("prompt directory can be created");
-    std::fs::write(directory.join("inspect.md"), "---\ndefault: true\ntools: [write, read]\nmcp_servers: [missing_first, blender, missing_second]\n---\nInspect the scene\n")
+    std::fs::write(directory.join("inspect.md"), "---\ndefault: true\ntools: [write, read]\nmcp_servers: [blender, missing_first, missing_second]\n---\nInspect the scene\n")
         .expect("prompt can be written");
     let mut application = build_test_app(home.path())
         .with_terminal_size(160, 40)
         .run();
     application
-        .wait_for_screen(|screen| {
-            let history = read_history(screen);
-            history.contains("missing_first") && history.contains("missing_second")
-        })
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("Tab to reconnect"))
         .await;
     application.send_message("Hello");
-    let mut request = receive_request(&mut requests).await;
-    let messages = request.body["messages"]
-        .as_array()
-        .expect("messages are present");
-    assert_eq!(messages.len(), 2);
-    assert_eq!(messages[1]["content"], "Hello");
-    let names = request.body["tools"]
-        .as_array()
-        .expect("tools are present")
-        .iter()
-        .map(|tool| {
-            tool["function"]["name"]
-                .as_str()
-                .expect("tool has a name")
-                .to_owned()
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(&names[..2], ["read", "write"]);
-    assert!(names[2..].iter().all(|name| name.starts_with("blender_")));
-    assert!(names[2..].windows(2).all(|pair| pair[0] < pair[1]));
-    crate::features::support::send_response(&mut request).await;
+    application.paste_text("!");
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
+        .wait_for_screen(|screen| read_screen(screen).contains("Hello!"))
         .await;
-    application.stop().await;
-    wait_for_session_unlock(home.path()).await;
-    let mut application = build_test_app(home.path())
-        .with_arguments(&["--session", "0"])
-        .with_terminal_size(160, 40)
-        .run();
-    application
-        .wait_for_screen(|screen| {
-            let history = read_history(screen);
-            history.contains("missing_first") && history.contains("missing_second")
-        })
-        .await;
-    application.send_message("Continue");
-    let request = receive_request(&mut requests).await;
-    let messages = request.body["messages"]
-        .as_array()
-        .expect("messages are present");
     assert!(
-        messages
-            .iter()
-            .all(|message| !message.to_string().contains("missing_first")
-                && !message.to_string().contains("missing_second"))
+        tokio::time::timeout(std::time::Duration::from_millis(100), requests.recv())
+            .await
+            .is_err()
     );
-    let resumed_names = request.body["tools"]
-        .as_array()
-        .expect("tools are present")
-        .iter()
-        .map(|tool| tool["function"]["name"].as_str().expect("tool has a name"))
-        .collect::<Vec<_>>();
-    assert_eq!(resumed_names, names);
 }
 
 #[tokio::test]
@@ -1085,9 +1049,12 @@ async fn user_resumes_session_with_command_line_tool_selection() {
         .build_file(".shodan/system-prompts/default.md", "---\ndefault: true\ntools: [write]\nmcp_servers: []\n---\nChanged prompt\n")
         .write()
         .expect("the application snapshot can be written");
-    let application = super::support::build_test_app(home.path())
+    let mut application = super::support::build_test_app(home.path())
         .with_arguments(&["--session", "0"])
         .run();
+    application
+        .wait_for_screen(super::support::is_mcp_status_hidden)
+        .await;
     application.send_message("Continue");
     let request = receive_request(&mut requests).await;
     let tools = request.body["tools"].as_array().expect("tools are present");

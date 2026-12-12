@@ -18,6 +18,10 @@ pub enum Event {
         generation: u64,
         budget: Option<u64>,
     },
+    McpConnected {
+        attempt: uuid::Uuid,
+        result: Result<crate::mcp::Servers, ApplicationError>,
+    },
     McpRecordingFailed(String),
     LoginMessage(String),
     LoginSucceeded,
@@ -134,8 +138,11 @@ where
             interface,
             &application.session,
             &application.providers,
-            application.mcp_servers.count_tools(),
+            application
+                .get_mcp_servers()
+                .map_or(0, crate::mcp::Servers::count_tools),
             application.response_started,
+            application.get_mcp_status(),
             &application.hotkeys,
         )?;
         tokio::select! {
@@ -152,7 +159,7 @@ where
                 let response_was_active = application.response_started.is_some();
                 crate::application::apply_event(application, event)?;
                 if response_was_active && application.response_started.is_none() {
-                    if response_failed {
+                    if response_failed || application.get_mcp_servers().is_none() {
                         interface::restore_queued_input(interface);
                     } else if let Some(message) = interface::take_queued_input(interface) {
                         chats::send_message(application, message)?;
@@ -161,10 +168,10 @@ where
                 }
                 if login_succeeded {
                     interface::finish_login(interface);
-                    crate::application::connect_mcp_servers(application).await?;
+                    crate::application::connect_mcp_servers(application);
                 }
             }
-            () = tokio::time::sleep(Duration::from_millis(80)), if application.response_started.is_some() || interface::is_selection_dragging(interface) => {
+            () = tokio::time::sleep(Duration::from_millis(80)), if application.response_started.is_some() || matches!(application.get_mcp_status(), interface::McpStatus::Connecting(_)) || interface::is_selection_dragging(interface) => {
                 interface::advance_selection_scroll(interface);
             }
         }
