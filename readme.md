@@ -98,6 +98,7 @@ environment.systemPackages = [
 
 ## Documentation
 * [Configuration](doc/configuration.md)
+* [Interface](doc/interface.md)
 * [Command line](doc/command-line.md)
 * [Hotkeys](doc/hotkeys.md)
 * [Contributing](doc/contributing.md)
