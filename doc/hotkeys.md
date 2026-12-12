@@ -1,5 +1,7 @@
 # Hotkeys
 
+![Help screen](help.png)
+
 ## Conversation
 
 * **Enter** sends the input, or queues it while a response is in progress.

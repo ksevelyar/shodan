@@ -2,7 +2,7 @@
 
 ![](doc/shodan-1.png)
 ![](doc/shodan-2.png)
-![Help screen](doc/help.png)
+![](doc/shodan-3.png)
 
 A console agent built around switchable system prompts.
 
@@ -49,7 +49,7 @@ Submit a single prompt and print the response:
 ```sh
 shdn --system-prompt blank --tools read,grep --mcp blender \
   --provider llama --model Inkling-2-Mini-UD-IQ3_XXS \
-  --prompt "find accidental complexity that is easy to remove and propose two options"
+  --prompt "find accidental complexity that is easy to remove and propose two ways to simplify it"
 ```
 
 ```text
@@ -68,11 +68,6 @@ Options:
       --mcp <NAMES>           Override MCP servers with comma-separated names
       --session <NUMBER>      Resume a saved session, starting with 0 for the latest
       --record                Record provider and MCP interactions
-
-Pass an empty value to --tools or --mcp to select none.
---session cannot be combined with --system-prompt, --tools, or --mcp:
-changing these selections would cause a cache miss. To change them, resume
-the session, ask the model to summarize it, and start a new session.
 ```
 
 ## Observability
