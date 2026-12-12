@@ -81,7 +81,14 @@ async fn user_starts_session_with_project_instructions() {
     let request = receive_request(&mut requests).await;
     assert_eq!(
         request.body["messages"][0]["content"],
-        format!("{}\n\n{}", instructions, include_str!("../../AGENTS.md"))
+        format!(
+            "{}\n\n## Project AGENTS.MD\n\n{}\n\nCurrent working directory: {}",
+            instructions,
+            include_str!("../../AGENTS.md").trim_matches('\n'),
+            std::env::current_dir()
+                .expect("the current directory is accessible")
+                .display()
+        )
     );
     let names: Vec<_> = request.body["tools"]
         .as_array()
@@ -131,7 +138,10 @@ async fn user_starts_session_with_workspace_and_project_instructions() {
     let mut request = receive_request(&mut requests).await;
     assert_eq!(
         request.body["messages"][0]["content"],
-        "Prompt instructions\n\nWorkspace instructions\n\nProject instructions\n"
+        format!(
+            "Prompt instructions\n\n## Project AGENTS.MD\n\nProject instructions\n\n## Workspace AGENTS.MD\n\nWorkspace instructions\n\nCurrent working directory: {}",
+            project_directory.display()
+        )
     );
     crate::features::support::send_response(&mut request).await;
     let output = process.wait_with_output().await.expect("Shodan exits");
@@ -451,7 +461,15 @@ async fn user_starts_without_prompt_files() {
         .await;
     application.send_message("Hello");
     let request = receive_request(&mut requests).await;
-    assert_eq!(request.body["messages"][0]["content"], "");
+    assert_eq!(
+        request.body["messages"][0]["content"],
+        format!(
+            "Current working directory: {}",
+            std::env::current_dir()
+                .expect("the current directory is accessible")
+                .display()
+        )
+    );
     assert_eq!(request.body["tools"], serde_json::json!([]));
 }
 

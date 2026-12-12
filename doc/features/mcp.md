@@ -9,6 +9,11 @@
 * User is informed when the MCP connection or a tool call fails.
 * User can interact with the conversation while enabled MCP servers connect.
 * User can submit a message only after all enabled MCP servers have connected successfully.
+* User sees MCP connection progress and elapsed time while servers connect.
+* After connection succeeds, the elapsed connection time remains visible until response timing replaces it.
+* If a connection fails, the draft remains available and the user can retry.
+* Switching prompts uses only the newly selected prompt's MCP servers.
+* In single-prompt mode, a connection failure is reported without sending the message.
 * The terminal remains clean when the MCP server writes diagnostic messages.
 
 ## User scenarios
@@ -33,9 +38,13 @@
 2. User immediately sees the selected prompt and an MCP spinner showing the connection time.
 3. User edits the draft while Blender connects.
 4. User attempts to submit the draft; it remains in the input.
-5. Blender connects, and the MCP connection time remains visible.
-6. User submits the draft.
-7. User sees the model response and its response time replaces the MCP connection time.
+5. While Blender is still connecting, user selects another prompt.
+6. User immediately sees the newly selected prompt.
+7. The earlier Blender connection does not make its tools available to the newly selected prompt.
+8. User selects the Blender prompt again.
+9. Blender connects, and the MCP connection time remains visible.
+10. User submits the draft.
+11. User sees the model response and its response time replaces the MCP connection time.
 
 ### 3. User reconnects after an MCP connection fails
 
@@ -54,3 +63,19 @@
 3. User presses Ctrl+B again.
 4. Blender connects.
 5. User submits the draft.
+
+### 5. User starts with an MCP-enabled prompt
+
+1. User starts the application with a prompt that enables Blender.
+2. User immediately sees the prompt and an MCP spinner.
+3. User edits the draft while Blender connects.
+4. User attempts to submit the draft; it remains in the input.
+5. Blender connects.
+6. User submits the draft.
+
+### 6. User submits a single prompt when an MCP server is unavailable
+
+1. User starts the application in single-prompt mode with a prompt that enables Blender.
+2. Blender fails to connect.
+3. User sees a connection error.
+4. The application exits unsuccessfully without sending the message.

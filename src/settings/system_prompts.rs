@@ -185,19 +185,32 @@ impl SystemPrompts {
 
 impl SystemPrompt {
     pub(crate) fn get_system_message(&self) -> String {
+        let working_directory_message = format!(
+            "Current working directory: {}",
+            std::env::current_dir()
+                .expect("the current working directory is accessible")
+                .display()
+        );
         if self.name == "blank" {
-            return String::new();
+            return working_directory_message;
         }
         let workspace_agents = fs::read_to_string("../AGENTS.md").unwrap_or_default();
         let project_agents = fs::read_to_string("AGENTS.md").unwrap_or_default();
-        [
-            self.instructions.trim_matches('\n'),
-            workspace_agents.trim_matches('\n'),
-            project_agents.trim_start_matches('\n'),
-        ]
-        .into_iter()
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n\n")
+        let mut parts = Vec::new();
+        let instructions = self.instructions.trim_matches('\n');
+        if !instructions.is_empty() {
+            parts.push(instructions.to_owned());
+        }
+        for (heading, instructions) in [
+            ("## Project AGENTS.MD", project_agents.as_str()),
+            ("## Workspace AGENTS.MD", workspace_agents.as_str()),
+        ] {
+            let instructions = instructions.trim_matches('\n');
+            if !instructions.is_empty() {
+                parts.push(format!("{heading}\n\n{instructions}"));
+            }
+        }
+        parts.push(working_directory_message);
+        parts.join("\n\n")
     }
 }

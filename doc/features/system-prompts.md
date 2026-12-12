@@ -17,7 +17,8 @@
 * User sees an actionable configuration error for an unknown prompt name.
 * The default prompt is selected for a new session. If no prompt is marked as default, blank is selected.
 * User can select a prompt by name with `--system-prompt`.
-* Shodan appends the parent directory's `AGENTS.md`, followed by the project directory's `AGENTS.md`, to each nonblank prompt, separating instructions with one empty line.
+* Shodan appends the project directory's `AGENTS.md` under `## Project AGENTS.MD`, followed by the parent directory's `AGENTS.md` under `## Workspace AGENTS.MD`, to each nonblank prompt, separating sections with one empty line.
+* Model receives the current working directory at the end of the system message, including when blank is selected.
 * Blank is a built-in prompt with empty instructions, no built-in tools, and no MCP servers.
 * If there are no prompt files, a new session starts with blank.
 * When idle, Tab starts a new session with the current prompt if the current session is saved; otherwise, Tab does nothing.
@@ -38,7 +39,7 @@
 * User configures a default prompt with selected built-in tools.
 * User starts Shodan in a project with an `AGENTS.md`.
 * User sees the selected prompt and project instructions.
-* User sends a message and the model receives those instructions and selected tools.
+* User sends a message and the model receives those instructions, the current working directory, and selected tools.
 
 ### 2. User selects a system prompt
 
@@ -63,7 +64,8 @@
 ### 5. User starts without prompt files
 
 * User starts Shodan without prompt files.
-* User sees blank selected and can send a message with an empty system prompt and no tools.
+* User sees blank selected and can send a message with no tools.
+* Model receives the current working directory in the system message.
 
 ### 6. User attempts to override a saved session prompt
 

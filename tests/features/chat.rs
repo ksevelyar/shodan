@@ -521,7 +521,7 @@ async fn user_aborts_model_response() {
     assert_received_messages(
         &second_request,
         &[
-            ("system", ""),
+            ("system", &super::support::get_working_directory_message()),
             ("user", ASTEROIDS_PLAN_PROMPT),
             ("user", "Continue"),
         ],
@@ -592,7 +592,7 @@ async fn user_sees_failed_request() {
     assert_received_messages(
         &second_request,
         &[
-            ("system", ""),
+            ("system", &super::support::get_working_directory_message()),
             ("user", ASTEROIDS_PLAN_PROMPT),
             ("user", "Continue"),
         ],
@@ -731,7 +731,11 @@ async fn user_aborts_tool_call_response() {
     let mut second_request = receive_request_or_error(&mut requests, &mut application).await;
     assert_received_messages(
         &second_request,
-        &[("system", ""), ("user", prompt), ("user", next_prompt)],
+        &[
+            ("system", &super::support::get_working_directory_message()),
+            ("user", prompt),
+            ("user", next_prompt),
+        ],
     );
     super::support::send_response(&mut second_request).await;
     application
@@ -1244,7 +1248,13 @@ async fn user_starts_session_and_scrolls_through_long_response() {
         .await;
     application.send_message(ASTEROIDS_PLAN_PROMPT);
     let mut request = receive_request_or_error(&mut requests, &mut application).await;
-    assert_received_messages(&request, &[("system", ""), ("user", ASTEROIDS_PLAN_PROMPT)]);
+    assert_received_messages(
+        &request,
+        &[
+            ("system", &super::support::get_working_directory_message()),
+            ("user", ASTEROIDS_PLAN_PROMPT),
+        ],
+    );
     let before_response = application
         .wait_for_screen(|screen| read_history(screen).contains("Write a proof-of-concept plan"))
         .await;

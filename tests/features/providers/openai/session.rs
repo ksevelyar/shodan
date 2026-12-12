@@ -51,7 +51,10 @@ async fn user_chats_with_default_openai_model() {
     application.send_message("Greet me");
     let mut request = receive_request(&mut requests).await;
     assert_eq!(request.body["model"], "gpt-6.1-terra");
-    assert_eq!(request.body["instructions"], "");
+    assert_eq!(
+        request.body["instructions"],
+        crate::features::support::get_working_directory_message()
+    );
     let tool_names: Vec<_> = request.body["tools"]
         .as_array()
         .expect("tools are present")

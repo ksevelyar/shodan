@@ -171,7 +171,13 @@ async fn user_views_session_statistics() {
         .await;
     application.send_message(ASTEROIDS_PLAN_PROMPT);
     let mut request = receive_request(&mut requests).await;
-    assert_received_messages(&request, &[("system", ""), ("user", ASTEROIDS_PLAN_PROMPT)]);
+    assert_received_messages(
+        &request,
+        &[
+            ("system", &super::support::get_working_directory_message()),
+            ("user", ASTEROIDS_PLAN_PROMPT),
+        ],
+    );
     crate::features::support::send_response(&mut request).await;
     let screen = application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("↑82 ↓383 CH0%"))

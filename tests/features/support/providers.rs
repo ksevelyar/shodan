@@ -84,6 +84,15 @@ pub async fn interrupt_response(request: &CapturedRequest) {
         .expect("the application receives the interruption");
 }
 
+pub fn get_working_directory_message() -> String {
+    format!(
+        "Current working directory: {}",
+        std::env::current_dir()
+            .expect("the current directory is accessible")
+            .display()
+    )
+}
+
 pub fn assert_received_messages(request: &CapturedRequest, messages: &[(&str, &str)]) {
     let messages = messages
         .iter()
