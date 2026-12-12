@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.39.0
 * implement non-blocking mcp connections
 * append working directory to combined context
 * toggle help screen with ctrl+h
