@@ -8,9 +8,9 @@
 * User configures named MCP servers and their commands in `~/.shodan/settings.json`.
 * Each configured provider defines its available models, their cycling order, and its default model.
 * Models with a configured thinking level use that level for responses.
-* A configured model can have an integer slot from 0 through 9.
-* Each assigned model slot is unique across configured providers.
-* User sees an actionable error when a model slot is invalid or duplicated.
+* A model or system prompt can have a shortcut with one Alt or Ctrl modifier and one lowercase ASCII letter or digit.
+* Shortcuts are unique across models and prompts and cannot conflict with reserved controls or terminal key encodings.
+* User sees an actionable error when a shortcut is invalid, reserved, or duplicated.
 * User sees an actionable error when the settings file is invalid.
 
 ## User scenarios
@@ -39,17 +39,17 @@
 * User starts Shodan with an invalid `~/.shodan/settings.json`.
 * User sees an error identifying the configuration file.
 
-### 5. User starts with a model slot outside the supported range
+### 5. User starts with an invalid model shortcut
 
-* User configures a model with slot 10.
+* User configures a model with shortcut `ctrl+10`.
 * User starts Shodan.
-* User sees an error identifying the invalid slot.
+* User sees an error identifying the model and invalid shortcut.
 
-### 6. User starts with a duplicated model slot
+### 6. User starts with a duplicated model shortcut
 
-* User assigns slot 1 to an OpenAI model and a llama model.
+* User assigns `ctrl+1` to an OpenAI model and a llama model.
 * User starts Shodan.
-* User sees an error identifying the duplicated slot.
+* User sees an error identifying the shortcut and both models.
 
 ### 7. User starts with an existing provider configuration
 
@@ -63,14 +63,14 @@
 * User sends a message.
 * The model receives the request with thinking level `low` and responds.
 
-### 9. User starts with a model slot configured as text
+### 9. User starts with a shortcut assigned to a model and a prompt
 
-* User configures `gpt-6.1-terra` for OpenAI with slot `"1"`.
+* User assigns `alt+b` to a model and a system prompt.
 * User starts Shodan.
-* User sees an error identifying the settings file, provider, model, invalid value, and expected slot range.
+* User sees an error identifying the shortcut, model, and prompt.
 
-### 10. User starts with a fractional model slot
+### 10. User assigns a shortcut reserved for exit
 
-* User configures Inkling-2-Mini-UD-IQ3_XXS for llama with slot `1.5`.
+* User assigns `ctrl+c` to a model.
 * User starts Shodan.
-* User sees an error identifying the settings file, provider, model, invalid value, and expected slot range.
+* User sees an error explaining that Ctrl+C is reserved for exit.

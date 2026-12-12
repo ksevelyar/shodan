@@ -22,8 +22,8 @@ use tokio::sync::{mpsc, oneshot};
 use super::ProviderError;
 use crate::{
     events::{Event, EventSender},
-    models::ThinkingLevel,
     sessions::Message,
+    settings::ThinkingLevel,
 };
 
 #[derive(Deserialize, Serialize)]

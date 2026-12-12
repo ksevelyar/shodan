@@ -5,7 +5,7 @@ use storage::{AbortOutcome, PartialResponse, ResponseStatistics, SessionRecord};
 use crate::{
     application::ApplicationError,
     providers::ModelSelection,
-    system_prompts::{SystemPrompt, SystemPrompts},
+    settings::{SystemPrompt, SystemPrompts},
     tools::{ResultPart, ToolCall, ToolOutput},
 };
 
@@ -193,7 +193,6 @@ pub(crate) struct Session {
     pub statistics: Statistics,
     pub turn: u64,
     request_start: usize,
-    prompt_position: usize,
     prompt: SystemPrompt,
     system_prompts: SystemPrompts,
     storage_path: std::path::PathBuf,
@@ -240,18 +239,18 @@ impl Session {
             })?;
             (path, lock_file, None)
         };
-        let prompt_position = selected_prompt
+        let prompt = selected_prompt
             .as_deref()
-            .and_then(|name| system_prompts.get_position(name))
-            .unwrap_or_else(|| system_prompts.get_default_position());
+            .and_then(|name| system_prompts.get(name))
+            .unwrap_or_else(|| system_prompts.get_default())
+            .clone();
         let mut session = Self {
             selection,
             messages: Vec::new(),
             statistics: Statistics::default(),
             turn: 0,
             request_start: 0,
-            prompt_position,
-            prompt: system_prompts.get(prompt_position).clone(),
+            prompt,
             system_prompts,
             storage_path: session_path,
             state_directory: state_directory.to_owned(),
@@ -555,11 +554,11 @@ impl Session {
                 tools,
                 mcp_servers,
             } => {
-                self.prompt_position = self
+                self.prompt = self
                     .system_prompts
-                    .get_position(&system_prompt_name)
-                    .unwrap_or_else(|| self.system_prompts.get_blank_position());
-                self.prompt = self.system_prompts.get(self.prompt_position).clone();
+                    .get(&system_prompt_name)
+                    .unwrap_or_else(|| self.system_prompts.get_blank())
+                    .clone();
                 self.prompt.tools = tools;
                 self.prompt.mcp_servers = mcp_servers;
                 self.messages.push(Message::System(content));
@@ -743,15 +742,15 @@ impl Session {
         &mut self,
         shortcut: Option<char>,
     ) -> Result<Option<SessionStart>, ApplicationError> {
-        let position = if let Some(shortcut) = shortcut {
-            let Some(position) = self.system_prompts.get_shortcut_position(shortcut) else {
+        let prompt = if let Some(shortcut) = shortcut {
+            let Some(prompt) = self.system_prompts.get_by_shortcut(shortcut) else {
                 return Ok(None);
             };
-            (position != self.prompt_position).then_some(position)
+            (prompt.name != self.prompt.name).then(|| prompt.clone())
         } else {
             None
         };
-        if !self.saved && position.is_none() {
+        if !self.saved && prompt.is_none() {
             return Ok(None);
         }
         let last_response = if self.saved {
@@ -772,9 +771,8 @@ impl Session {
         } else {
             None
         };
-        if let Some(position) = position {
-            self.prompt_position = position;
-            self.prompt = self.system_prompts.get(position).clone();
+        if let Some(prompt) = prompt {
+            self.prompt = prompt;
             self.clear_messages();
             Ok(Some(SessionStart::DifferentPrompt { last_response }))
         } else {

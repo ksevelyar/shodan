@@ -2,7 +2,8 @@ use std::{collections::BTreeMap, fs, path::Path};
 
 use serde::Deserialize;
 
-use crate::{application::ApplicationError, settings::McpServer, tools};
+use super::McpServer;
+use crate::{application::ApplicationError, tools};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -174,28 +175,27 @@ impl SystemPrompts {
         }
     }
 
-    pub(crate) fn get_position(&self, name: &str) -> Option<usize> {
-        self.prompts.iter().position(|prompt| prompt.name == name)
+    pub(crate) fn get(&self, name: &str) -> Option<&SystemPrompt> {
+        self.prompts.iter().find(|prompt| prompt.name == name)
     }
 
-    pub(crate) fn get_blank_position(&self) -> usize {
-        self.prompts.len() - 1
+    pub(crate) fn get_blank(&self) -> &SystemPrompt {
+        self.prompts
+            .last()
+            .expect("the blank prompt is always present")
     }
 
-    pub(crate) fn get_default_position(&self) -> usize {
+    pub(crate) fn get_default(&self) -> &SystemPrompt {
         self.prompts
             .iter()
-            .position(|prompt| prompt.default)
-            .unwrap_or_else(|| self.get_blank_position())
+            .find(|prompt| prompt.default)
+            .unwrap_or_else(|| self.get_blank())
     }
 
-    pub(crate) fn get_shortcut_position(&self, shortcut: char) -> Option<usize> {
+    pub(crate) fn get_by_shortcut(&self, shortcut: char) -> Option<&SystemPrompt> {
         self.prompts
             .iter()
-            .position(|prompt| prompt.shortcut == Some(shortcut))
-    }
-    pub(crate) fn get(&self, position: usize) -> &SystemPrompt {
-        &self.prompts[position]
+            .find(|prompt| prompt.shortcut == Some(shortcut))
     }
 }
 

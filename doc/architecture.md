@@ -23,9 +23,6 @@ manage the terminal, render conversation and status, interpret input and selecti
 ### `mcp`
 connect MCP servers, discover and validate tools, route calls, and record protocol traffic.
 
-### `models`
-represent model configuration and thinking levels
-
 ### `providers`
 manage configured providers and model lookup, build providers, stream responses, translate protocol data, record responses, and perform OpenAI authentication.
 
@@ -33,10 +30,7 @@ manage configured providers and model lookup, build providers, stream responses,
 own conversation history, prompt and model selection, statistics, and persistence
 
 ### `settings`
-parse arguments and configuration, load prompts, select startup settings, and maintain provider configuration and device identity.
-
-### `system_prompts`
-load and validate named prompts, provide default and shortcut selection, and construct system messages with project instructions.
+parse arguments and configuration, represent models and thinking levels, load and validate named prompts, construct system messages with project instructions, select startup settings, and maintain provider configuration and device identity.
 
 ### `tools`
 define and execute built-in tools and represent their calls and results.

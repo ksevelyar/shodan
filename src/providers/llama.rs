@@ -1,8 +1,8 @@
 use super::{ProviderConnection, ProviderError};
 use crate::{
     events::{Event, EventSender},
-    models::ThinkingLevel,
     sessions::Message,
+    settings::ThinkingLevel,
     tools::{ResultPart, ToolCall},
 };
 use eventsource_stream::{Event as ServerSentEvent, Eventsource};

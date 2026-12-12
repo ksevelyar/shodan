@@ -6,8 +6,8 @@ use serde_json::{Value, json};
 use super::ProviderError;
 use crate::{
     events::{Event, EventSender},
-    models::ThinkingLevel,
     sessions::Message,
+    settings::ThinkingLevel,
     tools::{ResultPart, ToolCall},
 };
 

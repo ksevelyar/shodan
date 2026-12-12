@@ -9,15 +9,15 @@ Shodan reads `~/.shodan/settings.json` and creates a default configuration on fi
     "openai": {
       "default_model": "gpt-6.1-terra",
       "models": [
-        { "name": "gpt-6.1-terra", "slot": 1, "thinking_level": "high" },
-        { "name": "gpt-6-luna", "slot": 2, "thinking_level": "max" }
+        { "name": "gpt-6.1-terra", "shortcut": "ctrl+1", "thinking_level": "high" },
+        { "name": "gpt-6-luna", "shortcut": "ctrl+2", "thinking_level": "max" }
       ]
     },
     "llama": {
       "address": "http://127.0.0.1:8080",
       "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
       "models": [
-        { "name": "Inkling-2-Mini-UD-IQ3_XXS", "slot": 3, "thinking_level": "low" }
+        { "name": "Inkling-2-Mini-UD-IQ3_XXS", "shortcut": "ctrl+3", "thinking_level": "low" }
       ]
     },
     "openrouter": {
@@ -39,7 +39,9 @@ Shodan reads `~/.shodan/settings.json` and creates a default configuration on fi
 ```
 
 ## Providers
-`default_provider` selects the provider used for new sessions. Each configured provider has a `default_model` and an ordered `models` list. A model can specify a `thinking_level` (`minimal`, `low`, `medium`, `high`, `xhigh`, or `max`) and a `slot` from 0 to 9. Slots must be unique. Press Ctrl+Space to cycle through the current provider's models, or Ctrl+0 through Ctrl+9 to select a model by slot.
+`default_provider` selects the provider used for new sessions. Each configured provider has a `default_model` and an ordered `models` list. A model can specify a `thinking_level` (`minimal`, `low`, `medium`, `high`, `xhigh`, or `max`) and a `shortcut`. Press Ctrl+Space to cycle through the current provider's models, or use a model's shortcut to select it and its provider.
+
+Model and system-prompt shortcuts consist of `alt` or `ctrl` and one lowercase ASCII letter or digit, such as `alt+b` or `ctrl+1`. Shortcuts must be unique across models and prompts and cannot conflict with Shodan controls or reserved terminal key encodings. Terminals and multiplexers may intercept shortcuts.
 
 ### OpenAI
 
@@ -90,11 +92,12 @@ The total charge reported for the session, in dollars rounded to three decimal p
 ## System prompts
 Create Markdown files in `~/.shodan/system-prompts`. Each file's name is its prompt name. The YAML metadata block specifies built-in `tools`, configured `mcp_servers`, and optionally `default` and `shortcut`; the Markdown body contains the instructions.
 
-For example, `edit.md`:
+For example, `code.md`:
 
 ```markdown
 ---
 default: true
+shortcut: "alt+c"
 tools: [edit, bash, ls, read, grep, find, write, fetch]
 mcp_servers: []
 ---
@@ -110,7 +113,7 @@ If codebase changes are needed, research the relevant source code and documentat
 
 ```markdown
 ---
-shortcut: f
+shortcut: "alt+r"
 tools: [ls, read, grep, find, fetch]
 mcp_servers: []
 ---
@@ -129,14 +132,14 @@ and `blender.md`, using the Blender MCP server configured above:
 
 ```markdown
 ---
-shortcut: b
+shortcut: "alt+b"
 tools: [edit, bash, ls, read, grep, find, write]
 mcp_servers: [blender]
 ---
 You are a Blender assistant. Inspect the scene before making changes and use the Blender tools to carry out the user's request. Preserve existing work unless the user asks to change it. Consider the intended use when creating assets, and ask for clarification when important requirements are missing. Report what you changed and where you saved any files.
 ```
 
-Mark at most one prompt with `default: true`; if none is marked, a new session starts with blank. You can also select a prompt with `--system-prompt <name>`. A shortcut such as `shortcut: b` selects the prompt with Ctrl+B. Shortcuts must be unique lowercase ASCII letters and cannot use c, e, h, i, j, l, m, r, or s; these conflict with Shodan controls or terminal key encodings. Terminals and multiplexers may intercept shortcuts; for example, Ctrl+B is the default tmux prefix. Shodan appends `AGENTS.md` from the project's parent directory, followed by the project's own `AGENTS.md`, to nonblank prompts. The built-in `blank` prompt has empty instructions, no built-in tools, and no MCP servers.
+Mark at most one prompt with `default: true`; if none is marked, a new session starts with blank. You can also select a prompt with `--system-prompt <name>`. A shortcut such as `shortcut: "alt+b"` selects the prompt with Alt+B. Shodan appends `AGENTS.md` from the project's parent directory, followed by the project's own `AGENTS.md`, to nonblank prompts. The built-in `blank` prompt has empty instructions, no built-in tools, and no MCP servers.
 
 Use `--tools read,grep` and `--mcp blender,playwright` to override the selected prompt's built-in tool and MCP server lists respectively. An omitted option leaves that list unchanged. Pass an empty value to disable all entries in a list, for example `--tools "" --mcp ""`. Overrides also apply when switching prompts.
 

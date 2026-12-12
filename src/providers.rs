@@ -66,7 +66,7 @@ pub(crate) fn default_retry_delays() -> Vec<std::time::Duration> {
 pub(crate) async fn stream_response(
     provider: &Provider,
     model: &str,
-    thinking_level: Option<crate::models::ThinkingLevel>,
+    thinking_level: Option<crate::settings::ThinkingLevel>,
     messages: &[crate::sessions::Message],
     turn: u64,
     event_sender: &EventSender,
@@ -125,7 +125,7 @@ pub(crate) async fn stream_response(
 async fn stream_response_attempt(
     provider: &Provider,
     model: &str,
-    thinking_level: Option<crate::models::ThinkingLevel>,
+    thinking_level: Option<crate::settings::ThinkingLevel>,
     messages: &[crate::sessions::Message],
     turn: u64,
     event_sender: &EventSender,
@@ -216,7 +216,7 @@ impl ProviderSelection {
 pub(crate) struct ProviderSettings {
     pub state_directory: std::path::PathBuf,
     pub selection: ProviderSelection,
-    pub models: Vec<crate::models::Model>,
+    pub models: Vec<crate::settings::Model>,
     pub default_model: String,
     pub model_override: Option<String>,
     pub proxy: Option<reqwest::Url>,
@@ -268,7 +268,7 @@ impl Providers {
             .expect("selected provider is configured")
     }
 
-    pub(crate) fn model(&self, selection: &ModelSelection) -> &crate::models::Model {
+    pub(crate) fn model(&self, selection: &ModelSelection) -> &crate::settings::Model {
         self.provider(selection)
             .models
             .iter()
@@ -357,7 +357,7 @@ pub(crate) fn validate_model_selection(
 
 #[derive(Clone)]
 pub(crate) struct Provider {
-    pub models: Vec<crate::models::Model>,
+    pub models: Vec<crate::settings::Model>,
     kind: ProviderKind,
     pub(crate) connection: ProviderConnection,
 }

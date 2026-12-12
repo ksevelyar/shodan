@@ -50,7 +50,7 @@ impl Error for ApplicationError {}
 pub struct Application {
     pub(crate) session: Session,
     pub(crate) providers: providers::Providers,
-    pub(crate) turn_provider_and_model: Option<(providers::Provider, crate::models::Model)>,
+    pub(crate) turn_provider_and_model: Option<(providers::Provider, crate::settings::Model)>,
     pub(crate) event_sender: EventSender,
     pub(crate) active_request: Option<tokio::task::JoinHandle<()>>,
     pub(crate) response_started: Option<Instant>,

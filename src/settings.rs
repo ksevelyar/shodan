@@ -1,3 +1,7 @@
+mod system_prompts;
+
+pub(crate) use system_prompts::{SystemPrompt, SystemPrompts};
+
 use std::{
     collections::BTreeMap,
     fs::{self, OpenOptions},
@@ -10,11 +14,40 @@ use serde_json::{Value, json};
 
 use crate::{
     application::ApplicationError,
-    models::Model,
     providers::{self, ProviderSelection as ProviderChoice, ProviderSettings},
     sessions::Session,
-    system_prompts::SystemPrompts,
 };
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThinkingLevel {
+    Minimal,
+    Low,
+    Medium,
+    High,
+    Xhigh,
+    Max,
+}
+
+impl ThinkingLevel {
+    pub fn as_provider_value(self) -> &'static str {
+        match self {
+            Self::Minimal => "minimal",
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+            Self::Xhigh => "xhigh",
+            Self::Max => "max",
+        }
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub struct Model {
+    pub name: String,
+    pub thinking_level: Option<ThinkingLevel>,
+    pub slot: Option<i64>,
+}
 
 #[derive(Clone, Deserialize)]
 pub(crate) struct ProxySettings {
@@ -269,7 +302,7 @@ pub fn build_settings_from_arguments(
     let mut system_prompts = SystemPrompts::load(&state_directory, &settings.mcp)?;
     system_prompts.override_selections(arguments.tools.as_deref(), arguments.mcp.as_deref());
     if let Some(name) = &arguments.system_prompt
-        && system_prompts.get_position(name).is_none()
+        && system_prompts.get(name).is_none()
     {
         return Err(ApplicationError::Configuration(format!(
             "Unknown system prompt: {name}"

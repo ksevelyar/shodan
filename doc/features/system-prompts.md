@@ -3,7 +3,7 @@
 ## Requirements
 
 * User defines system prompts as Markdown files in `~/.shodan/system-prompts`.
-* Each prompt has a metadata block with built-in tools and enabled MCP server names. A prompt may be marked as the default and may have a Ctrl+letter shortcut.
+* Each prompt has a metadata block with built-in tools and enabled MCP server names. A prompt may be marked as the default and may have a shortcut.
 * Built-in tool and MCP server lists may be empty.
 * User sees an actionable configuration error on startup for invalid prompt files, unknown tools or servers, duplicate built-in tools or MCP server names, multiple defaults, duplicate or invalid shortcuts, shortcuts reserved by Shodan, or a file named `blank.md`.
 * Model receives selected built-in tools sorted by name, followed by enabled MCP tools sorted by name.

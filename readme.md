@@ -6,11 +6,12 @@
 A console agent built around switchable system prompts
 
 ## System prompts
-A Markdown file in `~/.shodan/system-prompts`. For example, `edit.md`:
+A Markdown file in `~/.shodan/system-prompts`. For example, `code.md`:
 
 ```markdown
 ---
-order: 0
+default: true
+shortcut: "alt+c"
 tools: [edit, bash, ls, read, grep, find, write, fetch]
 mcp_servers: []
 ---

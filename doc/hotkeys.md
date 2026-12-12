@@ -9,7 +9,8 @@
 * **Ctrl+S** prepends the handoff request to the input.
 * **Ctrl+R** toggles rendered and raw model responses.
 * **Ctrl+Space** cycles through the current provider's configured models.
-* **Ctrl+0–Ctrl+9** selects the model and provider assigned to that slot.
+* A configured **model shortcut** selects its model and provider.
+* A configured **system-prompt shortcut** selects its prompt.
 * **Page Up / Page Down** scrolls the conversation.
 * **Ctrl+End** scrolls to the bottom of the conversation.
 
@@ -21,3 +22,9 @@
 * **Left / Right** moves the cursor by one character.
 * **Up / Down** moves the cursor between lines. At the top or bottom, it navigates message history; Up at the top first restores any queued message.
 * **Backspace** deletes the character before the cursor.
+
+## Shortcut hints
+
+During a conversation, hold **Alt** or **Ctrl** to see a centered table of all shortcuts. Press a shortcut while holding the modifier, or release the modifier, to return to the conversation. Shortcuts can also be used without waiting for the table.
+
+The table requires a terminal and multiplexer that report modifier press and release events.
