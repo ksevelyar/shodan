@@ -115,7 +115,7 @@ async fn user_submits_prompt_with_unavailable_mcp_server() {
     std::fs::create_dir_all(&directory).expect("prompt directory can be created");
     std::fs::write(
         directory.join("inspect.md"),
-        "---\norder: 0\ntools: [read]\nmcp_servers: [missing]\n---\nInspect\n",
+        "---\ndefault: true\ntools: [read]\nmcp_servers: [missing]\n---\nInspect\n",
     )
     .expect("prompt can be written");
     let process = start_shodan(home.path(), &["--prompt", "Hello"]);

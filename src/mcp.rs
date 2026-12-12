@@ -72,6 +72,28 @@ pub(crate) struct SelectedTool {
 }
 
 impl Servers {
+    pub(crate) fn set_recording_directory(
+        &self,
+        directory: &std::path::Path,
+        event_sender: &crate::events::EventSender,
+    ) -> Result<(), ApplicationError> {
+        let recordings = self
+            .connections
+            .iter()
+            .map(|(name, connection)| {
+                Recording::create(directory, name, event_sender.clone())
+                    .map(|recording| (connection, recording))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        for (connection, recording) in recordings {
+            *connection
+                .recording
+                .lock()
+                .expect("recording lock is available") = Some(recording);
+        }
+        Ok(())
+    }
+
     pub(crate) async fn connect(
         names: &[String],
         configured_servers: &BTreeMap<String, crate::settings::McpServer>,

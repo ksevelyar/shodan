@@ -9,16 +9,6 @@ use super::support::{
     read_screen, receive_request, wait_for_session_unlock,
 };
 
-fn write_system_prompt(home: &Path, name: &str, order: usize, tools: &str, instructions: &str) {
-    let directory = home.join(".shodan/system-prompts");
-    std::fs::create_dir_all(&directory).expect("system prompt directory can be created");
-    std::fs::write(
-        directory.join(format!("{name}.md")),
-        format!("---\norder: {order}\ntools: [{tools}]\nmcp_servers: []\n---\n{instructions}\n"),
-    )
-    .expect("system prompt can be written");
-}
-
 #[tokio::test]
 async fn user_starts_session_with_project_instructions() {
     let (address, mut requests) = RecordedProvider::build_llama()
@@ -26,18 +16,21 @@ async fn user_starts_session_with_project_instructions() {
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
+    let instructions = format!(
+        "Inspect **bold** instructions {}\n\nFinal line",
+        "with wrapped content ".repeat(7).trim_end()
+    );
     build_app_snapshot(home.path())
         .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
     }))
+        .build_file(
+            ".shodan/system-prompts/inspect.md",
+            format!("---\ndefault: true\ntools: [read, grep]\nmcp_servers: []\n---\n{instructions}\n"),
+        )
         .write()
         .expect("the application snapshot can be written");
-    let instructions = format!(
-        "Inspect **bold** instructions {}\n\nFinal line",
-        "with wrapped content ".repeat(7).trim_end()
-    );
-    write_system_prompt(home.path(), "inspect", 0, "read, grep", &instructions);
     let mut application = build_test_app(home.path()).with_terminal_size(60, 40).run();
     let screen = application
         .wait_for_screen(|screen| read_screen(screen).contains("Inspect bold instructions"))
@@ -111,9 +104,12 @@ async fn user_starts_session_with_workspace_and_project_instructions() {
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
     }))
+        .build_file(
+            ".shodan/system-prompts/inspect.md",
+            "---\ndefault: true\ntools: [read]\nmcp_servers: []\n---\nPrompt instructions\n",
+        )
         .write()
         .expect("the application snapshot can be written");
-    write_system_prompt(home.path(), "inspect", 0, "read", "Prompt instructions");
     let project_directory = home.path().join("project");
     std::fs::create_dir(&project_directory).expect("project directory can be created");
     std::fs::write(home.path().join("AGENTS.md"), "Workspace instructions\n")
@@ -158,10 +154,16 @@ async fn user_selects_system_prompt() {
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
     }))
+        .build_file(
+            ".shodan/system-prompts/inspect.md",
+            "---\ndefault: true\ntools: [read]\nmcp_servers: []\n---\nInspect instructions\n",
+        )
+        .build_file(
+            ".shodan/system-prompts/change.md",
+            "---\nshortcut: f\ntools: [write]\nmcp_servers: []\n---\nChange instructions\n",
+        )
         .write()
         .expect("the application snapshot can be written");
-    write_system_prompt(home.path(), "inspect", 0, "read", "Inspect instructions");
-    write_system_prompt(home.path(), "change", 1, "write", "Change instructions");
     let application = build_test_app(home.path())
         .with_system_prompt("change")
         .run();
@@ -191,10 +193,16 @@ async fn user_switches_system_prompts() {
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
     }))
+        .build_file(
+            ".shodan/system-prompts/change.md",
+            "---\nshortcut: f\ntools: [write]\nmcp_servers: []\n---\nChange instructions\n",
+        )
+        .build_file(
+            ".shodan/system-prompts/inspect.md",
+            "---\ndefault: true\ntools: [read]\nmcp_servers: []\n---\nInspect instructions\n",
+        )
         .write()
         .expect("the application snapshot can be written");
-    write_system_prompt(home.path(), "change", 3, "write", "Change instructions");
-    write_system_prompt(home.path(), "inspect", 2, "read", "Inspect instructions");
     let mut application = build_test_app(home.path()).run();
     application
         .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ inspect "))
@@ -214,9 +222,16 @@ async fn user_switches_system_prompts() {
     application.enter_text("Draft");
     application.press_key(KeyCode::Tab);
     let screen = application
-        .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ change "))
+        .wait_for_screen(|screen| {
+            read_screen(screen).starts_with("╰─ inspect ")
+                && !read_history(screen).contains("Hello")
+        })
         .await;
     assert!(!read_history(&screen).contains("Hello"));
+    application.press_control_key('f');
+    application
+        .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ change "))
+        .await;
     application.press_key(KeyCode::Enter);
     let mut request = receive_request(&mut requests).await;
     let messages = request.body["messages"]
@@ -232,12 +247,98 @@ async fn user_switches_system_prompts() {
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
     application.press_key(KeyCode::Tab);
+    application.wait_for_next_frame().await;
+    application.press_key(KeyCode::Tab);
+    let screen = application.wait_for_next_frame().await;
+    assert!(read_screen(&screen).starts_with("╰─ change "));
+}
+
+#[tokio::test]
+async fn user_presses_tab_in_unsaved_session() {
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_llama("http://127.0.0.1:8080")
+        .build_file(
+            ".shodan/system-prompts/inspect.md",
+            "---\ndefault: true\ntools: [read]\nmcp_servers: []\n---\nInspect instructions\n",
+        )
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
+    application.enter_text("Draft");
     application
-        .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ blank "))
+        .wait_for_screen(|screen| read_screen(screen).contains("Draft"))
         .await;
     application.press_key(KeyCode::Tab);
+    let screen = application.wait_for_next_frame().await;
+    let screen = read_screen(&screen);
+    assert!(screen.starts_with("╰─ inspect "));
+    assert!(screen.contains("Draft"));
+}
+
+#[tokio::test]
+async fn user_selects_prompt_from_saved_session() {
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .start_paused()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
+            "default_provider": "llama",
+            "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
+        }))
+        .build_file(
+            ".shodan/system-prompts/inspect.md",
+            "---\ndefault: true\ntools: [read]\nmcp_servers: []\n---\nInspect instructions\n",
+        )
+        .build_file(
+            ".shodan/system-prompts/change.md",
+            "---\nshortcut: f\ntools: [write]\nmcp_servers: []\n---\nChange instructions\n",
+        )
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
+    application.send_message("Hello");
+    let mut request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
     application
-        .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ inspect "))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
+        .await;
+    application.enter_text("Draft");
+    application.press_control_key('f');
+    application
+        .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ change "))
+        .await;
+    application.press_key(KeyCode::Enter);
+    let request = receive_request(&mut requests).await;
+    let messages = request.body["messages"].as_array().expect("messages");
+    assert_eq!(messages.len(), 2);
+    assert!(
+        messages[0]["content"]
+            .as_str()
+            .expect("system message")
+            .starts_with("Change instructions")
+    );
+    let draft = messages[1]["content"].as_str().expect("user message");
+    assert!(draft.ends_with("\nDraft"));
+}
+
+#[tokio::test]
+async fn user_starts_without_default_prompt() {
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_llama("http://127.0.0.1:8080")
+        .build_file(
+            ".shodan/system-prompts/change.md",
+            "---\nshortcut: f\ntools: [write]\nmcp_servers: []\n---\nChange instructions\n",
+        )
+        .write()
+        .expect("snapshot");
+    let mut application = build_test_app(home.path()).run();
+    application
+        .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ blank "))
         .await;
 }
 
@@ -266,10 +367,16 @@ async fn user_presses_tab_during_response() {
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
     }))
+        .build_file(
+            ".shodan/system-prompts/inspect.md",
+            "---\ndefault: true\ntools: [read]\nmcp_servers: []\n---\nInspect instructions\n",
+        )
+        .build_file(
+            ".shodan/system-prompts/change.md",
+            "---\nshortcut: f\ntools: [write]\nmcp_servers: []\n---\nChange instructions\n",
+        )
         .write()
         .expect("the application snapshot can be written");
-    write_system_prompt(home.path(), "inspect", 0, "read", "Inspect instructions");
-    write_system_prompt(home.path(), "change", 1, "write", "Change instructions");
     let mut application = build_test_app(home.path()).run();
     application.send_message("Hello");
     let mut request = receive_request(&mut requests).await;
@@ -285,6 +392,8 @@ async fn user_presses_tab_during_response() {
         .await;
     assert!(read_screen(&screen).starts_with("╰─ inspect "));
     application.press_key(KeyCode::Tab);
+    application.wait_for_next_frame().await;
+    application.press_control_key('f');
     application
         .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ change "))
         .await;
@@ -349,7 +458,12 @@ async fn user_enables_mcp_server_for_prompt() {
     std::fs::create_dir_all(&prompt_directory).expect("prompt directory can be created");
     std::fs::write(
         prompt_directory.join("inspect.md"),
-        "---\norder: 0\ntools: []\nmcp_servers: [blender]\n---\nInspect the scene\n",
+        "---\ndefault: true\ntools: []\nmcp_servers: [blender]\n---\nInspect the scene\n",
+    )
+    .expect("prompt can be written");
+    std::fs::write(
+        prompt_directory.join("other.md"),
+        "---\nshortcut: f\ntools: []\nmcp_servers: []\n---\nOther\n",
     )
     .expect("prompt can be written");
     let mut application = build_test_app(home.path())
@@ -367,9 +481,9 @@ async fn user_enables_mcp_server_for_prompt() {
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
-    application.press_key(KeyCode::Tab);
+    application.press_control_key('f');
     application
-        .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ blank "))
+        .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ other "))
         .await;
     application.press_key(KeyCode::Enter);
     let request = receive_request(&mut requests).await;
@@ -396,7 +510,7 @@ async fn user_starts_with_unavailable_mcp_server() {
     std::fs::create_dir_all(&prompt_directory).expect("prompt directory can be created");
     std::fs::write(
         prompt_directory.join("inspect.md"),
-        "---\norder: 0\ntools: [read]\nmcp_servers: [blender]\n---\nInspect the scene\n",
+        "---\ndefault: true\ntools: [read]\nmcp_servers: [blender]\n---\nInspect the scene\n",
     )
     .expect("prompt can be written");
     let mut application = build_test_app(home.path())
@@ -437,7 +551,7 @@ async fn user_sends_openai_message_after_mcp_connection_error() {
     std::fs::create_dir_all(&directory).expect("prompt directory can be created");
     std::fs::write(
         directory.join("inspect.md"),
-        "---\norder: 0\ntools: [read]\nmcp_servers: [missing]\n---\nInspect\n",
+        "---\ndefault: true\ntools: [read]\nmcp_servers: [missing]\n---\nInspect\n",
     )
     .expect("prompt can be written");
     let mut application = build_test_app(home.path())
@@ -477,7 +591,7 @@ async fn user_connects_available_server_with_multiple_unavailable_servers() {
         .expect("the application snapshot can be written");
     let directory = home.path().join(".shodan/system-prompts");
     std::fs::create_dir_all(&directory).expect("prompt directory can be created");
-    std::fs::write(directory.join("inspect.md"), "---\norder: 0\ntools: [write, read]\nmcp_servers: [missing_first, blender, missing_second]\n---\nInspect the scene\n")
+    std::fs::write(directory.join("inspect.md"), "---\ndefault: true\ntools: [write, read]\nmcp_servers: [missing_first, blender, missing_second]\n---\nInspect the scene\n")
         .expect("prompt can be written");
     let mut application = build_test_app(home.path())
         .with_terminal_size(160, 40)
@@ -560,7 +674,7 @@ async fn user_resumes_session_after_changing_prompt() {
         )
         .build_file(
             ".shodan/system-prompts/inspect.md",
-            "---\norder: 0\ntools: [write]\nmcp_servers: []\n---\nChanged instructions\n",
+            "---\ndefault: true\ntools: [write]\nmcp_servers: []\n---\nChanged instructions\n",
         )
         .write()
         .expect("the application snapshot can be written");
@@ -570,6 +684,44 @@ async fn user_resumes_session_after_changing_prompt() {
     application
         .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ inspect "))
         .await;
+    application.send_message("Continue");
+    let request = receive_request(&mut requests).await;
+    assert_eq!(
+        request.body["messages"][0]["content"],
+        "Original instructions"
+    );
+    let tools = request.body["tools"].as_array().expect("tools are present");
+    assert_eq!(tools.len(), 1);
+    assert_eq!(tools[0]["function"]["name"], "read");
+}
+
+#[tokio::test]
+async fn user_starts_session_from_resumed_session_with_changed_prompt() {
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .start_paused()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_llama(&address)
+        .build_file(
+            super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl"),
+            include_str!("fixtures/sessions/user_resumes_with_original_prompt.jsonl"),
+        )
+        .build_file(
+            ".shodan/system-prompts/inspect.md",
+            "---\ndefault: true\ntools: [write]\nmcp_servers: []\n---\nChanged instructions\n",
+        )
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .run();
+    application
+        .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ inspect "))
+        .await;
+    application.press_key(KeyCode::Tab);
+    application.wait_for_next_frame().await;
     application.send_message("Continue");
     let request = receive_request(&mut requests).await;
     assert_eq!(
@@ -593,9 +745,12 @@ async fn user_starts_with_no_enabled_tools() {
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
     }))
+        .build_file(
+            ".shodan/system-prompts/inspect.md",
+            "---\ndefault: true\ntools: []\nmcp_servers: []\n---\nInstructions\n",
+        )
         .write()
         .expect("the application snapshot can be written");
-    write_system_prompt(home.path(), "inspect", 0, "", "Instructions");
     let application = build_test_app(home.path()).run();
     application.send_message("Hello");
     let request = receive_request(&mut requests).await;
@@ -607,9 +762,12 @@ async fn user_configures_duplicate_builtin_tools() {
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_llama("http://127.0.0.1:8080")
+        .build_file(
+            ".shodan/system-prompts/inspect.md",
+            "---\ndefault: true\ntools: [read, read]\nmcp_servers: []\n---\nInspect\n",
+        )
         .write()
         .expect("the application snapshot can be written");
-    write_system_prompt(home.path(), "inspect", 0, "read, read", "Inspect");
     let error = match build_settings(home.path().to_owned(), Vec::new()) {
         Ok(_) => panic!("duplicate prompt tools must be rejected"),
         Err(error) => error.to_string(),
@@ -643,7 +801,7 @@ async fn user_starts_with_invalid_prompt_configuration() {
             "unknown tool",
             &[(
                 "inspect.md",
-                "---\norder: 0\ntools: [unknown_tool]\nmcp_servers: []\n---\n",
+                "---\ndefault: true\ntools: [unknown_tool]\nmcp_servers: []\n---\n",
             )],
             "unknown_tool",
         ),
@@ -651,20 +809,20 @@ async fn user_starts_with_invalid_prompt_configuration() {
             "unknown server",
             &[(
                 "inspect.md",
-                "---\norder: 0\ntools: []\nmcp_servers: [missing]\n---\n",
+                "---\ndefault: true\ntools: []\nmcp_servers: [missing]\n---\n",
             )],
             "missing",
         ),
         (
             "missing field",
-            &[("inspect.md", "---\norder: 0\ntools: []\n---\n")],
+            &[("inspect.md", "---\ndefault: true\ntools: []\n---\n")],
             "mcp_servers",
         ),
         (
             "duplicate server",
             &[(
                 "inspect.md",
-                "---\norder: 0\ntools: []\nmcp_servers: [blender, blender]\n---\n",
+                "---\ndefault: true\ntools: []\nmcp_servers: [blender, blender]\n---\n",
             )],
             "duplicate MCP server: blender",
         ),
@@ -672,23 +830,45 @@ async fn user_starts_with_invalid_prompt_configuration() {
             "reserved name",
             &[(
                 "blank.md",
-                "---\norder: 0\ntools: []\nmcp_servers: []\n---\n",
+                "---\ndefault: true\ntools: []\nmcp_servers: []\n---\n",
             )],
             "blank",
         ),
         (
-            "duplicate order",
+            "duplicate shortcut",
             &[
                 (
                     "first.md",
-                    "---\norder: 0\ntools: []\nmcp_servers: []\n---\n",
+                    "---\nshortcut: b\ntools: []\nmcp_servers: []\n---\n",
                 ),
                 (
                     "second.md",
-                    "---\norder: 0\ntools: []\nmcp_servers: []\n---\n",
+                    "---\nshortcut: b\ntools: []\nmcp_servers: []\n---\n",
                 ),
             ],
-            "duplicate",
+            "System prompts first and second have duplicate shortcut: b",
+        ),
+        (
+            "reserved shortcut",
+            &[(
+                "inspect.md",
+                "---\nshortcut: c\ntools: []\nmcp_servers: []\n---\n",
+            )],
+            "reserved shortcut",
+        ),
+        (
+            "duplicate default",
+            &[
+                (
+                    "first.md",
+                    "---\ndefault: true\ntools: []\nmcp_servers: []\n---\n",
+                ),
+                (
+                    "second.md",
+                    "---\ndefault: true\ntools: []\nmcp_servers: []\n---\n",
+                ),
+            ],
+            "System prompts first and second are both default",
         ),
     ];
     for (scenario, files, expected_error) in cases {
@@ -786,9 +966,12 @@ async fn user_overrides_prompt_tools() {
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
     }))
+        .build_file(
+            ".shodan/system-prompts/inspect.md",
+            "---\ndefault: true\ntools: [write]\nmcp_servers: []\n---\nInspect\n",
+        )
         .write()
         .expect("the application snapshot can be written");
-    write_system_prompt(home.path(), "inspect", 0, "write", "Inspect");
     let application = build_test_app(home.path())
         .with_arguments(&["--tools", "read,grep"])
         .run();
@@ -822,7 +1005,7 @@ async fn user_disables_prompt_tools_and_servers() {
     std::fs::create_dir_all(&directory).expect("prompt directory can be created");
     std::fs::write(
         directory.join("inspect.md"),
-        "---\norder: 0\ntools: [read]\nmcp_servers: [missing]\n---\nInspect\n",
+        "---\ndefault: true\ntools: [read]\nmcp_servers: [missing]\n---\nInspect\n",
     )
     .expect("prompt can be written");
     let application = build_test_app(home.path())
@@ -849,7 +1032,7 @@ async fn user_resumes_session_with_command_line_tool_selection() {
             "mcp": {"blender": {"command": server.command()}}
         }))
         .build_file(super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl"), include_str!("fixtures/sessions/user_resumes_with_saved_tools.jsonl"))
-        .build_file(".shodan/system-prompts/default.md", "---\norder: 0\ntools: [write]\nmcp_servers: []\n---\nChanged prompt\n")
+        .build_file(".shodan/system-prompts/default.md", "---\ndefault: true\ntools: [write]\nmcp_servers: []\n---\nChanged prompt\n")
         .write()
         .expect("the application snapshot can be written");
     let application = super::support::build_test_app(home.path())

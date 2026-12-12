@@ -202,6 +202,11 @@ pub(crate) struct Session {
     saved: bool,
 }
 
+pub(crate) enum SessionStart {
+    CurrentPrompt { last_response: Option<String> },
+    DifferentPrompt { last_response: Option<String> },
+}
+
 pub(crate) struct SelectedSession {
     path: std::path::PathBuf,
     lock_file: std::fs::File,
@@ -238,7 +243,7 @@ impl Session {
         let prompt_position = selected_prompt
             .as_deref()
             .and_then(|name| system_prompts.get_position(name))
-            .unwrap_or(0);
+            .unwrap_or_else(|| system_prompts.get_default_position());
         let mut session = Self {
             selection,
             messages: Vec::new(),
@@ -720,17 +725,8 @@ impl Session {
         &self.prompt
     }
 
-    pub(crate) async fn cycle_prompt(&mut self) -> Result<Option<String>, ApplicationError> {
-        let directory = self
-            .storage_path
-            .parent()
-            .expect("session directory exists");
-        let (storage_path, lock_file) =
-            storage::create_session(directory).await.map_err(|error| {
-                ApplicationError::Configuration(format!("Failed to create session: {error}"))
-            })?;
-        let last_response = self
-            .messages
+    fn get_last_response(&self) -> Option<String> {
+        self.messages
             .iter()
             .rev()
             .find_map(|message| match message {
@@ -740,14 +736,51 @@ impl Session {
                     ..
                 } if tool_calls.is_empty() && !content.is_empty() => Some(content.clone()),
                 _ => None,
-            });
-        self.prompt_position = self.system_prompts.get_next_position(self.prompt_position);
-        self.prompt = self.system_prompts.get(self.prompt_position).clone();
-        self.storage_path = storage_path;
-        self.lock_file = lock_file;
-        self.saved = false;
-        self.statistics = Statistics::default();
-        self.clear_messages();
-        Ok(last_response)
+            })
+    }
+
+    pub(crate) async fn start_session(
+        &mut self,
+        shortcut: Option<char>,
+    ) -> Result<Option<SessionStart>, ApplicationError> {
+        let position = if let Some(shortcut) = shortcut {
+            let Some(position) = self.system_prompts.get_shortcut_position(shortcut) else {
+                return Ok(None);
+            };
+            (position != self.prompt_position).then_some(position)
+        } else {
+            None
+        };
+        if !self.saved && position.is_none() {
+            return Ok(None);
+        }
+        let last_response = if self.saved {
+            let directory = self
+                .storage_path
+                .parent()
+                .expect("session directory exists");
+            let (storage_path, lock_file) =
+                storage::create_session(directory).await.map_err(|error| {
+                    ApplicationError::Configuration(format!("Failed to create session: {error}"))
+                })?;
+            let response = self.get_last_response();
+            self.storage_path = storage_path;
+            self.lock_file = lock_file;
+            self.saved = false;
+            self.statistics = Statistics::default();
+            response
+        } else {
+            None
+        };
+        if let Some(position) = position {
+            self.prompt_position = position;
+            self.prompt = self.system_prompts.get(position).clone();
+            self.clear_messages();
+            Ok(Some(SessionStart::DifferentPrompt { last_response }))
+        } else {
+            self.messages.truncate(1);
+            self.request_start = 0;
+            Ok(Some(SessionStart::CurrentPrompt { last_response }))
+        }
     }
 }

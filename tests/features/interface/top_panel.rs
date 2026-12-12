@@ -12,7 +12,7 @@ async fn user_views_prompt_and_available_tools() {
         .build_llama(&address)
         .build_file(
             ".shodan/system-prompts/blender.md",
-            "---\norder: 0\ntools: [edit, bash, ls, read, grep, find, write, fetch]\nmcp_servers: [blender]\n---\nBlender assistant",
+            "---\ndefault: true\ntools: [edit, bash, ls, read, grep, find, write, fetch]\nmcp_servers: [blender]\n---\nBlender assistant",
         )
         .write()
         .expect("the application snapshot can be written");

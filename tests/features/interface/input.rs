@@ -658,7 +658,7 @@ async fn user_edits_input_beyond_height_limit() {
     std::fs::write(
         directory.join("read.md"),
         format!(
-            "---\norder: 0\ntools: []\nmcp_servers: []\n---\n{}",
+            "---\ndefault: true\ntools: []\nmcp_servers: []\n---\n{}",
             "Long instructions\n".repeat(100)
         ),
     )

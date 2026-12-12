@@ -7,7 +7,9 @@ use crate::{application::ApplicationError, settings::McpServer, tools};
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Metadata {
-    order: usize,
+    #[serde(default)]
+    default: bool,
+    shortcut: Option<char>,
     tools: Vec<String>,
     mcp_servers: Vec<String>,
 }
@@ -18,7 +20,8 @@ pub(crate) struct SystemPrompt {
     pub instructions: String,
     pub tools: Vec<String>,
     pub mcp_servers: Vec<String>,
-    order: usize,
+    default: bool,
+    shortcut: Option<char>,
 }
 
 pub(crate) struct SystemPrompts {
@@ -103,26 +106,46 @@ impl SystemPrompts {
                     return Err(invalid(format!("duplicate MCP server: {name}")));
                 }
             }
+            if let Some(shortcut) = metadata.shortcut
+                && (!shortcut.is_ascii_lowercase() || "cehijlmrs".contains(shortcut))
+            {
+                return Err(invalid(format!("invalid or reserved shortcut: {shortcut}")));
+            }
             prompts.push(SystemPrompt {
                 name,
                 instructions: instructions.to_owned(),
                 tools: metadata.tools,
                 mcp_servers: metadata.mcp_servers,
-                order: metadata.order,
+                default: metadata.default,
+                shortcut: metadata.shortcut,
             });
         }
-        prompts.sort_by_key(|prompt| prompt.order);
-        if let Some(pair) = prompts
-            .windows(2)
-            .find(|pair| pair[0].order == pair[1].order)
-        {
-            return Err(ApplicationError::Configuration(format!(
-                "System prompts {} and {} have duplicate order {}",
-                pair[0].name, pair[1].name, pair[0].order
-            )));
-        }
+        Self::validate(&mut prompts)?;
         prompts.push(Self::build_blank());
         Ok(Self { prompts })
+    }
+
+    fn validate(prompts: &mut [SystemPrompt]) -> Result<(), ApplicationError> {
+        prompts.sort_by(|left, right| left.name.cmp(&right.name));
+        let mut defaults = prompts.iter().filter(|prompt| prompt.default);
+        if let (Some(first), Some(second)) = (defaults.next(), defaults.next()) {
+            return Err(ApplicationError::Configuration(format!(
+                "System prompts {} and {} are both default",
+                first.name, second.name
+            )));
+        }
+        let mut shortcuts = BTreeMap::new();
+        for prompt in prompts.iter() {
+            if let Some(shortcut) = prompt.shortcut
+                && let Some(previous) = shortcuts.insert(shortcut, &prompt.name)
+            {
+                return Err(ApplicationError::Configuration(format!(
+                    "System prompts {previous} and {} have duplicate shortcut: {shortcut}",
+                    prompt.name
+                )));
+            }
+        }
+        Ok(())
     }
 
     fn build_blank() -> SystemPrompt {
@@ -131,7 +154,8 @@ impl SystemPrompts {
             instructions: String::new(),
             tools: Vec::new(),
             mcp_servers: Vec::new(),
-            order: 0,
+            default: false,
+            shortcut: None,
         }
     }
 
@@ -158,8 +182,17 @@ impl SystemPrompts {
         self.prompts.len() - 1
     }
 
-    pub(crate) fn get_next_position(&self, position: usize) -> usize {
-        (position + 1) % self.prompts.len()
+    pub(crate) fn get_default_position(&self) -> usize {
+        self.prompts
+            .iter()
+            .position(|prompt| prompt.default)
+            .unwrap_or_else(|| self.get_blank_position())
+    }
+
+    pub(crate) fn get_shortcut_position(&self, shortcut: char) -> Option<usize> {
+        self.prompts
+            .iter()
+            .position(|prompt| prompt.shortcut == Some(shortcut))
     }
     pub(crate) fn get(&self, position: usize) -> &SystemPrompt {
         &self.prompts[position]

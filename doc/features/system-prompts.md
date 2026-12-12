@@ -3,9 +3,9 @@
 ## Requirements
 
 * User defines system prompts as Markdown files in `~/.shodan/system-prompts`.
-* Each prompt has a metadata block with required order, built-in tools, and enabled MCP server names.
+* Each prompt has a metadata block with built-in tools and enabled MCP server names. A prompt may be marked as the default and may have a Ctrl+letter shortcut.
 * Built-in tool and MCP server lists may be empty.
-* User sees an actionable configuration error on startup for invalid prompt files, unknown tools or servers, duplicate built-in tools or MCP server names, duplicate orders, or a file named `blank.md`.
+* User sees an actionable configuration error on startup for invalid prompt files, unknown tools or servers, duplicate built-in tools or MCP server names, multiple defaults, duplicate or invalid shortcuts, shortcuts reserved by Shodan, or a file named `blank.md`.
 * Model receives selected built-in tools sorted by name, followed by enabled MCP tools sorted by name.
 * User can override the selected prompt's built-in tool list with `--tools` and its MCP server list with `--mcp`, using comma-separated names.
 * Each override replaces its corresponding prompt list; an empty value disables all entries in that list, and a list without an override comes from the prompt.
@@ -15,14 +15,17 @@
 * User sees a connection error for each unavailable MCP server and can use servers that connected.
 * If enabled MCP tool names conflict, user sees an error and can continue without MCP tools.
 * User sees an actionable configuration error for an unknown prompt name.
-* The prompt with the lowest order is selected for a new session by default.
+* The default prompt is selected for a new session. If no prompt is marked as default, blank is selected.
 * User can select a prompt by name with `--system-prompt`.
 * Shodan appends the parent directory's `AGENTS.md`, followed by the project directory's `AGENTS.md`, to each nonblank prompt, separating instructions with one empty line.
 * Blank is a built-in prompt with empty instructions, no built-in tools, and no MCP servers.
 * If there are no prompt files, a new session starts with blank.
-* When idle, Tab selects the next prompt by order and starts a new session. Blank follows all file-based prompts.
-* During active work, Tab is ignored.
-* Tab prepends the last completed model response, if any, to the input for editing and submission, separated from an existing draft by a newline.
+* When idle, Tab starts a new session with the current prompt if the current session is saved; otherwise, Tab does nothing.
+* When idle, a prompt shortcut starts a new session with that prompt if the current session is saved. In an unsaved session, it selects that prompt; if the prompt is already selected, it does nothing.
+* During active work, Tab and prompt shortcuts are ignored.
+* When leaving a saved session, Shodan prepends the last completed model response, if any, to the input for editing and submission, separated from an existing draft by a newline.
+* Selecting a prompt in an unsaved session preserves the input.
+* Starting a new session with Tab preserves the current session's system message and selected built-in tools and MCP servers.
 * The new session is saved when the user sends its first message.
 * Resuming a session restores its prompt selection, saved system message, and selected built-in tools and MCP servers.
 * If the saved prompt no longer exists, resuming selects blank and preserves the saved system message and tool and MCP server selections.
@@ -32,7 +35,7 @@
 
 ### 1. User starts a session with project instructions
 
-* User configures a prompt with the lowest order and selected built-in tools.
+* User configures a default prompt with selected built-in tools.
 * User starts Shodan in a project with an `AGENTS.md`.
 * User sees the selected prompt and project instructions.
 * User sends a message and the model receives those instructions and selected tools.
@@ -47,15 +50,15 @@
 
 * User sends a message and receives a model response.
 * User types a draft and presses Tab.
-* User sees the next prompt and the last response prepended to the draft in the input, separated by a newline.
-* User sends the input and the model receives it in a new conversation with the new prompt.
-* User cycles through the remaining prompts in order, then blank, then the first prompt.
+* User sees the same prompt and the last response prepended to the draft.
+* User selects another prompt using its shortcut and sees the draft unchanged.
+* User sends the input and the model receives it in a new conversation with the selected prompt.
 
 ### 4. User presses Tab during a response
 
 * User sends a message and presses Tab while the response is in progress.
 * The response completes in the current session with the current prompt.
-* User presses Tab and starts a new session with the next prompt.
+* User presses Tab and starts a new session with the same prompt.
 
 ### 5. User starts without prompt files
 
@@ -72,7 +75,7 @@
 * User configures an MCP server in settings and enables it in a system prompt.
 * User sends a message with that prompt selected.
 * Model receives the server's tool definitions.
-* User switches to blank and sends a message.
+* User selects another prompt with no MCP servers and sends a message.
 * Model receives no MCP tool definitions.
 
 ### 8. User resumes a session after changing a prompt
@@ -162,3 +165,25 @@
 
 * User starts Shodan with `--tools read,read`.
 * User sees `Duplicate built-in tool: read`.
+
+### 23. User presses Tab in unsaved session
+
+* User types a draft in an unsaved session and presses Tab.
+* The selected prompt and draft remain unchanged.
+
+### 24. User selects prompt from saved session
+
+* User sends a message and receives a model response.
+* User types a draft and selects another prompt using its shortcut.
+* The model receives the response and draft in a new conversation with the selected prompt.
+
+### 25. User starts without default prompt
+
+* User configures a prompt without marking any prompt as default.
+* User starts Shodan and sees blank selected.
+
+### 26. User starts session from resumed session with changed prompt
+
+* User resumes a saved session after its prompt instructions and tools change.
+* User presses Tab and sends a message in the new session.
+* The model receives the saved system message and originally selected tools.

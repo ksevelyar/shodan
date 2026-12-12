@@ -185,7 +185,8 @@ pub(crate) enum Action {
     EditInput,
     PrepareHandoff,
     Abort,
-    SwitchPrompt,
+    StartSession,
+    SelectPrompt(char),
     SwitchModel,
     SelectModelSlot(i64),
 }

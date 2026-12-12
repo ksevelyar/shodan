@@ -55,7 +55,7 @@ fn handle_key(screen: &mut Screen, key: KeyEvent, messages: &[Message]) -> Optio
     }
     match key.code {
         KeyCode::Esc => return Some(Action::Abort),
-        KeyCode::Tab if key.modifiers.is_empty() => return Some(Action::SwitchPrompt),
+        KeyCode::Tab if key.modifiers.is_empty() => return Some(Action::StartSession),
         KeyCode::Enter => return Some(Action::Submit),
         KeyCode::Char('e') if key.modifiers == KeyModifiers::CONTROL => {
             return Some(Action::EditInput);
@@ -74,6 +74,11 @@ fn handle_key(screen: &mut Screen, key: KeyEvent, messages: &[Message]) -> Optio
                     .to_digit(10)
                     .expect("ASCII digits have a numeric value"),
             )));
+        }
+        KeyCode::Char(character)
+            if key.modifiers == KeyModifiers::CONTROL && character.is_ascii_lowercase() =>
+        {
+            return Some(Action::SelectPrompt(character));
         }
         KeyCode::End if key.modifiers.contains(KeyModifiers::CONTROL) => {
             screen.scroll_to_bottom();

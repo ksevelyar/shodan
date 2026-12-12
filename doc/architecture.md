@@ -36,7 +36,7 @@ own conversation history, prompt and model selection, statistics, and persistenc
 parse arguments and configuration, load prompts, select startup settings, and maintain provider configuration and device identity.
 
 ### `system_prompts`
-load and validate named prompts, provide ordered selection, and construct system messages with project instructions.
+load and validate named prompts, provide default and shortcut selection, and construct system messages with project instructions.
 
 ### `tools`
 define and execute built-in tools and represent their calls and results.

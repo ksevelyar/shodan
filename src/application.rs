@@ -10,7 +10,7 @@ use crate::{
     events::{self, EventSender},
     interface::{self, build_interface},
     providers,
-    sessions::Session,
+    sessions::{Session, SessionStart},
     settings::{ApplicationSettings, Mode},
 };
 
@@ -316,22 +316,41 @@ where
                 }
             }
         }
-        Some(interface::Action::SwitchPrompt)
+        Some(action @ (interface::Action::StartSession | interface::Action::SelectPrompt(_)))
             if !matches!(application.mode, Mode::OpenaiLogin)
                 && application.response_started.is_none() =>
         {
-            let response = application.session.cycle_prompt().await?;
-            if application.record {
-                application
-                    .providers
-                    .set_recording_directory(application.session.get_recording_directory());
+            let shortcut = match action {
+                interface::Action::SelectPrompt(shortcut) => Some(shortcut),
+                _ => None,
+            };
+            if let Some(start) = application.session.start_session(shortcut).await? {
+                if application.record {
+                    application
+                        .providers
+                        .set_recording_directory(application.session.get_recording_directory());
+                }
+                let last_response = match start {
+                    SessionStart::CurrentPrompt { last_response } => {
+                        if application.record {
+                            application.mcp_servers.set_recording_directory(
+                                &application.session.get_recording_directory(),
+                                &application.event_sender,
+                            )?;
+                        }
+                        last_response
+                    }
+                    SessionStart::DifferentPrompt { last_response } => {
+                        application.mcp_servers = crate::mcp::Servers::default();
+                        connect_mcp_servers(application).await?;
+                        last_response
+                    }
+                };
+                interface::reset_view(interface, true);
+                if let Some(response) = last_response {
+                    interface::prepend_text(interface, &response);
+                }
             }
-            interface::reset_view(interface, true);
-            if let Some(response) = response {
-                interface::prepend_text(interface, &response);
-            }
-            application.mcp_servers = crate::mcp::Servers::default();
-            connect_mcp_servers(application).await?;
         }
         Some(interface::Action::SwitchModel) if !matches!(application.mode, Mode::OpenaiLogin) => {
             application.session.selection = application

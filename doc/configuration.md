@@ -88,13 +88,13 @@ When available, the latest response's input and output tokens as a percentage of
 The total charge reported for the session, in dollars rounded to three decimal places.
 
 ## System prompts
-Create Markdown files in `~/.shodan/system-prompts`. Each file's name is its prompt name. The YAML metadata block specifies a unique `order`, built-in `tools`, and configured `mcp_servers`; the Markdown body contains the instructions.
+Create Markdown files in `~/.shodan/system-prompts`. Each file's name is its prompt name. The YAML metadata block specifies built-in `tools`, configured `mcp_servers`, and optionally `default` and `shortcut`; the Markdown body contains the instructions.
 
 For example, `edit.md`:
 
 ```markdown
 ---
-order: 0
+default: true
 tools: [edit, bash, ls, read, grep, find, write, fetch]
 mcp_servers: []
 ---
@@ -110,7 +110,7 @@ If codebase changes are needed, research the relevant source code and documentat
 
 ```markdown
 ---
-order: 1
+shortcut: f
 tools: [ls, read, grep, find, fetch]
 mcp_servers: []
 ---
@@ -129,14 +129,14 @@ and `blender.md`, using the Blender MCP server configured above:
 
 ```markdown
 ---
-order: 3
+shortcut: b
 tools: [edit, bash, ls, read, grep, find, write]
 mcp_servers: [blender]
 ---
 You are a Blender assistant. Inspect the scene before making changes and use the Blender tools to carry out the user's request. Preserve existing work unless the user asks to change it. Consider the intended use when creating assets, and ask for clarification when important requirements are missing. Report what you changed and where you saved any files.
 ```
 
-The lowest-order prompt is selected for a new session by default. You can also select one with `--system-prompt <name>`. Shodan appends `AGENTS.md` from the project's parent directory, followed by the project's own `AGENTS.md`, to nonblank prompts. The built-in `blank` prompt has empty instructions, no built-in tools, and no MCP servers; it follows the file-based prompts in the switching order.
+Mark at most one prompt with `default: true`; if none is marked, a new session starts with blank. You can also select a prompt with `--system-prompt <name>`. A shortcut such as `shortcut: b` selects the prompt with Ctrl+B. Shortcuts must be unique lowercase ASCII letters and cannot use c, e, h, i, j, l, m, r, or s; these conflict with Shodan controls or terminal key encodings. Terminals and multiplexers may intercept shortcuts; for example, Ctrl+B is the default tmux prefix. Shodan appends `AGENTS.md` from the project's parent directory, followed by the project's own `AGENTS.md`, to nonblank prompts. The built-in `blank` prompt has empty instructions, no built-in tools, and no MCP servers.
 
 Use `--tools read,grep` and `--mcp blender,playwright` to override the selected prompt's built-in tool and MCP server lists respectively. An omitted option leaves that list unchanged. Pass an empty value to disable all entries in a list, for example `--tools "" --mcp ""`. Overrides also apply when switching prompts.
 
@@ -144,5 +144,5 @@ A session's selected tools and MCP servers stay fixed and are restored when the 
 
 To carry work into another prompt:
 1. Press Ctrl+S to prepend the handoff request from `~/.shodan/handoff.md` to the input. Edit it if needed, press Enter, and wait for the response. You can customize the request by editing that file.
-2. Press Tab while idle to select the next prompt and start a new session. Shodan prepends the last completed response to the input, ahead of any existing draft. Press Tab again if you need another prompt.
+2. Press Tab while idle to start a new session with the current prompt, or press a prompt shortcut to start a new session with that prompt. Shodan prepends the last completed response to the input, ahead of any existing draft. In an unsaved session, Tab does nothing and a shortcut selects its prompt.
 3. Press Ctrl+E to edit the input in the editor named by `$EDITOR`, then save and exit the editor. Press Enter to send the handoff in the new session.

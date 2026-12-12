@@ -36,7 +36,8 @@ Hotkeys:
   Shift+Enter                 Insert a newline
   Escape                      Abort the response
   Ctrl+C                      Exit
-  Tab                         Switch system prompts when idle
+  Tab                         Start a new session with the current prompt
+  Ctrl+<letter>               Select an assigned system prompt
   Ctrl+S                      Prepend the handoff request
   Ctrl+R                      Toggle rendered and raw model responses
   Ctrl+E                      Edit the input with $EDITOR
