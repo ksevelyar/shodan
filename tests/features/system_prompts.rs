@@ -82,7 +82,7 @@ async fn user_starts_session_with_project_instructions() {
     assert_eq!(
         request.body["messages"][0]["content"],
         format!(
-            "{}\n\n## Project AGENTS.MD\n\n{}\n\nCurrent working directory: {}",
+            "{}\n\n## Project AGENTS.MD\n{}\n\nCurrent working directory: {}",
             instructions,
             include_str!("../../AGENTS.md").trim_matches('\n'),
             std::env::current_dir()
@@ -139,7 +139,7 @@ async fn user_starts_session_with_workspace_and_project_instructions() {
     assert_eq!(
         request.body["messages"][0]["content"],
         format!(
-            "Prompt instructions\n\n## Project AGENTS.MD\n\nProject instructions\n\n## Workspace AGENTS.MD\n\nWorkspace instructions\n\nCurrent working directory: {}",
+            "Prompt instructions\n\n## Project AGENTS.MD\nProject instructions\n\n## Workspace AGENTS.MD\nWorkspace instructions\n\nCurrent working directory: {}",
             project_directory.display()
         )
     );

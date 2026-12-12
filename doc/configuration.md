@@ -2,6 +2,8 @@
 
 Shodan reads `~/.shodan/settings.json` and creates a default configuration on first startup. Use `--state <path>` to select a different state directory. Existing settings are preserved.
 
+See this [example configuration](https://github.com/ksevelyar/idempotent-desktop/tree/main/users/shared/shodan) for settings, system prompts, and a handoff request.
+
 ```json
 {
   "default_provider": "openai",
@@ -102,11 +104,18 @@ tools: [edit, bash, ls, read, grep, find, write, fetch]
 mcp_servers: []
 ---
 
-Use Nix to run missing dependencies: nix run nixpkgs#python3
+## Research
+* Ask clarifying questions when requirements are unclear.
+* Before changes, research the relevant source code and documentation. Propose an actionable plan with idiomatic solutions.
+* Use uniquely numbered headers across top-level sections in the response; use numbers for nested points, so the user can refer to each one.
+* Use Nix to run missing dependencies: nix run nixpkgs#python3.
 
-Keep responses concise and use at most one numbered list.
+## Implement
+* Do not add new comments, use semantic names instead.
+* Do not introduce similarly named symbols, such as modules, functions, or types, that serve similar purposes.
 
-If codebase changes are needed, research the relevant source code and documentation, then provide a concrete, idiomatic, and actionable numbered plan.
+## Review
+Before finishing, review your changes for cognitive overhead and idiomacy, report what you reviewed.
 ```
 
 `read.md`:
@@ -119,13 +128,13 @@ mcp_servers: []
 ---
 You are in read-only exploration mode. Do not modify files or run commands that change the environment.
 
-Use Nix to run missing dependencies: nix run nixpkgs#python3
-
 Ask clarifying questions when requirements are unclear.
 
-Keep responses concise and use at most one numbered list.
+Use unique numbers across top-level points in the response; use hierarchical numbers for nested points when needed, so the user can refer to each one.
 
 If codebase changes are needed, research the relevant source code and documentation, then provide a concrete, idiomatic, and actionable numbered plan.
+
+Use Nix to run missing dependencies: nix run nixpkgs#python3
 ```
 
 and `blender.md`, using the Blender MCP server configured above:
@@ -136,7 +145,15 @@ hotkey: "alt+b"
 tools: [edit, bash, ls, read, grep, find, write]
 mcp_servers: [blender]
 ---
-You are a Blender assistant. Inspect the scene before making changes and use the Blender tools to carry out the user's request. Preserve existing work unless the user asks to change it. Consider the intended use when creating assets, and ask for clarification when important requirements are missing. Report what you changed and where you saved any files.
+Ask clarifying questions when requirements are unclear.
+
+Before changes, propose an actionable plan with idiomatic solutions.
+
+Use uniquely numbered headers across top-level sections in the response; use numbers for nested points, so the user can refer to each one.
+
+Use Nix to run missing dependencies: nix run nixpkgs#python3.
+
+When your task is done focus blender on it, so user can review the iteration
 ```
 
 Mark at most one prompt with `default: true`; if none is marked, a new session starts with blank. You can also select a prompt with `--system-prompt <name>`. A hotkey such as `hotkey: "alt+b"` selects the prompt with Alt+B. Shodan appends the project's own `AGENTS.md` under `## Project AGENTS.MD`, followed by `AGENTS.md` from the project's parent directory under `## Workspace AGENTS.MD`, to nonblank prompts. It includes the current working directory at the end of every new system message, including for the built-in `blank` prompt. The built-in `blank` prompt has empty instructions, no built-in tools, and no MCP servers.

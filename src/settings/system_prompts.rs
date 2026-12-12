@@ -207,7 +207,7 @@ impl SystemPrompt {
         ] {
             let instructions = instructions.trim_matches('\n');
             if !instructions.is_empty() {
-                parts.push(format!("{heading}\n\n{instructions}"));
+                parts.push(format!("{heading}\n{instructions}"));
             }
         }
         parts.push(working_directory_message);

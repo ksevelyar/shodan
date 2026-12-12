@@ -2,6 +2,7 @@
 
 ![](doc/shodan-1.png)
 ![](doc/shodan-2.png)
+![Help screen](doc/help.png)
 
 A console agent built around switchable system prompts
 
@@ -16,13 +17,18 @@ tools: [edit, bash, ls, read, grep, find, write, fetch]
 mcp_servers: []
 ---
 
-Use Nix to run missing dependencies, for example: nix run nixpkgs#python3.
+## Research
+* Ask clarifying questions when requirements are unclear.
+* Before changes, research the relevant source code and documentation. Propose an actionable plan with idiomatic solutions.
+* Use uniquely numbered headers across top-level sections in the response; use numbers for nested points, so the user can refer to each one.
+* Use Nix to run missing dependencies: nix run nixpkgs#python3.
 
-Keep responses concise and use at most one numbered list.
+## Implement
+* Do not add new comments, use semantic names instead.
+* Do not introduce similarly named symbols, such as modules, functions, or types, that serve similar purposes.
 
-Do not introduce similarly named symbols, such as modules, functions, or types, that serve similar purposes.
-
-Before changing code, research the relevant source code and documentation. Propose a concrete, idiomatic numbered plan and obtain approval before making changes.
+## Review
+Before finishing, review your changes for cognitive overhead and idiomacy, report what you reviewed.
 ```
 
 Each [system prompt](doc/configuration.md#system-prompts) specifies its instructions, built-in tools, and MCP servers. This keeps the tools and instructions relevant to the task instead of sending every tool description with every request.
