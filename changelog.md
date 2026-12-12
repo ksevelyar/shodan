@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.39.1
 * clarify module responsibilities and move handoff storage into settings
 
 ## 0.39.0
