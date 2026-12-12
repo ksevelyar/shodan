@@ -8,7 +8,7 @@
 * User sees an actionable configuration error on startup for invalid prompt files, unknown tools or servers, duplicate built-in tools or MCP server names, multiple defaults, duplicate or invalid hotkeys, hotkeys reserved by Shodan, or a file named `blank.md`.
 * Model receives selected built-in tools sorted by name, followed by enabled MCP tools sorted by name.
 * User can override the selected prompt's built-in tool list with `--tools` and its MCP server list with `--mcp`, using comma-separated names.
-* Each override replaces its corresponding prompt list; an empty value disables all entries in that list, and a list without an override comes from the prompt.
+* Each override replaces its corresponding prompt list. An empty value disables all entries in that list, and a list without an override comes from the prompt.
 * User sees an actionable error for unknown tool or MCP server names or duplicate built-in tools in command-line selections.
 * Command-line selections apply to each new session when switching prompts.
 * The available tools remain unchanged during a session.
@@ -21,8 +21,8 @@
 * Model receives the current working directory at the end of the system message, including when blank is selected.
 * Blank is a built-in prompt with empty instructions, no built-in tools, and no MCP servers.
 * If there are no prompt files, a new session starts with blank.
-* When idle, Tab starts a new session with the current prompt if the current session is saved; otherwise, Tab does nothing.
-* When idle, a prompt hotkey starts a new session with that prompt if the current session is saved. In an unsaved session, it selects that prompt; if the prompt is already selected, it does nothing.
+* When idle, Tab starts a new session with the current prompt if the current session is saved. Otherwise, Tab does nothing.
+* When idle, a prompt hotkey starts a new session with that prompt if the current session is saved. In an unsaved session, it selects that prompt. If the prompt is already selected, it does nothing.
 * During active work, Tab and prompt hotkeys are ignored.
 * When leaving a saved session, Shodan prepends the last completed model response, if any, to the input for editing and submission, separated from an existing draft by a newline.
 * Selecting a prompt in an unsaved session preserves the input.

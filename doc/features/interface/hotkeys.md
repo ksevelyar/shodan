@@ -12,7 +12,7 @@
 * User presses Ctrl+H during a conversation.
 * User sees a centered table grouped under Builtin, Prompts, and Models, containing fixed and configured hotkeys.
 * Hotkey values are cyan, and Ctrl+H is the first builtin.
-* The Ctrl+H entry says "Use this to exit this screen."
+* The Ctrl+H entry explains how to close help.
 * User presses Ctrl+H again.
 * User sees the conversation with the draft and scroll position unchanged.
 

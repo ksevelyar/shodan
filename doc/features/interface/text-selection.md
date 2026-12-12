@@ -30,7 +30,7 @@
 
 * User receives a long response and starts selecting conversation text.
 * User drags to the top of the conversation and holds the mouse button.
-* Conversation scrolls up and extends the selection.
+* The conversation scrolls up, extending the selection.
 
 ### 4. User copies selected text
 

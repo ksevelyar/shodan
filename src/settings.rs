@@ -657,10 +657,25 @@ impl Settings {
     }
 }
 
+const HANDOFF_FILE: &str = "handoff.md";
+const DEFAULT_HANDOFF: &str = "Write a concise handoff for a new session. Include the current goal, progress, relevant context, and next steps. Exclude information already in AGENTS.md and discarded ideas.\n";
+
+pub(crate) fn read_handoff(state_directory: &Path) -> io::Result<String> {
+    fs::read_to_string(state_directory.join(HANDOFF_FILE))
+}
+
 fn create_configuration(state_directory: &Path) -> io::Result<()> {
     let directory = state_directory.to_path_buf();
     fs::create_dir_all(&directory)?;
-    crate::handoff::create(state_directory)?;
+    match OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(directory.join(HANDOFF_FILE))
+    {
+        Ok(mut file) => file.write_all(DEFAULT_HANDOFF.as_bytes())?,
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(error),
+    }
     let path = directory.join("settings.json");
     let configuration = json!({
         "default_provider": "llama",

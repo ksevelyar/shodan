@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+* clarify module responsibilities and move handoff storage into settings
+
 ## 0.39.0
 * implement non-blocking mcp connections
 * append working directory to combined context

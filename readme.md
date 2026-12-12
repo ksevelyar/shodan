@@ -4,10 +4,10 @@
 ![](doc/shodan-2.png)
 ![Help screen](doc/help.png)
 
-A console agent built around switchable system prompts
+A console agent built around switchable system prompts.
 
 ## System prompts
-A Markdown file in `~/.shodan/system-prompts`. For example, `code.md`:
+Each system prompt is a Markdown file in `~/.shodan/system-prompts`. For example, `code.md`:
 
 ```markdown
 ---
@@ -20,7 +20,7 @@ mcp_servers: []
 ## Research
 * Ask clarifying questions when requirements are unclear.
 * Before changes, research the relevant source code and documentation. Propose an actionable plan with idiomatic solutions.
-* Use uniquely numbered headers across top-level sections in the response; use numbers for nested points, so the user can refer to each one.
+* Use uniquely numbered headers across top-level sections in the response. Use numbers for nested points, so the user can refer to each one.
 * Use Nix to run missing dependencies: nix run nixpkgs#python3.
 
 ## Implement
@@ -28,7 +28,7 @@ mcp_servers: []
 * Do not introduce similarly named symbols, such as modules, functions, or types, that serve similar purposes.
 
 ## Review
-Before finishing, review your changes for cognitive overhead and idiomacy, report what you reviewed.
+Before finishing, review your changes for cognitive overhead and idiomacy, and report what you reviewed.
 ```
 
 Each [system prompt](doc/configuration.md#system-prompts) specifies its instructions, built-in tools, and MCP servers. This keeps the tools and instructions relevant to the task instead of sending every tool description with every request.
@@ -38,7 +38,7 @@ For example, a `blender.md` prompt enables the Blender MCP server, adding 26 Ble
 To switch prompts, ask the model for a handoff, then press Tab. This starts a new session and places the handoff in the input field. Press [Ctrl+E](doc/hotkeys.md#input) to edit it in the editor specified by `$EDITOR`.
 
 ## Token-efficient tools
-* `fetch` converts HTML to Markdown, omitting scripts and styles while keeping links inline. Large or binary responses are saved to a temporary files.
+* `fetch` converts HTML to Markdown, omitting scripts and styles while keeping links inline. Large or binary responses are saved to temporary files.
 * `grep` finds matches in long lines and truncates the text before and after each match.
 * `read` limits text output and lets the model continue reading where it stopped.
 * `bash` limits command output and saves the full output to a temporary log when truncated.
@@ -77,7 +77,7 @@ the session, ask the model to summarize it, and start a new session.
 
 ## Observability
 * The top panel displays the count of enabled tools, including available MCP tools.
-* Use `--record` to capture provider requests/responses and MCP interactions in `~/.shodan/recordings/<session-id>/`. Shodan uses recorded responses in its behavioural tests.
+* Use `--record` to capture provider requests, responses, and MCP interactions in `~/.shodan/recordings/<session-id>/`. Shodan uses recorded responses in its behavioural tests.
 * The combined system prompt appears as the first message in the conversation.
 * **Ctrl+R** shows raw responses for copying Markdown.
 

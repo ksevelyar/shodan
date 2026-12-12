@@ -9,7 +9,7 @@
 * User is informed when the MCP connection or a tool call fails.
 * User can interact with the conversation while enabled MCP servers connect.
 * User can submit a message only after all enabled MCP servers have connected successfully.
-* User sees an MCP spinner while servers connect; it disappears when they connect successfully.
+* User sees an MCP spinner while servers connect. It disappears when they connect successfully.
 * If a connection fails, the draft remains available and the user can retry.
 * Switching prompts uses only the newly selected prompt's MCP servers.
 * In single-prompt mode, a connection failure is reported without sending the message.
@@ -36,7 +36,7 @@
 1. User switches to a prompt that enables Blender.
 2. User immediately sees the selected prompt and an MCP spinner.
 3. User edits the draft while Blender connects.
-4. User attempts to submit the draft; it remains in the input.
+4. User attempts to submit the draft. It remains in the input.
 5. While Blender is still connecting, user selects another prompt.
 6. User immediately sees the newly selected prompt.
 7. The earlier Blender connection does not make its tools available to the newly selected prompt.
@@ -50,7 +50,7 @@
 1. User switches to a prompt that enables Blender.
 2. Blender fails to connect.
 3. User sees the connection error and is offered Tab to reconnect.
-4. User attempts to submit the draft; it remains in the input.
+4. User attempts to submit the draft. It remains in the input.
 5. User presses Tab.
 6. Blender connects.
 7. User submits the draft.
@@ -68,7 +68,7 @@
 1. User starts the application with a prompt that enables Blender.
 2. User immediately sees the prompt and an MCP spinner.
 3. User edits the draft while Blender connects.
-4. User attempts to submit the draft; it remains in the input.
+4. User attempts to submit the draft. It remains in the input.
 5. Blender connects.
 6. User submits the draft.
 

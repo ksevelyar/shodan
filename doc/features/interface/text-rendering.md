@@ -10,7 +10,7 @@
 * Markdown links display their destination URL.
 * Rendered code blocks hide their fences and language label.
 * Code blocks use language-specific highlighting.
-* Diff additions have green markers and dark green backgrounds; deletions have red markers and dark red backgrounds.
+* Diff additions have green markers and dark green backgrounds. Deletions have red markers and dark red backgrounds.
 * Lists and blockquotes retain their Markdown structure.
 * Copying highlighted text copies the displayed text.
 * Ctrl+R toggles all model responses between rendered Markdown and raw text.

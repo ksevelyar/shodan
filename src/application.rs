@@ -344,7 +344,7 @@ where
         Some(ApplicationAction::Exit) => return Ok(true),
         Some(ApplicationAction::EditInput) => interface::edit_input(interface).await?,
         Some(ApplicationAction::PrepareHandoff) => {
-            match crate::handoff::read(&application.state_directory) {
+            match crate::settings::read_handoff(&application.state_directory) {
                 Ok(request) => {
                     let request = request.trim_end();
                     if !request.is_empty() {

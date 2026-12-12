@@ -47,7 +47,7 @@ Model and system-prompt hotkeys consist of `alt` or `ctrl` and one lowercase ASC
 
 ### OpenAI
 
-Run `shdn login openai` to sign in with a ChatGPT subscription. First login adds OpenAI to the configuration if needed without changing the default provider. Subsequent logins preserve the existing provider configuration. Credentials are stored in `~/.shodan/openai/authentication.json`.
+Run `shdn login openai` to sign in with a ChatGPT subscription. The first login adds OpenAI to the configuration if needed, without changing the default provider. Subsequent logins preserve the existing provider configuration. Credentials are stored in `~/.shodan/openai/authentication.json`.
 
 ### llama.cpp
 Set `address` to the URL of the llama server and configure the models it serves. The example uses a local server at `http://127.0.0.1:8080`.
@@ -61,13 +61,13 @@ shdn --provider openrouter --model z-ai/glm-5.3-flash --prompt 'Say hello.'
 ```
 
 ## Proxy
-Set `proxy.url` to a SOCKS5 URL and list the providers that should use it in `proxy.providers`. Other providers connect directly. Set `proxy.fetch` to `false` to fetch URLs directly while retaining the proxy for selected providers. Fetch uses the proxy when `proxy.fetch` is `true` or omitted. The initial configuration uses `socks5h://127.0.0.1:2081` for OpenAI and OpenRouter; adjust it to your proxy. An existing configuration without `proxy` connects directly.
+Set `proxy.url` to a SOCKS5 URL and list the providers that should use it in `proxy.providers`. Other providers connect directly. Set `proxy.fetch` to `false` to fetch URLs directly while retaining the proxy for selected providers. Fetch uses the proxy when `proxy.fetch` is `true` or omitted. The initial configuration uses `socks5h://127.0.0.1:2081` for OpenAI and OpenRouter. Adjust it to your proxy. An existing configuration without `proxy` connects directly.
 
 ## Clipboard
 Set `clipboard_command` to an array containing an executable and its arguments, for example `["wl-copy"]`. Shodan sends the copied text to the command's standard input. Without this setting, Shodan uses `wl-copy` on Wayland or `xclip -selection clipboard` on X11 when the corresponding display environment variable is set.
 
 ## MCP
-Add named MCP servers under `mcp`. Each server's `command` is a list containing the executable and its arguments. Enable a server by name in a system prompt's `mcp_servers` list or with `--mcp blender`; defining a server alone does not enable its tools.
+Add named MCP servers under `mcp`. Each server's `command` is a list containing the executable and its arguments. Enable a server by name in a system prompt's `mcp_servers` list or with `--mcp blender`. Defining a server alone does not enable its tools.
 
 ## Statistics
 The bottom status panel shows statistics for the current session. Session statistics and the latest response time are restored when a session is resumed.
@@ -92,7 +92,7 @@ When available, the latest response's input and output tokens as a percentage of
 The total charge reported for the session, in dollars rounded to three decimal places.
 
 ## System prompts
-Create Markdown files in `~/.shodan/system-prompts`. Each file's name is its prompt name. The YAML metadata block specifies built-in `tools`, configured `mcp_servers`, and optionally `default` and `hotkey`; the Markdown body contains the instructions.
+Create Markdown files in `~/.shodan/system-prompts`. Each file's name is its prompt name. The YAML metadata block specifies built-in `tools`, configured `mcp_servers`, and optionally `default` and `hotkey`. The Markdown body contains the instructions.
 
 For example, `code.md`:
 
@@ -107,7 +107,7 @@ mcp_servers: []
 ## Research
 * Ask clarifying questions when requirements are unclear.
 * Before changes, research the relevant source code and documentation. Propose an actionable plan with idiomatic solutions.
-* Use uniquely numbered headers across top-level sections in the response; use numbers for nested points, so the user can refer to each one.
+* Use uniquely numbered headers across top-level sections in the response. Use numbers for nested points, so the user can refer to each one.
 * Use Nix to run missing dependencies: nix run nixpkgs#python3.
 
 ## Implement
@@ -115,7 +115,7 @@ mcp_servers: []
 * Do not introduce similarly named symbols, such as modules, functions, or types, that serve similar purposes.
 
 ## Review
-Before finishing, review your changes for cognitive overhead and idiomacy, report what you reviewed.
+Before finishing, review your changes for cognitive overhead and idiomacy, and report what you reviewed.
 ```
 
 `read.md`:
@@ -130,7 +130,7 @@ You are in read-only exploration mode. Do not modify files or run commands that 
 
 Ask clarifying questions when requirements are unclear.
 
-Use unique numbers across top-level points in the response; use hierarchical numbers for nested points when needed, so the user can refer to each one.
+Use unique numbers across top-level points in the response. Use hierarchical numbers for nested points when needed, so the user can refer to each one.
 
 If codebase changes are needed, research the relevant source code and documentation, then provide a concrete, idiomatic, and actionable numbered plan.
 
@@ -149,14 +149,14 @@ Ask clarifying questions when requirements are unclear.
 
 Before changes, propose an actionable plan with idiomatic solutions.
 
-Use uniquely numbered headers across top-level sections in the response; use numbers for nested points, so the user can refer to each one.
+Use uniquely numbered headers across top-level sections in the response. Use numbers for nested points, so the user can refer to each one.
 
 Use Nix to run missing dependencies: nix run nixpkgs#python3.
 
-When your task is done focus blender on it, so user can review the iteration
+When your task is done, focus Blender on it so the user can review the iteration.
 ```
 
-Mark at most one prompt with `default: true`; if none is marked, a new session starts with blank. You can also select a prompt with `--system-prompt <name>`. A hotkey such as `hotkey: "alt+b"` selects the prompt with Alt+B. Shodan appends the project's own `AGENTS.md` under `## Project AGENTS.MD`, followed by `AGENTS.md` from the project's parent directory under `## Workspace AGENTS.MD`, to nonblank prompts. It includes the current working directory at the end of every new system message, including for the built-in `blank` prompt. The built-in `blank` prompt has empty instructions, no built-in tools, and no MCP servers.
+Mark at most one prompt with `default: true`. If none is marked, a new session starts with the blank prompt. You can also select a prompt with `--system-prompt <name>`. A hotkey such as `hotkey: "alt+b"` selects the prompt with Alt+B. Shodan appends the project's own `AGENTS.md` under `## Project AGENTS.MD`, followed by `AGENTS.md` from the project's parent directory under `## Workspace AGENTS.MD`, to nonblank prompts. It includes the current working directory at the end of every new system message, including for the built-in `blank` prompt. The built-in `blank` prompt has empty instructions, no built-in tools, and no MCP servers.
 
 Use `--tools read,grep` and `--mcp blender,playwright` to override the selected prompt's built-in tool and MCP server lists respectively. An omitted option leaves that list unchanged. Pass an empty value to disable all entries in a list, for example `--tools "" --mcp ""`. Overrides also apply when switching prompts.
 

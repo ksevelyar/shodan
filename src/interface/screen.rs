@@ -382,7 +382,7 @@ fn format_help(hotkeys: &Hotkeys) -> String {
             _ => &mut builtin,
         };
         let instruction = if matches!(command, Command::Interface(InterfaceAction::ToggleHelp)) {
-            ". Use this to exit this screen."
+            " (press to close this screen)"
         } else {
             ""
         };

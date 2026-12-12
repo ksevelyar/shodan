@@ -8,29 +8,52 @@ Each first-level module groups a cohesive area of responsibility and provides a 
 First-level modules communicate through each other's interfaces rather than depending on internal modules. These interfaces are module facades.
 
 ## First-level modules
-### `application`
-assemble application state, connect MCP servers, run the selected mode, interpret actions and application events, and restore the terminal.
+### `application.rs`
+* Assemble application state.
+* Coordinate MCP server connections.
+* Run interactive chat, single-prompt execution, or OpenAI login.
+* Interpret actions and application events.
 
-### `chats`
-submit and abort responses, apply chat events, sequence tool calls, and coordinate persistence.
+### `chats.rs`
+* Submit and abort responses.
+* Apply chat events.
+* Sequence tool calls.
 
-### `events`
-define background events and drive interactive and single-prompt event loops.
+### `events.rs`
+* Define background events.
+* Drive interactive and single-prompt event loops.
 
-### `interface`
-manage the terminal, render conversation and status, interpret input and selection, and copy text to the clipboard.
+### `interface.rs`
+* Manage and restore the terminal.
+* Render the top panel, conversation, input, bottom panel, and help screen.
+* Interpret input and selection.
+* Copy text to the clipboard.
 
-### `mcp`
-connect MCP servers, discover and validate tools, route calls, and record protocol traffic.
+### `mcp.rs`
+* Connect MCP servers.
+* Discover and validate tools.
+* Route MCP tool calls to their servers.
+* Record MCP requests, responses, and notifications.
 
-### `providers`
-manage configured providers and model lookup, build providers, stream responses, translate protocol data, record responses, and perform OpenAI authentication.
+### `providers.rs`
+* Initialize configured providers and look up models.
+* Send requests and stream responses from llama.cpp, OpenAI, and OpenRouter.
+* Translate provider responses into application events and retry recoverable failures.
+* Record provider requests and responses.
 
-### `sessions`
-own conversation history, prompt and model selection, statistics, and persistence
+### `sessions.rs`
+* Store and restore conversations, including messages, tool results, and errors.
+* Track the selected provider, model, system prompt, and tools.
+* Track token usage, response time, and cost.
 
-### `settings`
-parse arguments and configuration, represent models and thinking levels, load and validate named prompts, construct system messages with project instructions, select startup settings, and maintain provider configuration and device identity.
+### `settings.rs`
+* Parse and validate command-line arguments.
+* Create, load, and validate configuration for providers, models, proxies, MCP servers, and hotkeys.
+* Load system prompts and assemble their instructions with project and workspace guidance.
+* Create and read the handoff request.
 
-### `tools`
-define and execute built-in tools and represent their calls and results.
+### `tools.rs`
+* Define and execute `bash`, `edit`, `fetch`, `find`, `grep`, `ls`, `read`, and `write`.
+* Define tool descriptions and input schemas.
+* Represent tool calls and results.
+* Process images returned by tools and MCP servers.

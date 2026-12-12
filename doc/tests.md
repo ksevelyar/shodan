@@ -4,7 +4,7 @@
 
 Provider responses used by tests must be recorded from real providers. Shodan saves requests and responses with `--record` under `~/.shodan/recordings/<session-id>/<provider>/<api>/` in request order. Keep the matching responses for an interaction together under `tests/features/fixtures/<interaction>/<provider>/<api>/`.
 
-Build a recorded provider for the provider used by the test. Declare model responses explicitly, in request order:
+Build a recorded provider matching the provider used by the test. Declare model responses explicitly, in request order:
 
 ```rust
 let (address, mut provider) = RecordedProvider::build_openai()
@@ -14,16 +14,16 @@ let (address, mut provider) = RecordedProvider::build_openai()
     .await;
 ```
 
-Use `build_llama()`, `build_openai()`, or `build_openrouter()` to match the provider configured in the application. The llama and OpenRouter mocks provide model metadata; the OpenAI mock handles authentication. By default, the mock sends each model response when its request arrives. Capture requests when the scenario needs to inspect them:
+Use `build_llama()`, `build_openai()`, or `build_openrouter()` to match the provider configured in the application. The llama and OpenRouter mocks provide model metadata. The OpenAI mock handles authentication. By default, the mock sends each model response when its request arrives. Capture requests when the scenario needs to inspect them:
 
 ```rust
 let request = receive_request(&mut provider).await;
 assert_eq!(request.body["model"], "gpt-6.1-terra");
 ```
 
-Receiving a request does not pause its response. An unexpected model request fails the test. Stop the application before dropping the provider, and retain the provider even when the test does not inspect requests.
+Receiving a request does not pause its response. An unexpected model request fails the test. Keep the provider alive until the application stops, even when the test does not inspect requests.
 
-When a scenario depends on the application being in the middle of a request, start the provider paused. The test releases each response explicitly:
+When a scenario depends on a request being in progress, start the provider paused. The test releases each response explicitly:
 
 ```rust
 let (address, mut provider) = RecordedProvider::build_llama()
@@ -73,7 +73,7 @@ Keep user actions and assertions visible in the test. Put reusable test mechanic
 
 ## Replay MCP interactions
 
-With `--record`, Shodan saves each MCP connection as a JSONL transcript under the session's `mcp/<server>/` directory. Each line contains a direction and a complete protocol message. Keep the transcript and any provider responses from the same interaction in the same fixture directory.
+With `--record`, Shodan saves each MCP connection as a JSONL transcript under the session's `mcp/<server>/` directory. Each line contains a direction and a complete protocol message. Keep the transcript with any provider responses from the same interaction in the same fixture directory.
 
 ```rust
 let transcript = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -82,4 +82,4 @@ let server = MockedMcp::new(&transcript);
 configure_blender_server(home.path(), server.command());
 ```
 
-`MockedMcp` launches a fresh replay for each connection. It compares client messages in transcript order, maps request identifiers to the current connection, returns recorded server messages, and rejects unexpected messages or a connection that ends before the transcript is complete. Tests that only initialize and discover tools use a real transcript of such a connection, such as `BLENDER_TOOLS_TRANSCRIPT`; they do not truncate a longer replay. MCP child-process errors are not directly returned to the test, so tests must assert the expected connection, tool results, and application behavior.
+`MockedMcp` launches a fresh replay for each connection. It compares client messages in transcript order, maps request identifiers to the current connection, returns recorded server messages, and rejects unexpected messages or a connection that ends before the transcript is complete. Tests that only initialize and discover tools use a real transcript of such a connection, such as `BLENDER_TOOLS_TRANSCRIPT`. They do not truncate a longer replay. MCP child-process errors are not directly returned to the test, so tests must assert the expected connection, tool results, and application behavior.

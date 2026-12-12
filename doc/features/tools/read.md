@@ -13,7 +13,7 @@
 * Image files exceeding 2 MB are sent as JPEG images.
 * When an image is converted, the read result shows its original and output dimensions.
 * Text file reading requests show `read`, the file path, the inclusive range of original lines actually returned, and any additional arguments.
-* Successful read results are hidden initially. User can click result to toggle it.
+* Successful read results are initially hidden. The user can click a result to show or hide it.
 * Failed read results are visible without clicking.
 * Visible file reading results show line numbers from the original file and syntax highlighting for code.
 * User is informed when a file cannot be read.

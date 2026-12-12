@@ -20,5 +20,5 @@
 * **Ctrl+E** edits the input in the editor specified by `$EDITOR`.
 * **Ctrl+L** clears the input without clearing any queued message.
 * **Left / Right** moves the cursor by one character.
-* **Up / Down** moves the cursor between lines. At the top or bottom, it navigates message history; Up at the top first restores any queued message.
+* **Up / Down** moves the cursor between lines. At the top or bottom, it navigates message history. Up at the top first restores any queued message.
 * **Backspace** deletes the character before the cursor.

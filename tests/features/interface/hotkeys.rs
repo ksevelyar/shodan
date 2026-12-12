@@ -35,8 +35,7 @@ async fn user_reads_hotkeys() {
                 && text.contains("Prompts")
                 && text.contains("Models")
                 && text.contains("Ctrl+H")
-                && text.contains("Toggle help")
-                && text.contains("Use this to exit this screen.")
+                && text.contains("Toggle help (press to close this screen)")
                 && text.contains("Alt+B")
                 && text.contains("Switch to the blender.md system prompt")
                 && text.contains("Insert handoff template")
@@ -75,7 +74,7 @@ async fn user_reads_hotkeys() {
     application
         .wait_for_screen(|screen| {
             read_screen(screen).contains("draft")
-                && !read_screen(screen).contains("Use this to exit this screen.")
+                && !read_screen(screen).contains("Toggle help (press to close this screen)")
         })
         .await;
 }
@@ -141,7 +140,9 @@ async fn user_selects_prompt_from_hotkey_help() {
         .await;
     application.press_control_key('h');
     application
-        .wait_for_screen(|screen| read_screen(screen).contains("Use this to exit this screen."))
+        .wait_for_screen(|screen| {
+            read_screen(screen).contains("Toggle help (press to close this screen)")
+        })
         .await;
     application.press_modified_key('b', KeyModifiers::ALT);
     application
@@ -261,7 +262,7 @@ async fn user_uses_help_and_backspace_in_terminal() {
     super::input::wait_for_terminal_output(
         &mut receiver,
         &mut output,
-        b"Use this to exit this screen.",
+        b"Toggle help (press to close this screen)",
     )
     .await;
     writer
@@ -292,11 +293,13 @@ async fn user_receives_response_while_reading_help() {
     let mut request = receive_request(&mut requests).await;
     application.press_control_key('h');
     application
-        .wait_for_screen(|screen| read_screen(screen).contains("Use this to exit this screen."))
+        .wait_for_screen(|screen| {
+            read_screen(screen).contains("Toggle help (press to close this screen)")
+        })
         .await;
     send_response(&mut request).await;
     let screen = application.wait_for_next_frame().await;
-    assert!(read_screen(&screen).contains("Use this to exit this screen."));
+    assert!(read_screen(&screen).contains("Toggle help (press to close this screen)"));
     application.press_control_key('h');
     application
         .wait_for_screen(|screen| read_history(screen).contains("Hello!"))
