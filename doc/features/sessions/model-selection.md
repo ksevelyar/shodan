@@ -5,8 +5,8 @@
 * User can select the initial provider and model with CLI arguments.
 * A selected provider uses its configured default model unless the user selects a model.
 * User can cycle through the selected provider's configured models with ctrl+space.
-* User can select a model with its configured shortcut.
-* Selecting a model by shortcut also selects its provider.
+* User can select a model with its configured hotkey.
+* Selecting a model by hotkey also selects its provider.
 * User sees the selected provider and model in the status panel.
 * Model selection affects the next user message without changing a response in progress, including its tool calls.
 * User sees a new model selection while a response is in progress.
@@ -36,10 +36,10 @@
 * User sends a message and receives a response from Qwen.
 * User presses ctrl+space again and sees Inkling in the status panel.
 
-### 4. User selects a model by shortcut
+### 4. User selects a model by hotkey
 
-* User assigns `ctrl+1` to `gpt-6.1-terra` and `ctrl+2` to `gpt-6-luna`.
-* User starts Shodan with `gpt-6.1-terra` selected and presses ctrl+2.
+* User assigns `ctrl+1` to `gpt-6.1-terra` and `ctrl+i` to `gpt-6-luna`.
+* User starts Shodan with `gpt-6.1-terra` selected and presses ctrl+i.
 * User sees `gpt-6-luna` in the status panel.
 * User sends a message and receives a response from `gpt-6-luna`.
 
@@ -55,7 +55,7 @@
 ### 6. User selects a model while a response is in progress
 
 * User sends a message to a configured model.
-* While the response is in progress, user selects another model with its shortcut and sees the new selection.
+* While the response is in progress, user selects another model with its hotkey and sees the new selection.
 * The original model calls a tool and receives its result.
 * The response finishes with the original provider and model.
 * User sends another message.

@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, fs, path::Path};
 
 use serde::Deserialize;
 
-use super::McpServer;
+use super::{Hotkey, McpServer};
 use crate::{application::ApplicationError, tools};
 
 #[derive(Deserialize)]
@@ -10,7 +10,7 @@ use crate::{application::ApplicationError, tools};
 struct Metadata {
     #[serde(default)]
     default: bool,
-    shortcut: Option<char>,
+    hotkey: Option<Hotkey>,
     tools: Vec<String>,
     mcp_servers: Vec<String>,
 }
@@ -22,7 +22,7 @@ pub(crate) struct SystemPrompt {
     pub tools: Vec<String>,
     pub mcp_servers: Vec<String>,
     default: bool,
-    shortcut: Option<char>,
+    hotkey: Option<Hotkey>,
 }
 
 pub(crate) struct SystemPrompts {
@@ -107,18 +107,13 @@ impl SystemPrompts {
                     return Err(invalid(format!("duplicate MCP server: {name}")));
                 }
             }
-            if let Some(shortcut) = metadata.shortcut
-                && (!shortcut.is_ascii_lowercase() || "cehijlmrs".contains(shortcut))
-            {
-                return Err(invalid(format!("invalid or reserved shortcut: {shortcut}")));
-            }
             prompts.push(SystemPrompt {
                 name,
                 instructions: instructions.to_owned(),
                 tools: metadata.tools,
                 mcp_servers: metadata.mcp_servers,
                 default: metadata.default,
-                shortcut: metadata.shortcut,
+                hotkey: metadata.hotkey,
             });
         }
         Self::validate(&mut prompts)?;
@@ -135,17 +130,6 @@ impl SystemPrompts {
                 first.name, second.name
             )));
         }
-        let mut shortcuts = BTreeMap::new();
-        for prompt in prompts.iter() {
-            if let Some(shortcut) = prompt.shortcut
-                && let Some(previous) = shortcuts.insert(shortcut, &prompt.name)
-            {
-                return Err(ApplicationError::Configuration(format!(
-                    "System prompts {previous} and {} have duplicate shortcut: {shortcut}",
-                    prompt.name
-                )));
-            }
-        }
         Ok(())
     }
 
@@ -156,7 +140,7 @@ impl SystemPrompts {
             tools: Vec::new(),
             mcp_servers: Vec::new(),
             default: false,
-            shortcut: None,
+            hotkey: None,
         }
     }
 
@@ -192,10 +176,10 @@ impl SystemPrompts {
             .unwrap_or_else(|| self.get_blank())
     }
 
-    pub(crate) fn get_by_shortcut(&self, shortcut: char) -> Option<&SystemPrompt> {
+    pub(crate) fn get_hotkeys(&self) -> impl Iterator<Item = (Hotkey, &str)> {
         self.prompts
             .iter()
-            .find(|prompt| prompt.shortcut == Some(shortcut))
+            .filter_map(|prompt| prompt.hotkey.map(|hotkey| (hotkey, prompt.name.as_str())))
     }
 }
 

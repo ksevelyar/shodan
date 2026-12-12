@@ -11,7 +11,7 @@ A Markdown file in `~/.shodan/system-prompts`. For example, `code.md`:
 ```markdown
 ---
 default: true
-shortcut: "alt+c"
+hotkey: "alt+c"
 tools: [edit, bash, ls, read, grep, find, write, fetch]
 mcp_servers: []
 ---

@@ -11,7 +11,7 @@ use crate::{
     interface::{self, build_interface},
     providers,
     sessions::{Session, SessionStart},
-    settings::{ApplicationSettings, Mode},
+    settings::{ApplicationAction, ApplicationSettings, Mode},
 };
 
 pub use crate::{
@@ -49,6 +49,7 @@ impl Error for ApplicationError {}
 
 pub struct Application {
     pub(crate) session: Session,
+    pub(crate) hotkeys: crate::settings::Hotkeys,
     pub(crate) providers: providers::Providers,
     pub(crate) turn_provider_and_model: Option<(providers::Provider, crate::settings::Model)>,
     pub(crate) event_sender: EventSender,
@@ -103,6 +104,7 @@ pub async fn build(
     let (event_sender, background_events) = mpsc::unbounded_channel();
     let mut application = Application {
         session,
+        hotkeys: settings.hotkeys,
         providers,
         turn_provider_and_model: None,
         event_sender,
@@ -273,15 +275,15 @@ where
 pub(crate) async fn handle_action<BackendType: Backend, EventSource>(
     application: &mut Application,
     interface: &mut Interface<BackendType, EventSource>,
-    action: Option<interface::Action>,
+    action: Option<ApplicationAction>,
 ) -> Result<bool, ApplicationError>
 where
     BackendType::Error: Send + Sync + 'static,
 {
     match action {
-        Some(interface::Action::Exit) => return Ok(true),
-        Some(interface::Action::EditInput) => interface::edit_input(interface).await?,
-        Some(interface::Action::PrepareHandoff) => {
+        Some(ApplicationAction::Exit) => return Ok(true),
+        Some(ApplicationAction::EditInput) => interface::edit_input(interface).await?,
+        Some(ApplicationAction::PrepareHandoff) => {
             match crate::handoff::read(&application.state_directory) {
                 Ok(request) => {
                     let request = request.trim_end();
@@ -295,11 +297,11 @@ where
                 ),
             }
         }
-        Some(interface::Action::Abort) => {
+        Some(ApplicationAction::Abort) => {
             chats::abort_response(application)?;
             interface::restore_queued_input(interface);
         }
-        Some(interface::Action::Submit) => {
+        Some(ApplicationAction::Submit) => {
             if application.pending_authorization.is_some() {
                 if let Some(input) = interface::take_input(interface)
                     && let Some(sender) = &application.pending_authorization
@@ -316,15 +318,16 @@ where
                 }
             }
         }
-        Some(action @ (interface::Action::StartSession | interface::Action::SelectPrompt(_)))
-            if !matches!(application.mode, Mode::OpenaiLogin)
-                && application.response_started.is_none() =>
+        Some(
+            action @ (ApplicationAction::StartSession | ApplicationAction::SelectPrompt { .. }),
+        ) if !matches!(application.mode, Mode::OpenaiLogin)
+            && application.response_started.is_none() =>
         {
-            let shortcut = match action {
-                interface::Action::SelectPrompt(shortcut) => Some(shortcut),
+            let prompt_name = match &action {
+                ApplicationAction::SelectPrompt { name } => Some(name.as_str()),
                 _ => None,
             };
-            if let Some(start) = application.session.start_session(shortcut).await? {
+            if let Some(start) = application.session.start_session(prompt_name).await? {
                 if application.record {
                     application
                         .providers
@@ -352,7 +355,7 @@ where
                 }
             }
         }
-        Some(interface::Action::SwitchModel) if !matches!(application.mode, Mode::OpenaiLogin) => {
+        Some(ApplicationAction::SwitchModel) if !matches!(application.mode, Mode::OpenaiLogin) => {
             application.session.selection = application
                 .providers
                 .next_model(&application.session.selection);
@@ -360,16 +363,13 @@ where
                 .providers
                 .refresh_context_budget(&application.session.selection, &application.event_sender);
         }
-        Some(interface::Action::SelectModelSlot(slot))
+        Some(ApplicationAction::SelectModel { provider, model })
             if !matches!(application.mode, Mode::OpenaiLogin) =>
         {
-            if let Some(selection) = application.providers.selection_for_slot(slot) {
-                application.session.selection = selection;
-                application.providers.refresh_context_budget(
-                    &application.session.selection,
-                    &application.event_sender,
-                );
-            }
+            application.session.selection = providers::ModelSelection { provider, model };
+            application
+                .providers
+                .refresh_context_budget(&application.session.selection, &application.event_sender);
         }
         _ => {}
     }

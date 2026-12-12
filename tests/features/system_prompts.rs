@@ -1,5 +1,5 @@
 use crate::features::support::{build_app_snapshot, build_test_app};
-use crossterm::event::KeyCode;
+use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::style::{Color, Modifier};
 use shdn::settings::build_settings;
 use std::path::Path;
@@ -143,6 +143,38 @@ async fn user_starts_session_with_workspace_and_project_instructions() {
 }
 
 #[tokio::test]
+async fn user_presses_unassigned_hotkey() {
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .start_paused()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(serde_json::json!({
+            "default_provider": "llama",
+            "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
+        }))
+        .build_file(
+            ".shodan/system-prompts/inspect.md",
+            "---\ndefault: true\ntools: []\nmcp_servers: []\n---\nInspect instructions\n",
+        )
+        .write()
+        .expect("the application snapshot can be written");
+    let application = build_test_app(home.path()).run();
+    application.enter_text("Draft");
+    application.press_control_key('z');
+    application.press_key(KeyCode::Enter);
+    let request = receive_request(&mut requests).await;
+    assert!(
+        request.body["messages"][0]["content"]
+            .as_str()
+            .expect("instructions are present")
+            .starts_with("Inspect instructions")
+    );
+    assert_eq!(request.body["messages"][1]["content"], "Draft");
+}
+
+#[tokio::test]
 async fn user_selects_system_prompt() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
@@ -160,7 +192,7 @@ async fn user_selects_system_prompt() {
         )
         .build_file(
             ".shodan/system-prompts/change.md",
-            "---\nshortcut: f\ntools: [write]\nmcp_servers: []\n---\nChange instructions\n",
+            "---\nhotkey: ctrl+f\ntools: [write]\nmcp_servers: []\n---\nChange instructions\n",
         )
         .write()
         .expect("the application snapshot can be written");
@@ -195,7 +227,7 @@ async fn user_switches_system_prompts() {
     }))
         .build_file(
             ".shodan/system-prompts/change.md",
-            "---\nshortcut: f\ntools: [write]\nmcp_servers: []\n---\nChange instructions\n",
+            "---\nhotkey: alt+f\ntools: [write]\nmcp_servers: []\n---\nChange instructions\n",
         )
         .build_file(
             ".shodan/system-prompts/inspect.md",
@@ -228,7 +260,7 @@ async fn user_switches_system_prompts() {
         })
         .await;
     assert!(!read_history(&screen).contains("Hello"));
-    application.press_control_key('f');
+    application.press_modified_key('f', KeyModifiers::ALT);
     application
         .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ change "))
         .await;
@@ -295,7 +327,7 @@ async fn user_selects_prompt_from_saved_session() {
         )
         .build_file(
             ".shodan/system-prompts/change.md",
-            "---\nshortcut: f\ntools: [write]\nmcp_servers: []\n---\nChange instructions\n",
+            "---\nhotkey: ctrl+f\ntools: [write]\nmcp_servers: []\n---\nChange instructions\n",
         )
         .write()
         .expect("the application snapshot can be written");
@@ -332,7 +364,7 @@ async fn user_starts_without_default_prompt() {
         .build_llama("http://127.0.0.1:8080")
         .build_file(
             ".shodan/system-prompts/change.md",
-            "---\nshortcut: f\ntools: [write]\nmcp_servers: []\n---\nChange instructions\n",
+            "---\nhotkey: ctrl+f\ntools: [write]\nmcp_servers: []\n---\nChange instructions\n",
         )
         .write()
         .expect("snapshot");
@@ -373,7 +405,7 @@ async fn user_presses_tab_during_response() {
         )
         .build_file(
             ".shodan/system-prompts/change.md",
-            "---\nshortcut: f\ntools: [write]\nmcp_servers: []\n---\nChange instructions\n",
+            "---\nhotkey: ctrl+f\ntools: [write]\nmcp_servers: []\n---\nChange instructions\n",
         )
         .write()
         .expect("the application snapshot can be written");
@@ -463,7 +495,7 @@ async fn user_enables_mcp_server_for_prompt() {
     .expect("prompt can be written");
     std::fs::write(
         prompt_directory.join("other.md"),
-        "---\nshortcut: f\ntools: []\nmcp_servers: []\n---\nOther\n",
+        "---\nhotkey: ctrl+f\ntools: []\nmcp_servers: []\n---\nOther\n",
     )
     .expect("prompt can be written");
     let mut application = build_test_app(home.path())
@@ -835,26 +867,26 @@ async fn user_starts_with_invalid_prompt_configuration() {
             "blank",
         ),
         (
-            "duplicate shortcut",
+            "duplicate hotkey",
             &[
                 (
                     "first.md",
-                    "---\nshortcut: b\ntools: []\nmcp_servers: []\n---\n",
+                    "---\nhotkey: ctrl+b\ntools: []\nmcp_servers: []\n---\n",
                 ),
                 (
                     "second.md",
-                    "---\nshortcut: b\ntools: []\nmcp_servers: []\n---\n",
+                    "---\nhotkey: ctrl+b\ntools: []\nmcp_servers: []\n---\n",
                 ),
             ],
-            "System prompts first and second have duplicate shortcut: b",
+            "duplicate hotkey ctrl+b",
         ),
         (
-            "reserved shortcut",
+            "reserved hotkey",
             &[(
                 "inspect.md",
-                "---\nshortcut: c\ntools: []\nmcp_servers: []\n---\n",
+                "---\nhotkey: ctrl+c\ntools: []\nmcp_servers: []\n---\n",
             )],
-            "reserved shortcut",
+            "reserved hotkey",
         ),
         (
             "duplicate default",

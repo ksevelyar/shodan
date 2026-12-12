@@ -37,13 +37,12 @@ Hotkeys:
   Escape                      Abort the response
   Ctrl+C                      Exit
   Tab                         Start a new session with the current prompt
-  Ctrl+<letter>               Select an assigned system prompt
+  Configured hotkey           Select an assigned system prompt or model
   Ctrl+S                      Prepend the handoff request
   Ctrl+R                      Toggle rendered and raw model responses
   Ctrl+E                      Edit the input with $EDITOR
   Ctrl+L                      Clear the input
   Ctrl+Space                  Cycle through configured models
-  Ctrl+0–Ctrl+9               Select a model by slot
   Page Up / Page Down         Scroll the conversation
   Ctrl+End                    Scroll to the bottom
   Left / Right                Move the input cursor

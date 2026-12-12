@@ -9,15 +9,15 @@ Shodan reads `~/.shodan/settings.json` and creates a default configuration on fi
     "openai": {
       "default_model": "gpt-6.1-terra",
       "models": [
-        { "name": "gpt-6.1-terra", "shortcut": "ctrl+1", "thinking_level": "high" },
-        { "name": "gpt-6-luna", "shortcut": "ctrl+2", "thinking_level": "max" }
+        { "name": "gpt-6.1-terra", "hotkey": "ctrl+1", "thinking_level": "high" },
+        { "name": "gpt-6-luna", "hotkey": "ctrl+2", "thinking_level": "max" }
       ]
     },
     "llama": {
       "address": "http://127.0.0.1:8080",
       "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
       "models": [
-        { "name": "Inkling-2-Mini-UD-IQ3_XXS", "shortcut": "ctrl+3", "thinking_level": "low" }
+        { "name": "Inkling-2-Mini-UD-IQ3_XXS", "hotkey": "ctrl+3", "thinking_level": "low" }
       ]
     },
     "openrouter": {
@@ -39,9 +39,9 @@ Shodan reads `~/.shodan/settings.json` and creates a default configuration on fi
 ```
 
 ## Providers
-`default_provider` selects the provider used for new sessions. Each configured provider has a `default_model` and an ordered `models` list. A model can specify a `thinking_level` (`minimal`, `low`, `medium`, `high`, `xhigh`, or `max`) and a `shortcut`. Press Ctrl+Space to cycle through the current provider's models, or use a model's shortcut to select it and its provider.
+`default_provider` selects the provider used for new sessions. Each configured provider has a `default_model` and an ordered `models` list. A model can specify a `thinking_level` (`minimal`, `low`, `medium`, `high`, `xhigh`, or `max`) and a `hotkey`. Press Ctrl+Space to cycle through the current provider's models, or use a model's hotkey to select it and its provider.
 
-Model and system-prompt shortcuts consist of `alt` or `ctrl` and one lowercase ASCII letter or digit, such as `alt+b` or `ctrl+1`. Shortcuts must be unique across models and prompts and cannot conflict with Shodan controls or reserved terminal key encodings. Terminals and multiplexers may intercept shortcuts.
+Model and system-prompt hotkeys consist of `alt` or `ctrl` and one lowercase ASCII letter or digit, such as `alt+b` or `ctrl+1`. Hotkeys must be unique across models and prompts and cannot conflict with Shodan controls. Terminals and multiplexers may intercept hotkeys.
 
 ### OpenAI
 
@@ -90,14 +90,14 @@ When available, the latest response's input and output tokens as a percentage of
 The total charge reported for the session, in dollars rounded to three decimal places.
 
 ## System prompts
-Create Markdown files in `~/.shodan/system-prompts`. Each file's name is its prompt name. The YAML metadata block specifies built-in `tools`, configured `mcp_servers`, and optionally `default` and `shortcut`; the Markdown body contains the instructions.
+Create Markdown files in `~/.shodan/system-prompts`. Each file's name is its prompt name. The YAML metadata block specifies built-in `tools`, configured `mcp_servers`, and optionally `default` and `hotkey`; the Markdown body contains the instructions.
 
 For example, `code.md`:
 
 ```markdown
 ---
 default: true
-shortcut: "alt+c"
+hotkey: "alt+c"
 tools: [edit, bash, ls, read, grep, find, write, fetch]
 mcp_servers: []
 ---
@@ -113,7 +113,7 @@ If codebase changes are needed, research the relevant source code and documentat
 
 ```markdown
 ---
-shortcut: "alt+r"
+hotkey: "alt+r"
 tools: [ls, read, grep, find, fetch]
 mcp_servers: []
 ---
@@ -132,14 +132,14 @@ and `blender.md`, using the Blender MCP server configured above:
 
 ```markdown
 ---
-shortcut: "alt+b"
+hotkey: "alt+b"
 tools: [edit, bash, ls, read, grep, find, write]
 mcp_servers: [blender]
 ---
 You are a Blender assistant. Inspect the scene before making changes and use the Blender tools to carry out the user's request. Preserve existing work unless the user asks to change it. Consider the intended use when creating assets, and ask for clarification when important requirements are missing. Report what you changed and where you saved any files.
 ```
 
-Mark at most one prompt with `default: true`; if none is marked, a new session starts with blank. You can also select a prompt with `--system-prompt <name>`. A shortcut such as `shortcut: "alt+b"` selects the prompt with Alt+B. Shodan appends `AGENTS.md` from the project's parent directory, followed by the project's own `AGENTS.md`, to nonblank prompts. The built-in `blank` prompt has empty instructions, no built-in tools, and no MCP servers.
+Mark at most one prompt with `default: true`; if none is marked, a new session starts with blank. You can also select a prompt with `--system-prompt <name>`. A hotkey such as `hotkey: "alt+b"` selects the prompt with Alt+B. Shodan appends `AGENTS.md` from the project's parent directory, followed by the project's own `AGENTS.md`, to nonblank prompts. The built-in `blank` prompt has empty instructions, no built-in tools, and no MCP servers.
 
 Use `--tools read,grep` and `--mcp blender,playwright` to override the selected prompt's built-in tool and MCP server lists respectively. An omitted option leaves that list unchanged. Pass an empty value to disable all entries in a list, for example `--tools "" --mcp ""`. Overrides also apply when switching prompts.
 
@@ -147,5 +147,5 @@ A session's selected tools and MCP servers stay fixed and are restored when the 
 
 To carry work into another prompt:
 1. Press Ctrl+S to prepend the handoff request from `~/.shodan/handoff.md` to the input. Edit it if needed, press Enter, and wait for the response. You can customize the request by editing that file.
-2. Press Tab while idle to start a new session with the current prompt, or press a prompt shortcut to start a new session with that prompt. Shodan prepends the last completed response to the input, ahead of any existing draft. In an unsaved session, Tab does nothing and a shortcut selects its prompt.
+2. Press Tab while idle to start a new session with the current prompt, or press a prompt hotkey to start a new session with that prompt. Shodan prepends the last completed response to the input, ahead of any existing draft. In an unsaved session, Tab does nothing and a hotkey selects its prompt.
 3. Press Ctrl+E to edit the input in the editor named by `$EDITOR`, then save and exit the editor. Press Enter to send the handoff in the new session.

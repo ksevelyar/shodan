@@ -35,7 +35,7 @@ fn user_views_command_line_help() {
         "Ctrl+E",
         "Ctrl+L",
         "Ctrl+Space",
-        "Ctrl+0–Ctrl+9",
+        "Configured hotkey",
         "Page Up / Page Down",
         "Ctrl+End",
         "Left / Right",
@@ -198,78 +198,112 @@ async fn user_chats_with_inkling_at_its_configured_thinking_level() {
 }
 
 #[test]
-fn user_starts_with_model_slot_configured_as_text() {
-    let home = tempfile::tempdir().expect("the test home can be created");
-    build_app_snapshot(home.path())
-        .build_configuration(serde_json::json!({
-        "default_provider": "openai",
-        "providers": {"openai": {"default_model": "gpt-6.1-terra", "models": [{"name": "gpt-6.1-terra", "slot": "1"}]}}
-    }))
-        .write()
-        .expect("the application snapshot can be written");
-    let Err(error) = build_settings(home.path().to_owned(), Vec::new()) else {
-        panic!("text slot must fail");
-    };
-    assert!(error.to_string().contains(&format!(
-        "Invalid configuration {}: model slot for openai/gpt-6.1-terra must be an integer from 0 through 9; got \"1\"",
-        home.path().join(".shodan/settings.json").display()
-    )));
+fn user_starts_with_invalid_model_hotkey() {
+    for hotkey in [
+        serde_json::json!("ctrl+10"),
+        serde_json::json!("alt+ctrl+b"),
+        serde_json::json!("shift+b"),
+        serde_json::json!("b"),
+        serde_json::json!("ctrl+"),
+        serde_json::json!("alt+é"),
+        serde_json::json!(1),
+    ] {
+        let home = tempfile::tempdir().expect("the test home can be created");
+        build_app_snapshot(home.path())
+            .build_configuration(serde_json::json!({
+                "default_provider": "llama",
+                "providers": {"llama": {"address": "http://localhost:8080", "default_model": "model", "models": [{"name": "model", "hotkey": hotkey}]}}
+            }))
+            .write()
+            .expect("the application snapshot can be written");
+        let Err(error) = build_settings(home.path().to_owned(), Vec::new()) else {
+            panic!("invalid hotkey must fail");
+        };
+        let error = error.to_string();
+        assert!(
+            error.contains("llama/model") && error.contains("hotkey"),
+            "{error}"
+        );
+        assert!(
+            error.contains(
+                &home
+                    .path()
+                    .join(".shodan/settings.json")
+                    .display()
+                    .to_string()
+            ),
+            "{error}"
+        );
+    }
 }
 
 #[test]
-fn user_starts_with_fractional_model_slot() {
+fn user_starts_with_duplicated_model_hotkey() {
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {"llama": {"address": "http://localhost:8080", "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [{"name": "Inkling-2-Mini-UD-IQ3_XXS", "slot": 1.5}]}}
-    }))
+            "default_provider": "llama",
+            "providers": {
+                "llama": {"address": "http://localhost:8080", "default_model": "local", "models": [{"name": "local", "hotkey": "ctrl+1"}]},
+                "openai": {"default_model": "remote", "models": [{"name": "remote", "hotkey": "ctrl+1"}]}
+            }
+        }))
         .write()
         .expect("the application snapshot can be written");
     let Err(error) = build_settings(home.path().to_owned(), Vec::new()) else {
-        panic!("fractional slot must fail");
+        panic!("duplicate hotkey must fail");
     };
-    assert!(error.to_string().contains(&format!(
-        "Invalid configuration {}: model slot for llama/Inkling-2-Mini-UD-IQ3_XXS must be an integer from 0 through 9; got 1.5",
-        home.path().join(".shodan/settings.json").display()
-    )));
+    let error = error.to_string();
+    assert!(
+        error.contains("ctrl+1")
+            && error.contains("llama/local")
+            && error.contains("openai/remote"),
+        "{error}"
+    );
 }
 
 #[test]
-fn user_starts_with_model_slot_outside_supported_range() {
+fn user_starts_with_hotkey_assigned_to_model_and_prompt() {
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {"llama": {"address": "http://localhost:8080", "default_model": "model", "models": [{"name": "model", "slot": 10}]}}
-    }))
+            "default_provider": "llama",
+            "providers": {"llama": {"address": "http://localhost:8080", "default_model": "model", "models": [{"name": "model", "hotkey": "alt+b"}]}}
+        }))
+        .build_file(".shodan/system-prompts/blender.md", "---\nhotkey: alt+b\ntools: []\nmcp_servers: []\n---\n")
         .write()
         .expect("the application snapshot can be written");
     let Err(error) = build_settings(home.path().to_owned(), Vec::new()) else {
-        panic!("invalid slot must fail");
+        panic!("duplicate hotkey must fail");
     };
-    assert!(error.to_string().contains("slot"));
-    assert!(error.to_string().contains("10"));
+    let error = error.to_string();
+    assert!(
+        error.contains("alt+b") && error.contains("llama/model") && error.contains("blender"),
+        "{error}"
+    );
 }
 
 #[test]
-fn user_starts_with_duplicated_model_slot() {
+fn user_assigns_hotkey_reserved_for_exit() {
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_configuration(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {"address": "http://localhost:8080", "default_model": "local", "models": [{"name": "local", "slot": 1}]},
-            "openai": {"default_model": "remote", "models": [{"name": "remote", "slot": 1}]}
-        }
-    }))
+            "default_provider": "llama",
+            "providers": {"llama": {"address": "http://localhost:8080", "default_model": "model", "models": [{"name": "model", "hotkey": "ctrl+c"}]}}
+        }))
         .write()
         .expect("the application snapshot can be written");
     let Err(error) = build_settings(home.path().to_owned(), Vec::new()) else {
-        panic!("duplicate slot must fail");
+        panic!("reserved hotkey must fail");
     };
-    assert!(error.to_string().contains("slot"));
-    assert!(error.to_string().contains('1'));
+    let error = error.to_string();
+    assert!(
+        error.contains("reserved")
+            && error.contains("ctrl+c")
+            && error.contains("llama/model")
+            && error.contains("exit"),
+        "{error}"
+    );
 }
 
 #[tokio::test]

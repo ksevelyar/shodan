@@ -1,34 +1,26 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
 
 use super::{
-    Action, InterfaceInput,
-    input::Input,
+    InterfaceInput,
     screen::{Screen, scroll_down, scroll_up},
 };
-use crate::sessions::Message;
+use crate::{
+    sessions::Message,
+    settings::{ApplicationAction, Command, Hotkeys, InterfaceAction},
+};
 
 pub(super) fn handle_input(
     screen: &mut Screen,
     input: InterfaceInput,
     messages: &[Message],
-) -> Option<Action> {
+    hotkeys: &Hotkeys,
+) -> Option<ApplicationAction> {
     if matches!(input, InterfaceInput::Key(_) | InterfaceInput::Paste(_)) {
         screen.clear_error();
     }
     match input {
-        InterfaceInput::Exit => Some(Action::Exit),
-        InterfaceInput::Key(key)
-            if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) =>
-        {
-            Some(Action::Exit)
-        }
-        InterfaceInput::Key(key)
-            if key.code == KeyCode::Char('r') && key.modifiers == KeyModifiers::CONTROL =>
-        {
-            screen.toggle_raw_responses();
-            None
-        }
-        InterfaceInput::Key(key) => handle_key(screen, key, messages),
+        InterfaceInput::Exit => Some(ApplicationAction::Exit),
+        InterfaceInput::Key(key) => handle_key(screen, key, messages, hotkeys),
         InterfaceInput::Paste(text) => {
             screen.input.insert(&text);
             None
@@ -48,67 +40,39 @@ pub(super) fn handle_input(
     }
 }
 
-fn handle_key(screen: &mut Screen, key: KeyEvent, messages: &[Message]) -> Option<Action> {
-    let width = screen.get_input_width();
-    if handle_message_key(&mut screen.input, key, width, messages) {
-        return None;
+fn handle_key(
+    screen: &mut Screen,
+    key: KeyEvent,
+    messages: &[Message],
+    hotkeys: &Hotkeys,
+) -> Option<ApplicationAction> {
+    match hotkeys.get(key.code, key.modifiers) {
+        Some(Command::Application(action)) => Some(action.clone()),
+        Some(Command::Interface(action)) => {
+            handle_interface_action(screen, *action, messages);
+            None
+        }
+        None => {
+            if let KeyCode::Char(character) = key.code
+                && (key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT)
+            {
+                screen.input.insert(&character.to_string());
+            }
+            None
+        }
     }
-    match key.code {
-        KeyCode::Esc => return Some(Action::Abort),
-        KeyCode::Tab if key.modifiers.is_empty() => return Some(Action::StartSession),
-        KeyCode::Enter => return Some(Action::Submit),
-        KeyCode::Char('e') if key.modifiers == KeyModifiers::CONTROL => {
-            return Some(Action::EditInput);
-        }
-        KeyCode::Char('s') if key.modifiers == KeyModifiers::CONTROL => {
-            return Some(Action::PrepareHandoff);
-        }
-        KeyCode::Char(' ') if key.modifiers == KeyModifiers::CONTROL => {
-            return Some(Action::SwitchModel);
-        }
-        KeyCode::Char(character)
-            if key.modifiers == KeyModifiers::CONTROL && character.is_ascii_digit() =>
-        {
-            return Some(Action::SelectModelSlot(i64::from(
-                character
-                    .to_digit(10)
-                    .expect("ASCII digits have a numeric value"),
-            )));
-        }
-        KeyCode::Char(character)
-            if key.modifiers == KeyModifiers::CONTROL && character.is_ascii_lowercase() =>
-        {
-            return Some(Action::SelectPrompt(character));
-        }
-        KeyCode::End if key.modifiers.contains(KeyModifiers::CONTROL) => {
-            screen.scroll_to_bottom();
-        }
-        KeyCode::PageUp => scroll_up(screen, 8),
-        KeyCode::PageDown => scroll_down(screen, 8),
-        _ => {}
-    }
-    None
 }
 
-fn handle_message_key(
-    input: &mut Input,
-    key: KeyEvent,
-    width: usize,
-    messages: &[Message],
-) -> bool {
-    match key.code {
-        KeyCode::Char('l') if key.modifiers == KeyModifiers::CONTROL => {
-            input.replace_text(String::new());
-        }
-        KeyCode::Char(character)
-            if key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT =>
-        {
-            input.insert(&character.to_string());
-        }
-        KeyCode::Backspace => input.delete_previous(),
-        KeyCode::Left => input.move_left(),
-        KeyCode::Right => input.move_right(),
-        KeyCode::Up | KeyCode::Down => {
+fn handle_interface_action(screen: &mut Screen, action: InterfaceAction, messages: &[Message]) {
+    match action {
+        InterfaceAction::ClearInput => screen.input.replace_text(String::new()),
+        InterfaceAction::ToggleRawResponses => screen.toggle_raw_responses(),
+        InterfaceAction::DeletePrevious => screen.input.delete_previous(),
+        InterfaceAction::InsertNewline => screen.input.insert("\n"),
+        InterfaceAction::MoveLeft => screen.input.move_left(),
+        InterfaceAction::MoveRight => screen.input.move_right(),
+        InterfaceAction::MoveUp | InterfaceAction::MoveDown => {
+            let width = screen.get_input_width();
             let history = messages
                 .iter()
                 .filter_map(|message| {
@@ -119,10 +83,12 @@ fn handle_message_key(
                     }
                 })
                 .collect::<Vec<_>>();
-            input.move_vertical(key.code == KeyCode::Up, width, &history);
+            screen
+                .input
+                .move_vertical(matches!(action, InterfaceAction::MoveUp), width, &history);
         }
-        KeyCode::Enter if key.modifiers.contains(KeyModifiers::SHIFT) => input.insert("\n"),
-        _ => return false,
+        InterfaceAction::ScrollUp => scroll_up(screen, 8),
+        InterfaceAction::ScrollDown => scroll_down(screen, 8),
+        InterfaceAction::ScrollToBottom => screen.scroll_to_bottom(),
     }
-    true
 }

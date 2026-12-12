@@ -57,7 +57,7 @@ async fn user_cycles_through_configured_models() {
 }
 
 #[tokio::test]
-async fn user_selects_model_by_slot() {
+async fn user_selects_model_by_hotkey() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!("../fixtures/llama/chat/qwen-hello-low.txt"))
         .start_paused()
@@ -67,14 +67,14 @@ async fn user_selects_model_by_slot() {
         .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [
-            {"name": "Inkling-2-Mini-UD-IQ3_XXS", "slot": 1},
-            {"name": "Qwen3.8-27B-UD-IQ4_XS", "slot": 2}
+            {"name": "Inkling-2-Mini-UD-IQ3_XXS", "hotkey": "ctrl+1"},
+            {"name": "Qwen3.8-27B-UD-IQ4_XS", "hotkey": "ctrl+i"}
         ]}}
     }))
         .write()
         .expect("the application snapshot can be written");
     let mut application = build_test_app(application_home.path()).run();
-    application.press_control_key('2');
+    application.press_control_key('i');
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Qwen3.8-27B-UD-IQ4_XS"))
         .await;
@@ -99,8 +99,8 @@ async fn user_cycles_models_while_response_is_in_progress() {
         .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [
-            {"name": "Inkling-2-Mini-UD-IQ3_XXS", "slot": 1},
-            {"name": "Qwen3.8-27B-UD-IQ4_XS", "slot": 2}
+            {"name": "Inkling-2-Mini-UD-IQ3_XXS", "hotkey": "ctrl+1"},
+            {"name": "Qwen3.8-27B-UD-IQ4_XS", "hotkey": "ctrl+2"}
         ]}}
     }))
         .write()
@@ -136,8 +136,8 @@ async fn user_selects_model_from_another_provider() {
         .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {
-            "llama": {"address": llama_address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [{"name": "Inkling-2-Mini-UD-IQ3_XXS", "slot": 3}]},
-            "openai": {"address": openai_address, "default_model": "gpt-6.1-terra", "models": [{"name": "gpt-6.1-terra", "slot": 1}]}
+            "llama": {"address": llama_address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [{"name": "Inkling-2-Mini-UD-IQ3_XXS", "hotkey": "ctrl+3"}]},
+            "openai": {"address": openai_address, "default_model": "gpt-6.1-terra", "models": [{"name": "gpt-6.1-terra", "hotkey": "ctrl+1"}]}
         }
     }))
         .write()
@@ -201,8 +201,8 @@ async fn user_selects_model_while_response_is_in_progress() {
         .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {"llama": {"address": address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [
-            {"name": "Inkling-2-Mini-UD-IQ3_XXS", "slot": 1},
-            {"name": "Qwen3.8-27B-UD-IQ4_XS", "slot": 2}
+            {"name": "Inkling-2-Mini-UD-IQ3_XXS", "hotkey": "ctrl+1"},
+            {"name": "Qwen3.8-27B-UD-IQ4_XS", "hotkey": "ctrl+2"}
         ]}}
     }))
         .write()
@@ -238,8 +238,8 @@ async fn user_resumes_session_after_sending_message_to_another_provider() {
         .build_configuration(json!({
             "default_provider": "llama",
             "providers": {
-                "llama": {"address": llama_address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [{"name": "Inkling-2-Mini-UD-IQ3_XXS", "slot": 3}]},
-                "openai": {"address": openai_address, "default_model": "gpt-6.1-terra", "models": [{"name": "gpt-6.1-terra", "slot": 1}]}
+                "llama": {"address": llama_address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [{"name": "Inkling-2-Mini-UD-IQ3_XXS", "hotkey": "ctrl+3"}]},
+                "openai": {"address": openai_address, "default_model": "gpt-6.1-terra", "models": [{"name": "gpt-6.1-terra", "hotkey": "ctrl+1"}]}
             }
         }))
         .build_file(session, include_str!("../fixtures/sessions/user_resumes_session_after_sending_message_to_another_provider.jsonl"))

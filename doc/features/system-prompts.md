@@ -3,9 +3,9 @@
 ## Requirements
 
 * User defines system prompts as Markdown files in `~/.shodan/system-prompts`.
-* Each prompt has a metadata block with built-in tools and enabled MCP server names. A prompt may be marked as the default and may have a shortcut.
+* Each prompt has a metadata block with built-in tools and enabled MCP server names. A prompt may be marked as the default and may have a hotkey.
 * Built-in tool and MCP server lists may be empty.
-* User sees an actionable configuration error on startup for invalid prompt files, unknown tools or servers, duplicate built-in tools or MCP server names, multiple defaults, duplicate or invalid shortcuts, shortcuts reserved by Shodan, or a file named `blank.md`.
+* User sees an actionable configuration error on startup for invalid prompt files, unknown tools or servers, duplicate built-in tools or MCP server names, multiple defaults, duplicate or invalid hotkeys, hotkeys reserved by Shodan, or a file named `blank.md`.
 * Model receives selected built-in tools sorted by name, followed by enabled MCP tools sorted by name.
 * User can override the selected prompt's built-in tool list with `--tools` and its MCP server list with `--mcp`, using comma-separated names.
 * Each override replaces its corresponding prompt list; an empty value disables all entries in that list, and a list without an override comes from the prompt.
@@ -21,8 +21,8 @@
 * Blank is a built-in prompt with empty instructions, no built-in tools, and no MCP servers.
 * If there are no prompt files, a new session starts with blank.
 * When idle, Tab starts a new session with the current prompt if the current session is saved; otherwise, Tab does nothing.
-* When idle, a prompt shortcut starts a new session with that prompt if the current session is saved. In an unsaved session, it selects that prompt; if the prompt is already selected, it does nothing.
-* During active work, Tab and prompt shortcuts are ignored.
+* When idle, a prompt hotkey starts a new session with that prompt if the current session is saved. In an unsaved session, it selects that prompt; if the prompt is already selected, it does nothing.
+* During active work, Tab and prompt hotkeys are ignored.
 * When leaving a saved session, Shodan prepends the last completed model response, if any, to the input for editing and submission, separated from an existing draft by a newline.
 * Selecting a prompt in an unsaved session preserves the input.
 * Starting a new session with Tab preserves the current session's system message and selected built-in tools and MCP servers.
@@ -51,7 +51,7 @@
 * User sends a message and receives a model response.
 * User types a draft and presses Tab.
 * User sees the same prompt and the last response prepended to the draft.
-* User selects another prompt using its shortcut and sees the draft unchanged.
+* User selects another prompt using its hotkey and sees the draft unchanged.
 * User sends the input and the model receives it in a new conversation with the selected prompt.
 
 ### 4. User presses Tab during a response
@@ -174,7 +174,7 @@
 ### 24. User selects prompt from saved session
 
 * User sends a message and receives a model response.
-* User types a draft and selects another prompt using its shortcut.
+* User types a draft and selects another prompt using its hotkey.
 * The model receives the response and draft in a new conversation with the selected prompt.
 
 ### 25. User starts without default prompt
@@ -187,3 +187,9 @@
 * User resumes a saved session after its prompt instructions and tools change.
 * User presses Tab and sends a message in the new session.
 * The model receives the saved system message and originally selected tools.
+
+### 27. User presses unassigned hotkey
+
+* User types a draft in a session with a selected prompt.
+* User presses an unassigned hotkey and sends the draft.
+* The model receives the draft with the selected prompt.

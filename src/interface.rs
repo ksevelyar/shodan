@@ -21,6 +21,7 @@ use ratatui::backend::Backend;
 use crate::{
     application::ApplicationError,
     sessions::{Message, Session},
+    settings::ApplicationAction,
 };
 
 pub(crate) use clipboard::copy_to_clipboard;
@@ -178,19 +179,6 @@ pub(crate) fn show_error<BackendType: Backend, EventSource>(
     interface.screen.show_error(error);
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum Action {
-    Exit,
-    Submit,
-    EditInput,
-    PrepareHandoff,
-    Abort,
-    StartSession,
-    SelectPrompt(char),
-    SwitchModel,
-    SelectModelSlot(i64),
-}
-
 pub(crate) enum InterfaceInput {
     Key(KeyEvent),
     Paste(String),
@@ -224,8 +212,9 @@ pub(crate) fn handle_input<BackendType: Backend, EventSource>(
     interface: &mut Interface<BackendType, EventSource>,
     input: InterfaceInput,
     messages: &[Message],
-) -> Option<Action> {
-    controls::handle_input(&mut interface.screen, input, messages)
+    hotkeys: &crate::settings::Hotkeys,
+) -> Option<ApplicationAction> {
+    controls::handle_input(&mut interface.screen, input, messages, hotkeys)
 }
 
 pub(crate) fn is_selection_dragging<BackendType: Backend, EventSource>(

@@ -740,12 +740,12 @@ impl Session {
 
     pub(crate) async fn start_session(
         &mut self,
-        shortcut: Option<char>,
+        prompt_name: Option<&str>,
     ) -> Result<Option<SessionStart>, ApplicationError> {
-        let prompt = if let Some(shortcut) = shortcut {
-            let Some(prompt) = self.system_prompts.get_by_shortcut(shortcut) else {
-                return Ok(None);
-            };
+        let prompt = if let Some(name) = prompt_name {
+            let prompt = self.system_prompts.get(name).ok_or_else(|| {
+                ApplicationError::Configuration(format!("Unknown system prompt: {name}"))
+            })?;
             (prompt.name != self.prompt.name).then(|| prompt.clone())
         } else {
             None

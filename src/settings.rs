@@ -1,5 +1,7 @@
+mod hotkeys;
 mod system_prompts;
 
+pub(crate) use hotkeys::{ApplicationAction, Command, Hotkey, Hotkeys, InterfaceAction};
 pub(crate) use system_prompts::{SystemPrompt, SystemPrompts};
 
 use std::{
@@ -43,10 +45,11 @@ impl ThinkingLevel {
 }
 
 #[derive(Clone, Deserialize)]
-pub struct Model {
+#[serde(deny_unknown_fields)]
+pub(crate) struct Model {
     pub name: String,
     pub thinking_level: Option<ThinkingLevel>,
-    pub slot: Option<i64>,
+    pub hotkey: Option<Hotkey>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -168,6 +171,7 @@ pub struct ApplicationSettings {
     pub(crate) clipboard_command: Option<Vec<String>>,
     pub(crate) selected_session: Option<crate::sessions::SelectedSession>,
     pub(crate) system_prompts: SystemPrompts,
+    pub(crate) hotkeys: Hotkeys,
     pub(crate) selected_prompt: Option<String>,
     pub(crate) mcp_servers: BTreeMap<String, McpServer>,
     pub(crate) webpage_proxy: Option<reqwest::Url>,
@@ -288,6 +292,73 @@ pub fn build_settings(
     build_settings_from_arguments(home_directory, arguments)
 }
 
+fn build_hotkeys(
+    settings: &Settings,
+    system_prompts: &SystemPrompts,
+) -> Result<Hotkeys, ApplicationError> {
+    let mut hotkeys = Hotkeys::default();
+    for (provider, models) in [
+        (
+            "llama",
+            settings
+                .providers
+                .llama
+                .as_ref()
+                .map(|provider| &provider.models.models),
+        ),
+        (
+            "openai",
+            settings
+                .providers
+                .openai
+                .as_ref()
+                .map(|provider| &provider.models.models),
+        ),
+        (
+            "openrouter",
+            settings
+                .providers
+                .openrouter
+                .as_ref()
+                .map(|provider| &provider.models.models),
+        ),
+    ] {
+        if let Some(models) = models {
+            for model in models {
+                if let Some(hotkey) = model.hotkey {
+                    hotkeys.insert(
+                        hotkey,
+                        ApplicationAction::SelectModel {
+                            provider: provider.to_owned(),
+                            model: model.name.clone(),
+                        },
+                    )?;
+                }
+            }
+        }
+    }
+    for (hotkey, name) in system_prompts.get_hotkeys() {
+        hotkeys.insert(
+            hotkey,
+            ApplicationAction::SelectPrompt {
+                name: name.to_owned(),
+            },
+        )?;
+    }
+    Ok(hotkeys)
+}
+
+fn validate_prompt(name: Option<&str>, prompts: &SystemPrompts) -> Result<(), ApplicationError> {
+    if let Some(name) = name
+        && prompts.get(name).is_none()
+    {
+        return Err(ApplicationError::Configuration(format!(
+            "Unknown system prompt: {name}"
+        )));
+    }
+    Ok(())
+}
+
 #[doc = "# Errors\nReturns an error if arguments or configuration are invalid."]
 pub fn build_settings_from_arguments(
     state_directory: PathBuf,
@@ -301,13 +372,8 @@ pub fn build_settings_from_arguments(
     validate_tool_selections(&arguments, &settings)?;
     let mut system_prompts = SystemPrompts::load(&state_directory, &settings.mcp)?;
     system_prompts.override_selections(arguments.tools.as_deref(), arguments.mcp.as_deref());
-    if let Some(name) = &arguments.system_prompt
-        && system_prompts.get(name).is_none()
-    {
-        return Err(ApplicationError::Configuration(format!(
-            "Unknown system prompt: {name}"
-        )));
-    }
+    let hotkeys = build_hotkeys(&settings, &system_prompts)?;
+    validate_prompt(arguments.system_prompt.as_deref(), &system_prompts)?;
     let selected_session = arguments
         .session_number
         .map(|number| Session::select_saved_session(&state_directory, number))
@@ -386,6 +452,7 @@ pub fn build_settings_from_arguments(
         clipboard_command: settings.clipboard_command,
         selected_session,
         system_prompts,
+        hotkeys,
         selected_prompt: arguments.system_prompt,
         mcp_servers: settings.mcp,
         webpage_proxy: settings.proxy.and_then(ProxySettings::get_for_fetch),
@@ -626,27 +693,22 @@ fn invalid_configuration(path: &Path, detail: &str) -> io::Error {
     )
 }
 
-fn validate_model_slot_types(path: &Path, configuration: &Value) -> io::Result<()> {
+fn validate_model_hotkeys(path: &Path, configuration: &Value) -> io::Result<()> {
     for provider in ["llama", "openai", "openrouter"] {
         let Some(models) = configuration["providers"][provider]["models"].as_array() else {
             continue;
         };
         for model in models {
-            let Some(name) = model.get("name").and_then(Value::as_str) else {
+            let Some(hotkey) = model.get("hotkey").filter(|value| !value.is_null()) else {
                 continue;
             };
-            if let Some(slot) = model.get("slot")
-                && !slot.is_null()
-                && !slot.is_i64()
-                && !slot.is_u64()
-            {
-                return Err(invalid_configuration(
-                    path,
-                    &format!(
-                        "model slot for {provider}/{name} must be an integer from 0 through 9; got {slot}"
-                    ),
-                ));
-            }
+            let name = model
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or("<unnamed>");
+            serde_json::from_value::<Hotkey>(hotkey.clone()).map_err(|error| {
+                invalid_configuration(path, &format!("model {provider}/{name}: {error}"))
+            })?;
         }
     }
     Ok(())
@@ -656,63 +718,9 @@ pub(crate) fn load_settings(state_directory: &Path) -> io::Result<Settings> {
     create_configuration(state_directory)?;
     let path = state_directory.join("settings.json");
     let configuration = read_configuration(&path)?;
-    validate_model_slot_types(&path, &configuration)?;
+    validate_model_hotkeys(&path, &configuration)?;
     let settings: Settings = serde_json::from_value(configuration)
         .map_err(|error| invalid_configuration(&path, &error.to_string()))?;
-    let mut assigned_slots = std::collections::HashMap::new();
-    for (provider, configuration) in [
-        (
-            "llama",
-            settings
-                .providers
-                .llama
-                .as_ref()
-                .map(|configuration| &configuration.models),
-        ),
-        (
-            "openai",
-            settings
-                .providers
-                .openai
-                .as_ref()
-                .map(|configuration| &configuration.models),
-        ),
-        (
-            "openrouter",
-            settings
-                .providers
-                .openrouter
-                .as_ref()
-                .map(|configuration| &configuration.models),
-        ),
-    ] {
-        if let Some(configuration) = configuration {
-            for model in &configuration.models {
-                if let Some(slot) = model.slot {
-                    if !(0..=9).contains(&slot) {
-                        return Err(invalid_configuration(
-                            &path,
-                            &format!(
-                                "model slot {slot} for {provider}/{} must be between 0 and 9",
-                                model.name
-                            ),
-                        ));
-                    }
-                    if let Some(previous) =
-                        assigned_slots.insert(slot, format!("{provider}/{}", model.name))
-                    {
-                        return Err(invalid_configuration(
-                            &path,
-                            &format!(
-                                "duplicate model slot {slot}: {previous} and {provider}/{}",
-                                model.name
-                            ),
-                        ));
-                    }
-                }
-            }
-        }
-    }
     if let Some(proxy) = &settings.proxy {
         proxy
             .validate()

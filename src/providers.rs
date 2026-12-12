@@ -291,19 +291,6 @@ impl Providers {
         }
     }
 
-    pub(crate) fn selection_for_slot(&self, slot: i64) -> Option<ModelSelection> {
-        self.configured.iter().find_map(|provider| {
-            provider
-                .models
-                .iter()
-                .find(|model| model.slot == Some(slot))
-                .map(|model| ModelSelection {
-                    provider: provider.get_name().to_owned(),
-                    model: model.name.clone(),
-                })
-        })
-    }
-
     pub(crate) fn set_recording_directory(&mut self, directory: PathBuf) {
         let recording = Arc::new(Mutex::new(SessionRecording::new(directory)));
         for provider in &mut self.configured {

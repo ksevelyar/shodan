@@ -298,7 +298,11 @@ impl TestApplication {
     }
 
     pub fn press_control_key(&self, character: char) {
-        let key = KeyEvent::new(KeyCode::Char(character), KeyModifiers::CONTROL);
+        self.press_modified_key(character, KeyModifiers::CONTROL);
+    }
+
+    pub fn press_modified_key(&self, character: char, modifiers: KeyModifiers) {
+        let key = KeyEvent::new(KeyCode::Char(character), modifiers);
         self.events
             .send(Ok(Event::Key(key)))
             .expect("the application receives terminal input");
