@@ -1,22 +1,16 @@
 {
   inputs = {
-    nixpkgs.url = "github:nixos/nixpkgs/26.11";
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11";
     flake-utils.url = "github:numtide/flake-utils";
-    rust-overlay.url = "github:oxalica/rust-overlay";
-    rust-overlay.inputs.nixpkgs.follows = "nixpkgs";
   };
 
   outputs = {
     nixpkgs,
     flake-utils,
-    rust-overlay,
     ...
   }:
     flake-utils.lib.eachDefaultSystem (system: let
-      pkgs = import nixpkgs {
-        inherit system;
-        overlays = [(import rust-overlay)];
-      };
+      pkgs = import nixpkgs {inherit system;};
 
       cargoToml = builtins.fromTOML (builtins.readFile ./Cargo.toml);
 
@@ -40,9 +34,11 @@
 
       devShells.default = pkgs.mkShell {
         packages = [
-          (pkgs.rust-bin.nightly.latest.default.override {
-            extensions = ["rust-src" "rust-analyzer"];
-          })
+          pkgs.cargo
+          pkgs.rustc
+          pkgs.rustfmt
+          pkgs.clippy
+          pkgs.rust-analyzer
 
           pkgs.python3
           pkgs.cargo-release
