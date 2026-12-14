@@ -159,10 +159,10 @@ async fn user_reads_end_of_long_command_output() {
 async fn user_runs_command() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/run_command/llama/v1-chat-completions/0001.response.txt"
+            "../fixtures/run_command/llama/v1-responses/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/run_command/llama/v1-chat-completions/0002.response.txt"
+            "../fixtures/run_command/llama/v1-responses/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -211,21 +211,21 @@ async fn user_runs_command() {
         })
         .await;
     assert_command_and_result_are_visible(&screen);
-    let messages = second_request.body["messages"]
+    let messages = second_request.body["input"]
         .as_array()
         .expect("the conversation is an array");
     let assistant = messages
         .iter()
-        .find(|message| message["tool_calls"].is_array())
+        .find(|message| message["type"] == "function_call")
         .expect("the model requested a tool");
-    assert_eq!(assistant["tool_calls"][0]["function"]["name"], "bash");
+    assert_eq!(assistant["name"], "bash");
     let tool_result = messages
         .iter()
         .find(|message| {
-            message["role"] == "tool" && message["tool_call_id"] == assistant["tool_calls"][0]["id"]
+            message["type"] == "function_call_output" && message["call_id"] == assistant["call_id"]
         })
         .expect("the conversation contains the result for the tool call");
-    let tool_content = tool_result["content"].as_str().expect("the result is text");
+    let tool_content = tool_result["output"].as_str().expect("the result is text");
     assert!(tool_content.contains("hello"), "{tool_content}");
     send_response(&mut second_request).await;
     application
@@ -247,10 +247,10 @@ async fn user_runs_command() {
 async fn user_reads_colored_output_from_failed_command() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/is_informed_when_command_fails/llama/v1-chat-completions/0001.response.txt"
+            "../fixtures/is_informed_when_command_fails/llama/v1-responses/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/is_informed_when_command_fails/llama/v1-chat-completions/0002.response.txt"
+            "../fixtures/is_informed_when_command_fails/llama/v1-responses/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -276,13 +276,13 @@ async fn user_reads_colored_output_from_failed_command() {
     let mut request = super::super::support::receive_request(&mut requests).await;
     crate::features::support::send_response(&mut request).await;
     let mut request = super::super::support::receive_request(&mut requests).await;
-    let messages = request.body["messages"]
+    let messages = request.body["input"]
         .as_array()
         .expect("messages are an array");
     let result = messages
         .iter()
-        .find(|message| message["role"] == "tool")
-        .expect("the model receives the tool result")["content"]
+        .find(|message| message["type"] == "function_call_output")
+        .expect("the model receives the tool result")["output"]
         .as_str()
         .expect("the tool result is text");
     assert_eq!(
@@ -316,10 +316,10 @@ async fn user_reads_colored_output_from_failed_command() {
 async fn user_reads_colored_unicode_command_output() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/run_command/llama/v1-chat-completions/0001.response.txt"
+            "../fixtures/run_command/llama/v1-responses/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/run_command/llama/v1-chat-completions/0002.response.txt"
+            "../fixtures/run_command/llama/v1-responses/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -345,13 +345,13 @@ async fn user_reads_colored_unicode_command_output() {
     let mut request = super::super::support::receive_request(&mut requests).await;
     crate::features::support::send_response(&mut request).await;
     let mut request = super::super::support::receive_request(&mut requests).await;
-    let messages = request.body["messages"]
+    let messages = request.body["input"]
         .as_array()
         .expect("messages are an array");
     let result = messages
         .iter()
-        .find(|message| message["role"] == "tool")
-        .expect("the model receives the tool result")["content"]
+        .find(|message| message["type"] == "function_call_output")
+        .expect("the model receives the tool result")["output"]
         .as_str()
         .expect("the tool result is text");
     assert_eq!(result, "hello e\u{301} 👩\u{200d}💻\n");
@@ -413,10 +413,10 @@ fn assert_failed_command_style(screen: &ratatui::buffer::Buffer, command_row: u1
 async fn user_is_informed_when_command_fails() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/is_informed_when_command_fails/llama/v1-chat-completions/0001.response.txt"
+            "../fixtures/is_informed_when_command_fails/llama/v1-responses/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/is_informed_when_command_fails/llama/v1-chat-completions/0002.response.txt"
+            "../fixtures/is_informed_when_command_fails/llama/v1-responses/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -493,14 +493,14 @@ async fn user_is_informed_when_command_fails() {
         );
         assert_eq!(screen[(column, failure_row + 1)].symbol(), " ");
     }
-    let messages = second_request.body["messages"]
+    let messages = second_request.body["input"]
         .as_array()
         .expect("the conversation is an array");
     let tool_result = messages
         .iter()
-        .find(|message| message["role"] == "tool")
+        .find(|message| message["type"] == "function_call_output")
         .expect("the conversation contains the result for the tool call");
-    let tool_content = tool_result["content"].as_str().expect("the result is text");
+    let tool_content = tool_result["output"].as_str().expect("the result is text");
     assert!(
         tool_content.contains("Command failed with exit code 3"),
         "{tool_content}"

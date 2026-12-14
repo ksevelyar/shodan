@@ -86,10 +86,10 @@ async fn user_lists_directory_with_long_entry_names() {
 async fn user_lists_directory() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/list_directory/llama/v1-chat-completions/0001.response.txt"
+            "../fixtures/list_directory/llama/v1-responses/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/list_directory/llama/v1-chat-completions/0002.response.txt"
+            "../fixtures/list_directory/llama/v1-responses/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -119,15 +119,15 @@ async fn user_lists_directory() {
     let mut first_request = receive_request_or_error(&mut requests, &mut application).await;
     crate::features::support::send_response(&mut first_request).await;
     let mut second_request = receive_request_or_error(&mut requests, &mut application).await;
-    let messages = second_request.body["messages"]
+    let messages = second_request.body["input"]
         .as_array()
         .expect("the conversation is an array");
     let assistant = messages
         .iter()
-        .find(|message| message["tool_calls"].is_array())
+        .find(|message| message["type"] == "function_call")
         .expect("the model requested a tool");
-    assert_eq!(assistant["tool_calls"][0]["function"]["name"], "ls");
-    let arguments = assistant["tool_calls"][0]["function"]["arguments"]
+    assert_eq!(assistant["name"], "ls");
+    let arguments = assistant["arguments"]
         .as_str()
         .expect("the tool arguments are text");
     let arguments: serde_json::Value =
@@ -135,16 +135,18 @@ async fn user_lists_directory() {
     let expected_arguments =
         serde_json::json!({"path":"tests/features/fixtures/tools/user_lists_directory"});
     assert_eq!(arguments, expected_arguments);
-    let calls = assistant["tool_calls"]
-        .as_array()
-        .expect("the model returned tool calls");
+    let calls = messages
+        .iter()
+        .filter(|item| item["type"] == "function_call");
     let expected_tool_results: &[&str] = &[".settings", "notes.txt", "src/"];
     for call in calls {
         let tool_result = messages
             .iter()
-            .find(|message| message["role"] == "tool" && message["tool_call_id"] == call["id"])
+            .find(|message| {
+                message["type"] == "function_call_output" && message["call_id"] == call["call_id"]
+            })
             .expect("the conversation contains the result for the tool call");
-        let tool_content = tool_result["content"].as_str().expect("the result is text");
+        let tool_content = tool_result["output"].as_str().expect("the result is text");
         for expected in expected_tool_results {
             assert!(tool_content.contains(expected), "{tool_content}");
         }
@@ -179,10 +181,10 @@ async fn user_lists_directory() {
 async fn user_lists_nonexistent_directory() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/list_nonexistent_directory/llama/v1-chat-completions/0001.response.txt"
+            "../fixtures/list_nonexistent_directory/llama/v1-responses/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/list_nonexistent_directory/llama/v1-chat-completions/0002.response.txt"
+            "../fixtures/list_nonexistent_directory/llama/v1-responses/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -214,31 +216,33 @@ async fn user_lists_nonexistent_directory() {
     let mut first_request = receive_request_or_error(&mut requests, &mut application).await;
     crate::features::support::send_response(&mut first_request).await;
     let mut second_request = receive_request_or_error(&mut requests, &mut application).await;
-    let messages = second_request.body["messages"]
+    let messages = second_request.body["input"]
         .as_array()
         .expect("the conversation is an array");
     let assistant = messages
         .iter()
-        .find(|message| message["tool_calls"].is_array())
+        .find(|message| message["type"] == "function_call")
         .expect("the model requested a tool");
-    assert_eq!(assistant["tool_calls"][0]["function"]["name"], "ls");
-    let arguments = assistant["tool_calls"][0]["function"]["arguments"]
+    assert_eq!(assistant["name"], "ls");
+    let arguments = assistant["arguments"]
         .as_str()
         .expect("the tool arguments are text");
     let arguments: serde_json::Value =
         serde_json::from_str(arguments).expect("the tool arguments are JSON");
     let expected_arguments = serde_json::json!({"path":"missing-directory"});
     assert_eq!(arguments, expected_arguments);
-    let calls = assistant["tool_calls"]
-        .as_array()
-        .expect("the model returned tool calls");
+    let calls = messages
+        .iter()
+        .filter(|item| item["type"] == "function_call");
     let expected_tool_results: &[&str] = &["Error:"];
     for call in calls {
         let tool_result = messages
             .iter()
-            .find(|message| message["role"] == "tool" && message["tool_call_id"] == call["id"])
+            .find(|message| {
+                message["type"] == "function_call_output" && message["call_id"] == call["call_id"]
+            })
             .expect("the conversation contains the result for the tool call");
-        let tool_content = tool_result["content"].as_str().expect("the result is text");
+        let tool_content = tool_result["output"].as_str().expect("the result is text");
         for expected in expected_tool_results {
             assert!(tool_content.contains(expected), "{tool_content}");
         }

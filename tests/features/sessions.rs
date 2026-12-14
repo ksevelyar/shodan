@@ -87,7 +87,9 @@ async fn user_resumes_session_with_mcp_image_result() {
 #[tokio::test]
 async fn user_resumes_session() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let session_path = super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl");
@@ -106,7 +108,7 @@ async fn user_resumes_session() {
         .await;
     application.send_message("second message");
     let request = receive_request(&mut requests).await;
-    let messages = request.body["messages"]
+    let messages = request.body["input"]
         .as_array()
         .expect("messages are present");
     let saved_response: serde_json::Value = serde_json::from_str(
@@ -117,11 +119,11 @@ async fn user_resumes_session() {
     )
     .expect("the saved response is valid");
     assert_eq!(
-        messages[1]["content"],
+        messages[0]["content"],
         super::support::ASTEROIDS_PLAN_PROMPT
     );
     assert_eq!(
-        messages[2]["content"],
+        messages[1]["content"],
         saved_response["response"]["content"]
     );
     assert_eq!(
@@ -159,9 +161,9 @@ async fn user_recovers_session_after_incomplete_save() {
     use std::io::Write;
 
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -194,7 +196,7 @@ async fn user_recovers_session_after_incomplete_save() {
         .run();
     application.send_message("second message");
     let mut request = receive_request(&mut requests).await;
-    let messages = request.body["messages"]
+    let messages = request.body["input"]
         .as_array()
         .expect("messages are present");
     assert!(
@@ -218,7 +220,7 @@ async fn user_recovers_session_after_incomplete_save() {
         .run();
     application.send_message("third message");
     let request = receive_request(&mut requests).await;
-    let messages = request.body["messages"]
+    let messages = request.body["input"]
         .as_array()
         .expect("messages are present");
     assert!(
@@ -243,7 +245,9 @@ async fn user_resumes_session_with_interrupted_retries() {
     use super::support::read_history;
 
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -272,7 +276,7 @@ async fn user_resumes_session_with_interrupted_retries() {
     assert!(!history.contains("discarded partial"));
     application.send_message("continue");
     let request = receive_request(&mut requests).await;
-    let messages = request.body["messages"].to_string();
+    let messages = request.body["input"].to_string();
     assert!(messages.contains("Hello! How can I help you today?"));
     assert!(!messages.contains("pending partial"));
     assert!(!messages.contains("retry error"));
@@ -281,10 +285,10 @@ async fn user_resumes_session_with_interrupted_retries() {
 #[tokio::test]
 async fn user_selects_older_session() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
         .start()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -336,7 +340,7 @@ async fn user_selects_older_session() {
     application.send_message("verify");
     let request = receive_request(&mut requests).await;
     assert!(
-        request.body["messages"]
+        request.body["input"]
             .as_array()
             .expect("messages are present")
             .iter()
@@ -364,14 +368,14 @@ fn assert_project_session_count(home: &std::path::Path, project: &std::path::Pat
 async fn user_resumes_project_session_with_its_prompt_model_and_tool_results() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/read_file/llama/v1-chat-completions/0001.response.txt"
+            "fixtures/read_file/llama/v1-responses/0001.response.txt"
         ))
         .with_response(include_str!(
-            "fixtures/read_file/llama/v1-chat-completions/0002.response.txt"
+            "fixtures/read_file/llama/v1-responses/0002.response.txt"
         ))
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -428,17 +432,17 @@ async fn user_resumes_project_session_with_its_prompt_model_and_tool_results() {
         .await;
     application.send_message("Continue");
     let request = receive_request(&mut requests).await;
-    let messages = request.body["messages"]
+    let messages = request.body["input"]
         .as_array()
         .expect("messages are present");
     assert!(
         messages
             .iter()
-            .any(|message| message["tool_calls"].is_array())
+            .any(|message| message["type"] == "function_call")
     );
     assert!(messages.iter().any(|message| {
-        message["role"] == "tool"
-            && message["content"]
+        message["type"] == "function_call_output"
+            && message["output"]
                 .as_str()
                 .is_some_and(|text| text.contains("Hello, Shodan!"))
     }));
@@ -453,10 +457,7 @@ async fn user_resumes_project_session_with_its_prompt_model_and_tool_results() {
         .spawn()
         .expect("Shodan starts");
     let mut request = receive_request(&mut requests).await;
-    assert_eq!(
-        request.body["messages"][1]["content"],
-        "other project message"
-    );
+    assert_eq!(request.body["input"][0]["content"], "other project message");
     crate::features::support::send_response(&mut request).await;
     assert!(process.wait().await.expect("Shodan exits").success());
 }
@@ -481,8 +482,8 @@ async fn user_selects_unavailable_session() {
 #[tokio::test]
 async fn user_resumes_active_session() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -532,7 +533,7 @@ async fn user_resumes_active_session() {
 #[tokio::test]
 async fn user_starts_session_in_local_time() {
     let (address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
         .start()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");

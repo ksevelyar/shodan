@@ -69,7 +69,9 @@ async fn user_copies_selected_text_with_configured_clipboard_command() {
 #[tokio::test]
 async fn user_copies_multiple_lines() {
     let (server_address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -136,7 +138,9 @@ async fn user_copies_multiple_lines() {
 #[tokio::test]
 async fn user_copies_highlighted_text() {
     let (server_address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -181,7 +185,9 @@ async fn user_copies_highlighted_text() {
 #[tokio::test]
 async fn user_reads_markdown_in_message() {
     let (server_address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -216,7 +222,9 @@ async fn user_reads_markdown_in_message() {
 #[tokio::test]
 async fn user_reads_numbered_list_with_nested_bullets() {
     let (server_address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -270,7 +278,7 @@ async fn user_reads_numbered_list_with_nested_bullets() {
 #[tokio::test]
 async fn user_reads_markdown_in_model_response() {
     let (server_address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
         .start()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -287,7 +295,10 @@ async fn user_reads_markdown_in_model_response() {
     application.send_message("Write a plan");
     receive_request(&mut requests).await;
     let screen = application
-        .wait_for_screen(|screen| read_history(screen).contains("### 5. User collects all debris"))
+        .wait_for_screen(|screen| {
+            read_history(screen).contains("### 5. User collects all debris")
+                && read_bottom_line(screen).contains('⌛')
+        })
         .await;
     let row = (0..screen.area.height)
         .find(|&row| {
@@ -300,7 +311,7 @@ async fn user_reads_markdown_in_model_response() {
     assert!(screen[(0, row)].modifier.contains(Modifier::BOLD));
     assert_eq!(screen[(0, row)].fg, Color::Rgb(213, 170, 42));
     let list_row = (0..screen.area.height)
-        .find(|&row| {
+        .rfind(|&row| {
             (0..screen.area.width)
                 .map(|column| screen[(column, row)].symbol())
                 .collect::<String>()
@@ -314,7 +325,9 @@ async fn user_reads_markdown_in_model_response() {
 #[tokio::test]
 async fn user_reads_code_block() {
     let (server_address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -394,7 +407,9 @@ async fn user_toggles_raw_model_responses() {
 #[tokio::test]
 async fn user_reads_long_hyphenated_text() {
     let (server_address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -436,9 +451,11 @@ async fn user_reads_long_hyphenated_text() {
 
 #[tokio::test]
 async fn user_aborts_model_response() {
-    let response = include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt");
+    let response = include_str!(
+        "fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"
+    );
     let content = response
-        .find("\"content\":\"##")
+        .find("\"delta\":\"##")
         .expect("the recorded response starts its content");
     let end = content
         + response[content..]
@@ -528,15 +545,20 @@ async fn user_aborts_model_response() {
     );
     crate::features::support::send_response(&mut second_request).await;
     application
-        .wait_for_screen(|screen| read_screen(screen).contains("restart the game."))
+        .wait_for_screen(|screen| {
+            read_screen(screen).contains("restart the game.")
+                && read_bottom_line(screen).contains('⌛')
+        })
         .await;
 }
 
 #[tokio::test]
 async fn user_sees_failed_request() {
-    let response = include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt");
+    let response = include_str!(
+        "fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"
+    );
     let content = response
-        .find("\"content\":\"##")
+        .find("\"delta\":\"##")
         .expect("the recorded response starts its content");
     let end = content
         + response[content..]
@@ -599,7 +621,10 @@ async fn user_sees_failed_request() {
     );
     crate::features::support::send_response(&mut second_request).await;
     application
-        .wait_for_screen(|screen| read_screen(screen).contains("restart the game."))
+        .wait_for_screen(|screen| {
+            read_screen(screen).contains("restart the game.")
+                && read_bottom_line(screen).contains('⌛')
+        })
         .await;
 }
 
@@ -668,10 +693,9 @@ async fn user_aborts_response_after_completed_tool() {
 
 #[tokio::test]
 async fn user_aborts_tool_call_response() {
-    let response =
-        include_str!("fixtures/list_directory/llama/v1-chat-completions/0001.response.txt");
+    let response = include_str!("fixtures/list_directory/llama/v1-responses/0001.response.txt");
     let call_start = response
-        .find("\"tool_calls\"")
+        .find("event: response.function_call_arguments.delta")
         .expect("the recorded response contains a tool call");
     let call_end = response[call_start..]
         .find("\n\n")
@@ -681,7 +705,7 @@ async fn user_aborts_tool_call_response() {
     let (server_address, mut requests) = RecordedProvider::build_llama()
         .with_partial_response(response, std::iter::once(0..call_end))
         .with_response(include_str!(
-            "fixtures/abort_tool_call_response/llama/v1-chat-completions/0002.response.txt"
+            "fixtures/abort_tool_call_response/llama/v1-responses/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -745,9 +769,9 @@ async fn user_aborts_tool_call_response() {
 
 #[tokio::test]
 async fn user_watches_model_thinking() {
-    let response = include_str!("fixtures/read_file/llama/v1-chat-completions/0001.response.txt");
+    let response = include_str!("fixtures/read_file/llama/v1-responses/0001.response.txt");
     let thinking_end = response
-        .find("\"reasoning_content\":\" asking\"")
+        .find("\"delta\":\" wants\"")
         .expect("the recorded response contains the model's thinking");
     let thinking_end = thinking_end
         + response[thinking_end..]
@@ -757,7 +781,7 @@ async fn user_watches_model_thinking() {
     let (server_address, mut requests) = RecordedProvider::build_llama()
         .with_partial_response(response, [0..thinking_end, thinking_end..response.len()])
         .with_response(include_str!(
-            "fixtures/read_file/llama/v1-chat-completions/0002.response.txt"
+            "fixtures/read_file/llama/v1-responses/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -797,9 +821,9 @@ async fn user_watches_model_thinking() {
 
     super::support::send_response(&mut first_request).await;
     let screen = application
-        .wait_for_screen(|screen| read_history(screen).contains("The user is asking"))
+        .wait_for_screen(|screen| read_history(screen).contains("The user wants"))
         .await;
-    for text in ["The user is asking"] {
+    for text in ["The user wants"] {
         let row = (0..screen.area.height - 4)
             .find(|&row| {
                 let line = (0..screen.area.width)
@@ -833,7 +857,7 @@ async fn user_watches_model_thinking() {
 #[tokio::test]
 async fn user_selects_visible_text() {
     let (server_address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
         .start()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -865,7 +889,10 @@ async fn user_selects_visible_text() {
         .await;
     application.send_message(ASTEROIDS_PLAN_PROMPT);
     application
-        .wait_for_screen(|screen| read_history(screen).contains("restart the game."))
+        .wait_for_screen(|screen| {
+            read_history(screen).contains("restart the game.")
+                && read_bottom_line(screen).contains('⌛')
+        })
         .await;
     application.enter_text("message");
     application
@@ -899,7 +926,7 @@ async fn user_selects_visible_text() {
 #[tokio::test]
 async fn user_scrolls_with_conversation_selection() {
     let (server_address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
         .start()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -931,7 +958,10 @@ async fn user_scrolls_with_conversation_selection() {
         .await;
     application.send_message(ASTEROIDS_PLAN_PROMPT);
     let screen = application
-        .wait_for_screen(|screen| read_history(screen).contains("restart the game."))
+        .wait_for_screen(|screen| {
+            read_history(screen).contains("restart the game.")
+                && read_bottom_line(screen).contains('⌛')
+        })
         .await;
     let original_history = read_history(&screen);
     application.scroll_mouse(MouseEventKind::Down(MouseButton::Left), 0, 3);
@@ -957,7 +987,7 @@ async fn user_scrolls_with_conversation_selection() {
 #[tokio::test]
 async fn user_extends_selection_beyond_visible_conversation() {
     let (server_address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
         .start()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -989,7 +1019,10 @@ async fn user_extends_selection_beyond_visible_conversation() {
         .await;
     application.send_message(ASTEROIDS_PLAN_PROMPT);
     let screen = application
-        .wait_for_screen(|screen| read_history(screen).contains("restart the game."))
+        .wait_for_screen(|screen| {
+            read_history(screen).contains("restart the game.")
+                && read_bottom_line(screen).contains('⌛')
+        })
         .await;
     let original_history = read_history(&screen);
     application.scroll_mouse(MouseEventKind::Down(MouseButton::Left), 2, 3);
@@ -1006,7 +1039,7 @@ async fn user_extends_selection_beyond_visible_conversation() {
 #[tokio::test]
 async fn user_scrolls_conversation_history_with_mouse_wheel() {
     let (server_address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
         .start()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -1038,7 +1071,10 @@ async fn user_scrolls_conversation_history_with_mouse_wheel() {
         .await;
     application.send_message(ASTEROIDS_PLAN_PROMPT);
     let bottom_screen = application
-        .wait_for_screen(|screen| read_screen(screen).contains("restart the game."))
+        .wait_for_screen(|screen| {
+            read_screen(screen).contains("restart the game.")
+                && read_bottom_line(screen).contains('⌛')
+        })
         .await;
     let bottom_history = read_history(&bottom_screen);
 
@@ -1069,7 +1105,9 @@ async fn user_scrolls_conversation_history_with_mouse_wheel() {
 #[tokio::test]
 async fn user_composes_message() {
     let (server_address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -1203,9 +1241,11 @@ fn user_exits_with_ctrl_c() {
 
 #[tokio::test]
 async fn user_starts_session_and_scrolls_through_long_response() {
-    let response = include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt");
+    let response = include_str!(
+        "fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"
+    );
     let content = response
-        .find("\"content\":\"##")
+        .find("\"delta\":\"##")
         .expect("the recorded response starts its content");
     let end = content
         + response[content..]
@@ -1266,7 +1306,10 @@ async fn user_starts_session_and_scrolls_through_long_response() {
     assert!(history.contains("##"));
     crate::features::support::send_response(&mut request).await;
     application
-        .wait_for_screen(|screen| read_screen(screen).contains("restart the game."))
+        .wait_for_screen(|screen| {
+            read_screen(screen).contains("restart the game.")
+                && read_bottom_line(screen).contains('⌛')
+        })
         .await;
 
     for _ in 0..100 {
@@ -1286,6 +1329,9 @@ async fn user_starts_session_and_scrolls_through_long_response() {
         application.press_key(KeyCode::PageDown);
     }
     application
-        .wait_for_screen(|screen| read_screen(screen).contains("restart the game."))
+        .wait_for_screen(|screen| {
+            read_screen(screen).contains("restart the game.")
+                && read_bottom_line(screen).contains('⌛')
+        })
         .await;
 }

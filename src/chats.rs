@@ -41,11 +41,8 @@ fn start_response(application: &mut Application, messages: Vec<Message>) {
         .turn_provider_and_model
         .as_ref()
         .expect("an active turn has a provider and model");
-    let mut provider = provider.clone();
-    application
-        .session
-        .get_identifier()
-        .clone_into(&mut provider.connection.session_identifier);
+    let provider = provider.clone();
+    let session_identifier = application.session.get_identifier().to_owned();
     let mut available_tools = tools::describe_tools(&application.session.get_prompt().tools);
     available_tools.extend(
         application
@@ -53,23 +50,21 @@ fn start_response(application: &mut Application, messages: Vec<Message>) {
             .expect("an active response has connected MCP servers")
             .describe_tools(),
     );
-    provider.connection.tools = available_tools;
     let model = selected_model.name.clone();
     let thinking_level = selected_model.thinking_level;
     let event_sender = application.event_sender.clone();
     let turn = application.session.turn;
     let retry_delays = application.retry_delays.clone();
     application.active_request = Some(tokio::spawn(async move {
-        providers::stream_response(
-            &provider,
-            &model,
+        let request = providers::ResponseRequest {
+            model: &model,
             thinking_level,
-            &messages,
+            messages: &messages,
+            tools: &available_tools,
+            session_identifier: &session_identifier,
             turn,
-            &event_sender,
-            &retry_delays,
-        )
-        .await;
+        };
+        providers::stream_response(&provider, &request, &event_sender, &retry_delays).await;
     }));
 }
 

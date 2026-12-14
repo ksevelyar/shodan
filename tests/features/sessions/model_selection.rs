@@ -9,7 +9,9 @@ use super::super::support::{RecordedProvider, read_bottom_line, read_screen, rec
 #[tokio::test]
 async fn user_cycles_through_configured_models() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("../fixtures/llama/chat/qwen-hello-low.txt"))
+        .with_response(include_str!(
+            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -59,7 +61,9 @@ async fn user_cycles_through_configured_models() {
 #[tokio::test]
 async fn user_selects_model_by_hotkey() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("../fixtures/llama/chat/qwen-hello-low.txt"))
+        .with_response(include_str!(
+            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -90,8 +94,12 @@ async fn user_selects_model_by_hotkey() {
 #[tokio::test]
 async fn user_cycles_models_while_response_is_in_progress() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("../fixtures/llama/chat/inkling-hello-low.txt"))
-        .with_response(include_str!("../fixtures/llama/chat/qwen-hello-low.txt"))
+        .with_response(include_str!(
+            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -123,12 +131,16 @@ async fn user_cycles_models_while_response_is_in_progress() {
 #[tokio::test]
 async fn user_selects_model_from_another_provider() {
     let (llama_address, mut llama_requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("../fixtures/llama/chat/inkling-hello-low.txt"))
-        .with_response(include_str!("../fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let (openai_address, mut openai_requests) = RecordedProvider::build_openai()
-        .with_response(include_str!("../fixtures/openai/chat.txt"))
+        .with_response(include_str!("../fixtures/openai/thinking.txt"))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -165,6 +177,7 @@ async fn user_selects_model_from_another_provider() {
     let input = request.body["input"].to_string();
     assert!(input.contains("Hello! How can I help you today?"));
     assert!(input.contains("Follow up"));
+    assert!(!input.contains("reasoning_text"));
     crate::features::support::send_response(&mut request).await;
     application.press_control_key('3');
     application
@@ -175,11 +188,21 @@ async fn user_selects_model_from_another_provider() {
     application.send_message("Back to llama");
     let mut request = receive_request(&mut llama_requests).await;
     assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
-    assert!(request.body["messages"].to_string().contains("Follow up"));
+    assert!(request.body["input"].to_string().contains("Follow up"));
+    assert!(request.body["input"].to_string().contains("Back to llama"));
     assert!(
-        request.body["messages"]
-            .to_string()
-            .contains("Back to llama")
+        request.body["input"]
+            .as_array()
+            .expect("input is an array")
+            .iter()
+            .any(|item| item["role"] == "assistant" && item["type"] == "message")
+    );
+    assert!(
+        request.body["input"]
+            .as_array()
+            .expect("input is an array")
+            .iter()
+            .all(|item| item["type"] != "reasoning")
     );
     crate::features::support::send_response(&mut request).await;
 }
@@ -188,12 +211,14 @@ async fn user_selects_model_from_another_provider() {
 async fn user_selects_model_while_response_is_in_progress() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/read_file/llama/v1-chat-completions/0001.response.txt"
+            "../fixtures/read_file/llama/v1-responses/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/read_file/llama/v1-chat-completions/0002.response.txt"
+            "../fixtures/read_file/llama/v1-responses/0002.response.txt"
         ))
-        .with_response(include_str!("../fixtures/llama/chat/qwen-hello-low.txt"))
+        .with_response(include_str!(
+            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");

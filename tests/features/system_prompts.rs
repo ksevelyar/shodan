@@ -12,7 +12,9 @@ use super::support::{
 #[tokio::test]
 async fn user_starts_session_with_project_instructions() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -80,7 +82,7 @@ async fn user_starts_session_with_project_instructions() {
     assert_eq!(screen[(0, user_row)].fg, Color::Rgb(200, 195, 185));
     let request = receive_request(&mut requests).await;
     assert_eq!(
-        request.body["messages"][0]["content"],
+        request.body["instructions"],
         format!(
             "{}\n\n## Project AGENTS.MD\n{}\n\nCurrent working directory: {}",
             instructions,
@@ -94,7 +96,7 @@ async fn user_starts_session_with_project_instructions() {
         .as_array()
         .expect("tools are present")
         .iter()
-        .map(|tool| tool["function"]["name"].as_str().expect("tool has a name"))
+        .map(|tool| tool["name"].as_str().expect("tool has a name"))
         .collect();
     assert_eq!(names, ["grep", "read"]);
 }
@@ -102,7 +104,7 @@ async fn user_starts_session_with_project_instructions() {
 #[tokio::test]
 async fn user_starts_session_with_workspace_and_project_instructions() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -137,7 +139,7 @@ async fn user_starts_session_with_workspace_and_project_instructions() {
         .expect("Shodan starts");
     let mut request = receive_request(&mut requests).await;
     assert_eq!(
-        request.body["messages"][0]["content"],
+        request.body["instructions"],
         format!(
             "Prompt instructions\n\n## Project AGENTS.MD\nProject instructions\n\n## Workspace AGENTS.MD\nWorkspace instructions\n\nCurrent working directory: {}",
             project_directory.display()
@@ -155,7 +157,9 @@ async fn user_starts_session_with_workspace_and_project_instructions() {
 #[tokio::test]
 async fn user_presses_unassigned_hotkey() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -176,18 +180,20 @@ async fn user_presses_unassigned_hotkey() {
     application.press_key(KeyCode::Enter);
     let request = receive_request(&mut requests).await;
     assert!(
-        request.body["messages"][0]["content"]
+        request.body["instructions"]
             .as_str()
             .expect("instructions are present")
             .starts_with("Inspect instructions")
     );
-    assert_eq!(request.body["messages"][1]["content"], "Draft");
+    assert_eq!(request.body["input"][0]["content"], "Draft");
 }
 
 #[tokio::test]
 async fn user_selects_system_prompt() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -212,21 +218,21 @@ async fn user_selects_system_prompt() {
     application.send_message("Hello");
     let request = receive_request(&mut requests).await;
     assert!(
-        request.body["messages"][0]["content"]
+        request.body["instructions"]
             .as_str()
             .expect("instructions are present")
             .starts_with("Change instructions")
     );
     let tools = request.body["tools"].as_array().expect("tools are present");
     assert_eq!(tools.len(), 1);
-    assert_eq!(tools[0]["function"]["name"], "write");
+    assert_eq!(tools[0]["name"], "write");
 }
 
 #[tokio::test]
 async fn user_switches_system_prompts() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -252,7 +258,7 @@ async fn user_switches_system_prompts() {
     application.send_message("Hello");
     let mut request = receive_request(&mut requests).await;
     assert!(
-        request.body["messages"][0]["content"]
+        request.body["instructions"]
             .as_str()
             .expect("instructions are present")
             .starts_with("Inspect instructions")
@@ -276,12 +282,12 @@ async fn user_switches_system_prompts() {
         .await;
     application.press_key(KeyCode::Enter);
     let mut request = receive_request(&mut requests).await;
-    let messages = request.body["messages"]
+    let messages = request.body["input"]
         .as_array()
         .expect("messages are present");
-    assert_eq!(messages.len(), 2);
-    assert_eq!(messages[1]["role"], "user");
-    let input = messages[1]["content"].as_str().expect("input is text");
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0]["role"], "user");
+    let input = messages[0]["content"].as_str().expect("input is text");
     assert!(input.ends_with("\nDraft"));
     assert!(input.len() > "\nDraft".len());
     crate::features::support::send_response(&mut request).await;
@@ -321,8 +327,8 @@ async fn user_presses_tab_in_unsaved_session() {
 #[tokio::test]
 async fn user_selects_prompt_from_saved_session() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!("fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -355,15 +361,15 @@ async fn user_selects_prompt_from_saved_session() {
         .await;
     application.press_key(KeyCode::Enter);
     let request = receive_request(&mut requests).await;
-    let messages = request.body["messages"].as_array().expect("messages");
-    assert_eq!(messages.len(), 2);
+    let messages = request.body["input"].as_array().expect("messages");
+    assert_eq!(messages.len(), 1);
     assert!(
-        messages[0]["content"]
+        request.body["instructions"]
             .as_str()
             .expect("system message")
             .starts_with("Change instructions")
     );
-    let draft = messages[1]["content"].as_str().expect("user message");
+    let draft = messages[0]["content"].as_str().expect("user message");
     assert!(draft.ends_with("\nDraft"));
 }
 
@@ -386,9 +392,11 @@ async fn user_starts_without_default_prompt() {
 
 #[tokio::test]
 async fn user_presses_tab_during_response() {
-    let response = include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt");
+    let response = include_str!(
+        "fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"
+    );
     let content = response
-        .find("\"content\":\"##")
+        .find("\"delta\":\"##")
         .expect("the recorded response starts its content");
     let end = content
         + response[content..]
@@ -444,7 +452,9 @@ async fn user_presses_tab_during_response() {
 #[tokio::test]
 async fn user_starts_without_prompt_files() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -462,7 +472,7 @@ async fn user_starts_without_prompt_files() {
     application.send_message("Hello");
     let request = receive_request(&mut requests).await;
     assert_eq!(
-        request.body["messages"][0]["content"],
+        request.body["instructions"],
         format!(
             "Current working directory: {}",
             std::env::current_dir()
@@ -490,8 +500,8 @@ async fn user_attempts_to_override_saved_session_prompt() {
 #[tokio::test]
 async fn user_enables_mcp_server_for_prompt() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
         .start_paused()
         .await;
     let server = MockedMcp::new(Path::new(BLENDER_TOOLS_TRANSCRIPT));
@@ -528,7 +538,7 @@ async fn user_enables_mcp_server_for_prompt() {
     assert!(
         tools
             .iter()
-            .any(|tool| tool["function"]["name"] == "blender_execute_blender_code")
+            .any(|tool| tool["name"] == "blender_execute_blender_code")
     );
     crate::features::support::send_response(&mut request).await;
     application
@@ -547,7 +557,9 @@ async fn user_enables_mcp_server_for_prompt() {
 #[tokio::test]
 async fn user_starts_with_unavailable_mcp_server() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -633,8 +645,8 @@ async fn user_keeps_openai_draft_after_mcp_connection_error() {
 #[tokio::test]
 async fn user_cannot_send_with_unavailable_mcp_servers() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
         .start_paused()
         .await;
     let server = MockedMcp::new(Path::new(BLENDER_TOOLS_TRANSCRIPT));
@@ -676,7 +688,9 @@ async fn user_cannot_send_with_unavailable_mcp_servers() {
 #[tokio::test]
 async fn user_resumes_session_after_changing_prompt() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -700,19 +714,18 @@ async fn user_resumes_session_after_changing_prompt() {
         .await;
     application.send_message("Continue");
     let request = receive_request(&mut requests).await;
-    assert_eq!(
-        request.body["messages"][0]["content"],
-        "Original instructions"
-    );
+    assert_eq!(request.body["instructions"], "Original instructions");
     let tools = request.body["tools"].as_array().expect("tools are present");
     assert_eq!(tools.len(), 1);
-    assert_eq!(tools[0]["function"]["name"], "read");
+    assert_eq!(tools[0]["name"], "read");
 }
 
 #[tokio::test]
 async fn user_starts_session_from_resumed_session_with_changed_prompt() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -738,19 +751,18 @@ async fn user_starts_session_from_resumed_session_with_changed_prompt() {
     application.wait_for_next_frame().await;
     application.send_message("Continue");
     let request = receive_request(&mut requests).await;
-    assert_eq!(
-        request.body["messages"][0]["content"],
-        "Original instructions"
-    );
+    assert_eq!(request.body["instructions"], "Original instructions");
     let tools = request.body["tools"].as_array().expect("tools are present");
     assert_eq!(tools.len(), 1);
-    assert_eq!(tools[0]["function"]["name"], "read");
+    assert_eq!(tools[0]["name"], "read");
 }
 
 #[tokio::test]
 async fn user_starts_with_no_enabled_tools() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -911,7 +923,9 @@ async fn user_starts_with_invalid_prompt_configuration() {
 #[tokio::test]
 async fn user_resumes_session_after_deleting_prompt() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -931,19 +945,18 @@ async fn user_resumes_session_after_deleting_prompt() {
         .await;
     application.send_message("Continue");
     let request = receive_request(&mut requests).await;
-    assert_eq!(
-        request.body["messages"][0]["content"],
-        "Original instructions"
-    );
+    assert_eq!(request.body["instructions"], "Original instructions");
     let tools = request.body["tools"].as_array().expect("tools are present");
     assert_eq!(tools.len(), 1);
-    assert_eq!(tools[0]["function"]["name"], "read");
+    assert_eq!(tools[0]["name"], "read");
 }
 
 #[tokio::test]
 async fn user_resumes_session_after_removing_mcp_server() {
     let (address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -971,7 +984,9 @@ async fn user_resumes_session_after_removing_mcp_server() {
 #[tokio::test]
 async fn user_overrides_prompt_tools() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -995,7 +1010,7 @@ async fn user_overrides_prompt_tools() {
         .as_array()
         .expect("tools are present")
         .iter()
-        .map(|tool| tool["function"]["name"].as_str().expect("tool has a name"))
+        .map(|tool| tool["name"].as_str().expect("tool has a name"))
         .collect();
     assert_eq!(names, ["grep", "read"]);
 }
@@ -1003,7 +1018,9 @@ async fn user_overrides_prompt_tools() {
 #[tokio::test]
 async fn user_disables_prompt_tools_and_servers() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -1034,7 +1051,9 @@ async fn user_disables_prompt_tools_and_servers() {
 #[tokio::test]
 async fn user_resumes_session_with_command_line_tool_selection() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -1060,11 +1079,7 @@ async fn user_resumes_session_with_command_line_tool_selection() {
     let tools = request.body["tools"].as_array().expect("tools are present");
     let names: Vec<_> = tools
         .iter()
-        .map(|tool| {
-            tool["function"]["name"]
-                .as_str()
-                .expect("the tool has a name")
-        })
+        .map(|tool| tool["name"].as_str().expect("the tool has a name"))
         .collect();
     assert_eq!(&names[..2], ["grep", "read"]);
     assert!(names[2..].iter().any(|name| name.starts_with("blender_")));

@@ -6,7 +6,9 @@ use ratatui::style::Modifier;
 #[tokio::test]
 async fn user_reads_table_in_message() {
     let (address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("../fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -49,7 +51,9 @@ async fn user_reads_table_in_message() {
 #[tokio::test]
 async fn user_reads_table_on_narrow_terminal() {
     let (address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("../fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");

@@ -9,6 +9,7 @@
 * User can configure the llama server address.
 * User can select an unloaded model and send it a message when the router supports automatic loading.
 * User sees an actionable error when the selected model cannot be used.
+* User can resume a conversation after completed tool calls and continue using its results.
 
 ## User scenarios
 
@@ -25,4 +26,10 @@
 * User sees `The tool call was interrupted. Side effects are unknown.` and the command stops running.
 * User sends a follow-up message.
 * Model receives the command and the interruption result.
+
+### 3. User resumes a conversation with a tool result
+
+* User asks the llama model to read a file and receives an answer.
+* User exits Shodan and resumes the session.
+* User asks about the file and receives an answer based on the earlier tool result.
 

@@ -155,7 +155,9 @@ async fn user_selects_prompt_from_hotkey_help() {
 #[tokio::test]
 async fn user_scrolls_long_hotkey_table() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("../fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -205,7 +207,9 @@ async fn user_uses_help_and_backspace_in_terminal() {
     use std::io::{Read, Write as _};
 
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("../fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -252,7 +256,7 @@ async fn user_uses_help_and_backspace_in_terminal() {
         .expect("user edits and submits draft");
     writer.flush().expect("terminal input is sent");
     let request = receive_request(&mut requests).await;
-    let messages = request.body["messages"]
+    let messages = request.body["input"]
         .as_array()
         .expect("messages are present");
     assert_eq!(messages.last().expect("draft exists")["content"], "draf");
@@ -275,7 +279,9 @@ async fn user_uses_help_and_backspace_in_terminal() {
 #[tokio::test]
 async fn user_receives_response_while_reading_help() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("../fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");

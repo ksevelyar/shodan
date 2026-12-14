@@ -36,10 +36,9 @@ First-level modules communicate through each other's interfaces rather than depe
 * Record MCP requests, responses, and notifications.
 
 ### `providers.rs`
-* Initialize configured providers and look up models.
-* Send requests and stream responses from llama.cpp, OpenAI, and OpenRouter.
-* Translate provider responses into application events and retry recoverable failures.
-* Record provider requests and responses.
+Given a conversation and a provider selection, request a response and emit provider-independent events.
+
+Each provider is an adapter behind that boundary. It translates the common input into its provider’s requests and translates the provider’s responses into common events.
 
 ### `sessions.rs`
 * Store and restore conversations, including messages, tool results, and errors.

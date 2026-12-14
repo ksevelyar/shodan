@@ -1,0 +1,693 @@
+event: response.created
+data: {"type":"response.created","response":{"id":"resp_e1qHaq9tWXKj9THrNLAXtCrjnAjouJpZ","object":"response","status":"in_progress"}}
+
+event: response.in_progress
+data: {"type":"response.in_progress","response":{"id":"resp_e1qHaq9tWXKj9THrNLAXtCrjnAjouJpZ","object":"response","status":"in_progress"}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":0,"item":{"id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C","summary":[],"type":"reasoning","content":[],"encrypted_content":"","status":"in_progress"}}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"The","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" user","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" asks","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" to","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" repeat","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" exactly","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" this","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" text","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" Need","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" output","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" ver","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"bat","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"im","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":",","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" no","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" markdown","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" fence","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"s","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" Need","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" ensure","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" exact","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" characters","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" The","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" supplied","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" text","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" includes","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" back","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"tick","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"s","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" and","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" em","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" dash","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" We","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" can","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" repeat","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" Need","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" be","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" careful","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" not","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" to","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" add","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" anything","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" Final","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" only","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" the","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" text","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"\n\n","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"Let","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"'","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"s","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" tran","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"scribe","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" exactly","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":":","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"\n","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"I","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" attempted","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" to","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" list","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" the","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" directory","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" `","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"missing","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"-","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"directory","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"`","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" using","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" the","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" `","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"ls","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"`","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" tool","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":",","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" but","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" it","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" failed","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"\n\n","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"**","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"Result","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":":","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"**","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" The","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" tool","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" returned","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" an","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" error","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" —","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" `","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"No","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" such","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" file","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" or","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" directory","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" (","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"os","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" error","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" ","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"2","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":")","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"`","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" —","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" meaning","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" `","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"missing","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"-","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"directory","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"`","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" does","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" not","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" exist","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" (","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"or","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" is","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" not","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" accessible","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":")","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" at","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" that","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" path","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" There","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" is","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" no","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" listing","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" to","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" report","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"\n\n","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"Need","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" ensure","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" em","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" dash","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" —","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" same","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" No","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" extra","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" comment","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"ary","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C"}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":1,"item":{"content":[],"id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","role":"assistant","status":"in_progress","type":"message"}}
+
+event: response.content_part.added
+data: {"type":"response.content_part.added","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"part":{"type":"output_text","text":""}}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":"I"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" attempted"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" to"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" list"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" the"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" directory"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" `"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":"missing"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":"-"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":"directory"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":"`"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" using"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" the"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" `"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":"ls"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":"`"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" tool"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":","}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" but"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" it"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" failed"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":"."}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":"\n\n"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":"**"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":"Result"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":":"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":"**"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" The"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" tool"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" returned"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" an"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" error"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" —"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" `"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":"No"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" such"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" file"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" or"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" directory"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" ("}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":"os"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" error"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" "}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":"2"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":")"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":"`"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" —"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" meaning"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" `"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":"missing"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":"-"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":"directory"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":"`"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" does"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" not"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" exist"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" ("}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":"or"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" is"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" not"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" accessible"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":")"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" at"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" that"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" path"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":"."}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" There"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" is"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" no"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" listing"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" to"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":" report"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"delta":"."}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","output_index":0,"item":{"id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C","summary":[],"type":"reasoning","content":[{"text":"The user asks to repeat exactly this text. Need output verbatim, no markdown fences. Need ensure exact characters. The supplied text includes backticks and em dash. We can repeat. Need be careful not to add anything. Final only the text.\n\nLet's transcribe exactly:\nI attempted to list the directory `missing-directory` using the `ls` tool, but it failed.\n\n**Result:** The tool returned an error — `No such file or directory (os error 2)` — meaning `missing-directory` does not exist (or is not accessible) at that path. There is no listing to report.\n\nNeed ensure em dash — same. No extra commentary.","type":"reasoning_text"}],"encrypted_content":""}}
+
+event: response.output_text.done
+data: {"type":"response.output_text.done","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"text":"I attempted to list the directory `missing-directory` using the `ls` tool, but it failed.\n\n**Result:** The tool returned an error — `No such file or directory (os error 2)` — meaning `missing-directory` does not exist (or is not accessible) at that path. There is no listing to report."}
+
+event: response.content_part.done
+data: {"type":"response.content_part.done","item_id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","output_index":1,"content_index":0,"part":{"type":"output_text","annotations":[],"logprobs":[],"text":"I attempted to list the directory `missing-directory` using the `ls` tool, but it failed.\n\n**Result:** The tool returned an error — `No such file or directory (os error 2)` — meaning `missing-directory` does not exist (or is not accessible) at that path. There is no listing to report."}}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","output_index":1,"item":{"type":"message","status":"completed","id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","content":[{"type":"output_text","annotations":[],"logprobs":[],"text":"I attempted to list the directory `missing-directory` using the `ls` tool, but it failed.\n\n**Result:** The tool returned an error — `No such file or directory (os error 2)` — meaning `missing-directory` does not exist (or is not accessible) at that path. There is no listing to report."}],"role":"assistant"}}
+
+event: response.completed
+data: {"type":"response.completed","response":{"id":"resp_e1qHaq9tWXKj9THrNLAXtCrjnAjouJpZ","object":"response","created_at":1797206559,"status":"completed","model":"Inkling-2-Mini-UD-IQ3_XXS","output":[{"id":"rs_ujqKXcblCDoRHFrZfwmZYGBZqqanjI6C","summary":[],"type":"reasoning","content":[{"text":"The user asks to repeat exactly this text. Need output verbatim, no markdown fences. Need ensure exact characters. The supplied text includes backticks and em dash. We can repeat. Need be careful not to add anything. Final only the text.\n\nLet's transcribe exactly:\nI attempted to list the directory `missing-directory` using the `ls` tool, but it failed.\n\n**Result:** The tool returned an error — `No such file or directory (os error 2)` — meaning `missing-directory` does not exist (or is not accessible) at that path. There is no listing to report.\n\nNeed ensure em dash — same. No extra commentary.","type":"reasoning_text"}],"encrypted_content":""},{"type":"message","status":"completed","id":"msg_retpggvS2OqcRpp0rv0EjSqO6HwiMW43","content":[{"type":"output_text","annotations":[],"logprobs":[],"text":"I attempted to list the directory `missing-directory` using the `ls` tool, but it failed.\n\n**Result:** The tool returned an error — `No such file or directory (os error 2)` — meaning `missing-directory` does not exist (or is not accessible) at that path. There is no listing to report."}],"role":"assistant"}],"usage":{"input_tokens":121,"output_tokens":228,"total_tokens":349,"input_tokens_details":{"cached_tokens":0}}},"timings":{"cache_n":0,"prompt_n":121,"prompt_ms":2704.49,"prompt_per_token_ms":22.351157024793388,"prompt_per_second":44.74041316477414,"predicted_n":228,"predicted_ms":7218.883,"predicted_per_token_ms":31.801246696035243,"predicted_per_second":31.445308089908092}}
+

@@ -1,0 +1,228 @@
+event: response.created
+data: {"type":"response.created","response":{"id":"resp_0O6wSsJzEsxUypCZXOUztt0pj1rpIOYy","object":"response","status":"in_progress"}}
+
+event: response.in_progress
+data: {"type":"response.in_progress","response":{"id":"resp_0O6wSsJzEsxUypCZXOUztt0pj1rpIOYy","object":"response","status":"in_progress"}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":0,"item":{"id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW","summary":[],"type":"reasoning","content":[],"encrypted_content":"","status":"in_progress"}}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"The","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" user","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" wants","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" me","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" to","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" call","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" ls","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" with","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" exactly","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" this","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" JSON","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":":","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" {","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"\"","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"path","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"\"","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":":","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" \"","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"tests","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"/","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"features","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"/","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"fi","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"xtures","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"/","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"tools","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"/","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"user","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"_","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"lists","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"_","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"directory","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"\"","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"}","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" I","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" need","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" to","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" call","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" the","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" ls","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" tool","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" with","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" that","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" exact","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" path","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW"}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":1,"item":{"id":"fc_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","arguments":"","call_id":"call_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","name":"ls","type":"function_call","status":"in_progress"}}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"{","item_id":"fc_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"\"","item_id":"fc_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"path","item_id":"fc_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"\"","item_id":"fc_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":":","item_id":"fc_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"\"","item_id":"fc_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"tests","item_id":"fc_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"/","item_id":"fc_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"features","item_id":"fc_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"/","item_id":"fc_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"fi","item_id":"fc_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"xtures","item_id":"fc_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"/","item_id":"fc_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"tools","item_id":"fc_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"/","item_id":"fc_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"user","item_id":"fc_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"_","item_id":"fc_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"lists","item_id":"fc_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"_","item_id":"fc_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"directory","item_id":"fc_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"\"","item_id":"fc_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"}","item_id":"fc_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","output_index":1}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","output_index":0,"item":{"id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW","summary":[],"type":"reasoning","content":[{"text":"The user wants me to call ls with exactly this JSON: {\"path\": \"tests/features/fixtures/tools/user_lists_directory\"}. I need to call the ls tool with that exact path.","type":"reasoning_text"}],"encrypted_content":""}}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","output_index":1,"item":{"id":"fc_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","type":"function_call","status":"completed","arguments":"{\"path\":\"tests/features/fixtures/tools/user_lists_directory\"}","call_id":"call_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","name":"ls"}}
+
+event: response.completed
+data: {"type":"response.completed","response":{"id":"resp_0O6wSsJzEsxUypCZXOUztt0pj1rpIOYy","object":"response","created_at":1797206511,"status":"completed","model":"Inkling-2-Mini-UD-IQ3_XXS","output":[{"id":"rs_CIWVdDIChhDOmyqUQOskplbgSbklF5qW","summary":[],"type":"reasoning","content":[{"text":"The user wants me to call ls with exactly this JSON: {\"path\": \"tests/features/fixtures/tools/user_lists_directory\"}. I need to call the ls tool with that exact path.","type":"reasoning_text"}],"encrypted_content":""},{"id":"fc_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","type":"function_call","status":"completed","arguments":"{\"path\":\"tests/features/fixtures/tools/user_lists_directory\"}","call_id":"call_HRW7j2F1J2KVh7iW9x9nHixnDgjQZQZ4","name":"ls"}],"usage":{"input_tokens":148,"output_tokens":91,"total_tokens":239,"input_tokens_details":{"cached_tokens":0}}},"timings":{"cache_n":0,"prompt_n":148,"prompt_ms":3345.018,"prompt_per_token_ms":22.601472972972974,"prompt_per_second":44.244903913820494,"predicted_n":91,"predicted_ms":3038.038,"predicted_per_token_ms":33.75597777777778,"predicted_per_second":29.624382578493094}}
+

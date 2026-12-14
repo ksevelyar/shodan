@@ -4,7 +4,7 @@
 
 * User sees OpenAI request errors with the provider's explanation when available.
 * Shodan retries recoverable OpenAI request failures up to five times, waiting 4, 6, 8, 10, and 12 seconds between attempts.
-* OpenAI server overloads, connection failures, response-read failures, and responses that end before completion are recoverable.
+* OpenAI server overloads, connection failures, response-read failures, responses that end before completion, and responses that stop making progress for two minutes are recoverable. Keepalives do not count as response progress.
 * Before each retry, user sees an application error containing the provider's message, Shodan's delay, the retry number and the provider's requested delay when available.
 * Shodan uses its own retry schedule when the provider requests a different delay.
 * Retry errors remain in conversation history, including after a session is restored, but are not included in messages sent to the provider.
@@ -101,3 +101,22 @@
 * OpenAI's response ends before it is complete.
 * User sees the failure and the scheduled retry.
 * Shodan retries the same request, and the user sees the successful response.
+
+### 12. User recovers from a stalled response
+
+* User sends a message to OpenAI.
+* OpenAI streams thinking, then stops making response progress while continuing to send keepalives.
+* User sees the thinking, followed by a stalled-response error and the scheduled retry.
+* Shodan retries the same request, and the user sees the successful response.
+
+### 13. User receives a slow response that continues making progress
+
+* User sends a message to OpenAI.
+* OpenAI streams a response over more than two minutes, with less than two minutes between response updates.
+* User sees the complete response without a stalled-response error or retry.
+
+### 14. User receives a slow tool call that continues making progress
+
+* User asks OpenAI to use a tool.
+* OpenAI streams the tool call over more than two minutes, with less than two minutes between updates.
+* Shodan runs the tool and the user sees the response without a stalled-response error or retry.

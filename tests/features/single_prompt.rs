@@ -43,10 +43,10 @@ async fn collect_output(process: Child) -> std::process::Output {
 async fn user_submits_prompt() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/read_file/llama/v1-chat-completions/0001.response.txt"
+            "fixtures/read_file/llama/v1-responses/0001.response.txt"
         ))
         .with_response(include_str!(
-            "fixtures/read_file/llama/v1-chat-completions/0002.response.txt"
+            "fixtures/read_file/llama/v1-responses/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -74,12 +74,12 @@ async fn user_submits_prompt() {
     let mut first_request = receive_request(&mut requests).await;
     crate::features::support::send_response(&mut first_request).await;
     let mut second_request = receive_request(&mut requests).await;
-    let messages = second_request.body["messages"]
+    let messages = second_request.body["input"]
         .as_array()
         .expect("messages are available");
     assert!(messages.iter().any(|message| {
-        message["role"] == "tool"
-            && message["content"]
+        message["type"] == "function_call_output"
+            && message["output"]
                 .as_str()
                 .is_some_and(|content| content.contains("Hello, Shodan!"))
     }));
@@ -92,14 +92,16 @@ async fn user_submits_prompt() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        "The exact contents of `tests/features/fixtures/tools/user_reads_file/greeting.txt` are:\n\n```\nHello, Shodan!\n```\n"
+        "The exact contents are:\n\n```\nHello, Shodan!\n```\n\n(i.e. the single line `Hello, Shodan!` followed by a trailing newline.)\n"
     );
 }
 
 #[tokio::test]
 async fn user_submits_prompt_with_unavailable_mcp_server() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/qwen-hello-cached.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -129,7 +131,9 @@ async fn user_submits_prompt_with_unavailable_mcp_server() {
 #[tokio::test]
 async fn user_selects_provider_and_model() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/qwen-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -178,7 +182,7 @@ async fn user_selects_provider_and_model() {
     let mut request = receive_request(&mut requests).await;
     assert_eq!(request.body["model"], "Qwen3.8-27B-UD-IQ4_XS");
     assert!(
-        request.body["messages"]
+        request.body["input"]
             .as_array()
             .expect("messages are available")
             .iter()
@@ -229,7 +233,7 @@ async fn user_sees_prompt_error() {
     let output = collect_output(process).await;
     assert!(!output.status.success());
     let error = String::from_utf8_lossy(&output.stderr);
-    assert!(error.contains("400 Bad Request"), "{error}");
+    assert!(error.contains("Bad Request"), "{error}");
 }
 
 #[tokio::test]
@@ -269,7 +273,9 @@ async fn user_combines_prompt_with_login() {
 #[tokio::test]
 async fn user_records_prompt() {
     let (address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/qwen-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -303,7 +309,7 @@ async fn user_records_prompt() {
         "Hello! How can I help you today?\n"
     );
     let directory = super::responses_recording::get_session_recording_directory(home.path())
-        .join("llama/v1-chat-completions");
+        .join("llama/v1-responses");
     assert!(directory.join("0001.request.json").exists());
     assert!(directory.join("0001.response.txt").exists());
 }

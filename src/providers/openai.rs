@@ -20,11 +20,7 @@ use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 
 use super::ProviderError;
-use crate::{
-    events::{Event, EventSender},
-    sessions::Message,
-    settings::ThinkingLevel,
-};
+use crate::events::{Event, EventSender};
 
 #[derive(Deserialize, Serialize)]
 struct Credential {
@@ -239,35 +235,62 @@ pub(crate) struct OpenaiProvider {
     pub state_directory: std::path::PathBuf,
 }
 
-pub(crate) async fn stream_response(
+pub(super) async fn prepare_request(
     connection: &super::ProviderConnection,
     provider: &OpenaiProvider,
-    model: &str,
-    thinking_level: Option<ThinkingLevel>,
-    messages: &[Message],
-    turn: u64,
-    event_sender: &EventSender,
-) -> Result<(), ProviderError> {
+    request: &super::ResponseRequest<'_>,
+) -> Result<super::HttpRequest, ProviderError> {
     let token = get_access_token(
         connection,
         &provider.authentication_address,
         &provider.state_directory,
     )
     .await?;
-    super::responses::stream_responses(
+    Ok(super::responses::prepare_request(
         connection,
-        super::responses::ResponseTarget {
-            address: &provider.address,
-            token: &token,
-            provider: super::responses::ResponsesProvider::Openai,
-        },
-        model,
-        thinking_level,
-        messages,
-        turn,
-        event_sender,
-    )
-    .await
+        &provider.address,
+        Some(&token),
+        request,
+        provider,
+    ))
+}
+
+impl super::responses::ResponsesProvider for OpenaiProvider {
+    fn name(&self) -> &'static str {
+        "OpenAI"
+    }
+
+    fn configure_request(
+        &self,
+        body: &mut Value,
+        thinking_level: Option<crate::settings::ThinkingLevel>,
+    ) {
+        body["include"] = json!(["reasoning.encrypted_content"]);
+        if let Some(thinking_level) = thinking_level {
+            body["reasoning"] =
+                json!({"effort": thinking_level.as_provider_value(), "summary": "auto"});
+        }
+    }
+
+    fn describe_http_error(&self, status: reqwest::StatusCode) -> &'static str {
+        if status == reqwest::StatusCode::UNAUTHORIZED {
+            ". Run shdn login openai"
+        } else {
+            ""
+        }
+    }
+
+    fn classify_http_error(
+        &self,
+        _status: reqwest::StatusCode,
+        error: ProviderError,
+    ) -> ProviderError {
+        error
+    }
+
+    fn get_cost(&self, _cost: Option<f64>) -> Option<f64> {
+        None
+    }
 }
 
 pub(crate) fn get_default_definition() -> Value {

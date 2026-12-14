@@ -39,7 +39,9 @@ async fn user_connects_to_local_server_while_openai_uses_proxy() {
     std::fs::create_dir_all(&configuration_directory)
         .expect("the configuration directory can be created");
     let (address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start()
         .await;
     let configuration = json!({
@@ -87,7 +89,9 @@ async fn user_connects_to_llama_through_proxy() {
     std::fs::create_dir_all(&configuration_directory)
         .expect("the configuration directory can be created");
     let (address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start()
         .await;
     let server_address: std::net::SocketAddr = address
@@ -281,7 +285,9 @@ async fn user_connects_with_existing_configuration() {
     std::fs::create_dir_all(&configuration_directory)
         .expect("the configuration directory can be created");
     let (address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start()
         .await;
     let configuration = json!({

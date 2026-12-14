@@ -30,7 +30,7 @@ async fn user_views_prompt_and_available_tools() {
 async fn user_views_session_start() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/llama/chat/lfm3-asteroids-plan.txt"
+            "../fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"
         ))
         .start_paused()
         .await;

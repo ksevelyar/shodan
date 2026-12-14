@@ -424,7 +424,7 @@ async fn user_fetches_large_json() {
 #[tokio::test]
 async fn user_fetches_response_exceeding_download_limit() {
     let _guard = WEB_SERVER.lock().await;
-    let server = serve("text/plain", vec![b'a'; 10 * 1024 * 1024 + 1]).await;
+    let server = serve("text/plain", vec![b'a'; 20 * 1024 * 1024 + 1]).await;
     let (address, mut provider) = RecordedProvider::build_openai()
         .with_response(include_str!(
             "../fixtures/fetch_download_limit/openai/v1-responses/0001.response.txt"
@@ -449,7 +449,7 @@ async fn user_fetches_response_exceeding_download_limit() {
         get_tool_output(&request, "fetch")
             .as_str()
             .expect("the result is text")
-            .contains("10 MiB download limit")
+            .contains("20 MiB download limit")
     );
     application.stop().await;
     server.abort();
