@@ -142,6 +142,7 @@ pub struct Application {
     pub(crate) event_sender: EventSender,
     pub(crate) active_request: Option<tokio::task::JoinHandle<()>>,
     pub(crate) response_started: Option<Instant>,
+    pub(crate) clock: crate::clock::Clock,
     pub(crate) retry_delays: Vec<std::time::Duration>,
     pub(crate) pending_tool_calls: std::collections::VecDeque<crate::tools::ToolCall>,
     state_directory: std::path::PathBuf,
@@ -176,10 +177,13 @@ impl Drop for Application {
     }
 }
 
-#[doc = "# Errors\nReturns an error if the provider client cannot be initialized."]
+#[doc = "# Errors\nReturns an error if the application cannot be initialized."]
 pub async fn build(
     settings: ApplicationSettings,
 ) -> Result<(Application, Events), ApplicationError> {
+    let clock = crate::clock::build_clock().await.map_err(|error| {
+        ApplicationError::Configuration(format!("Failed to configure clock: {error}"))
+    })?;
     let record = settings.record;
     let resumed_session = settings.selected_session.is_some();
     let mut providers = providers::Providers::build(settings.provider, settings.other_providers)?;
@@ -206,6 +210,7 @@ pub async fn build(
         event_sender,
         active_request: None,
         response_started: None,
+        clock,
         retry_delays: settings.retry_delays,
         pending_tool_calls: std::collections::VecDeque::new(),
         state_directory: settings.state_directory,
@@ -633,7 +638,9 @@ where
             application
                 .get_mcp_servers()
                 .map_or(0, crate::mcp::Servers::count_tools),
-            application.response_started,
+            application
+                .response_started
+                .map(|started| application.clock.now().saturating_duration_since(started)),
             application.get_mcp_status(),
             &application.hotkeys,
         )?;

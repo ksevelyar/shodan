@@ -93,7 +93,7 @@ pub(crate) fn draw<BackendType: Backend, EventSource>(
     session: &Session,
     providers: &crate::providers::Providers,
     mcp_tool_count: usize,
-    response_started: Option<tokio::time::Instant>,
+    response_elapsed: Option<std::time::Duration>,
     mcp_status: McpStatus,
     hotkeys: &crate::settings::Hotkeys,
 ) -> Result<(), ApplicationError>
@@ -108,7 +108,7 @@ where
             session,
             providers,
             mcp_tool_count,
-            (response_started, mcp_status),
+            (response_elapsed, mcp_status),
             hotkeys,
         );
     })?;

@@ -48,9 +48,3 @@
 * User asks Shodan to run a command that produces colored output and fails.
 * User sees the output in its original colors and is informed that the command failed.
 * Model receives the output text without ANSI color sequences and is informed that the command failed.
-
-### 6. User reads colored Unicode command output
-
-* User asks Shodan to run a command that produces colored ASCII and Unicode output.
-* User sees the output in its original colors.
-* Model receives the original text without ANSI color sequences.

@@ -1,5 +1,6 @@
 pub mod application;
 mod chats;
+mod clock;
 pub mod interface;
 mod mcp;
 mod providers;

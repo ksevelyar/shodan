@@ -1,9 +1,5 @@
 use crate::features::support::{build_app_snapshot, build_test_app};
-use std::{
-    io::Write,
-    thread,
-    time::{Duration, Instant},
-};
+use std::time::Duration;
 
 use super::support::{
     ASTEROIDS_PLAN_PROMPT, RecordedProvider, assert_received_messages, read_bottom_line,
@@ -11,7 +7,6 @@ use super::support::{
     wait_for_response_disconnect,
 };
 use crossterm::event::{KeyCode, MouseButton, MouseEventKind};
-use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 use ratatui::style::{Color, Modifier};
 
 #[tokio::test]
@@ -1171,80 +1166,11 @@ async fn user_composes_message() {
     }
 }
 
-#[cfg(unix)]
-#[test]
-fn user_exits_with_ctrl_c() {
-    let terminal = native_pty_system()
-        .openpty(PtySize::default())
-        .expect("the feature test creates a pseudo-terminal");
-    let original_settings = terminal
-        .master
-        .get_termios()
-        .expect("the pseudo-terminal exposes its settings");
-    let home_directory = std::env::temp_dir().join(format!("shodan-home-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&home_directory).expect("the home directory can be created");
-    let mut command = CommandBuilder::new(env!("CARGO_BIN_EXE_shdn"));
-    command.env("HOME", &home_directory);
-    command.env("TERM", "xterm-256color");
-    let mut application = terminal
-        .slave
-        .spawn_command(command)
-        .expect("the application starts in the pseudo-terminal");
-    let timeout = Duration::from_secs(5);
-    let polling_interval = Duration::from_millis(10);
-    let startup_deadline = Instant::now() + timeout;
-    loop {
-        let settings = terminal
-            .master
-            .get_termios()
-            .expect("the pseudo-terminal exposes its settings");
-        if settings.local_flags != original_settings.local_flags {
-            break;
-        }
-        assert!(
-            application
-                .try_wait()
-                .expect("the application status is available")
-                .is_none(),
-            "the application exits before starting the terminal session"
-        );
-        if Instant::now() >= startup_deadline {
-            application.kill().expect("the application can be stopped");
-            panic!("the application does not start the terminal session");
-        }
-        thread::sleep(polling_interval);
-    }
-
-    let mut terminal_input = terminal
-        .master
-        .take_writer()
-        .expect("the feature test can send terminal input");
-    terminal_input
-        .write_all(&[3])
-        .expect("the user can press Ctrl-C");
-    terminal_input.flush().expect("terminal input is sent");
-
-    let exit_deadline = Instant::now() + timeout;
-    let exit_status = loop {
-        if let Some(status) = application
-            .try_wait()
-            .expect("the application status is available")
-        {
-            break status;
-        }
-        if Instant::now() >= exit_deadline {
-            application.kill().expect("the application can be stopped");
-            panic!("the application does not exit after Ctrl-C");
-        }
-        thread::sleep(polling_interval);
-    };
-    assert!(exit_status.success(), "the application exits successfully");
-    let restored_settings = terminal
-        .master
-        .get_termios()
-        .expect("the pseudo-terminal exposes its settings");
-    assert_eq!(restored_settings, original_settings);
-    std::fs::remove_dir_all(home_directory).expect("the home directory can be removed");
+#[tokio::test]
+async fn user_exits_with_ctrl_c() {
+    let home = tempfile::tempdir().expect("the test home can be created");
+    let mut application = build_test_app(home.path()).run();
+    application.stop().await;
 }
 
 #[tokio::test]

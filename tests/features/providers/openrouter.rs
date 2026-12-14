@@ -1,4 +1,4 @@
-use crate::features::support::build_app_snapshot;
+use crate::features::support::{build_app_snapshot, build_test_app, read_bottom_line};
 use std::{path::Path, process::Stdio, time::Duration};
 
 use serde_json::{Value, json};
@@ -199,9 +199,6 @@ async fn user_resumes_openrouter_conversation_with_tool() {
 #[cfg(unix)]
 #[tokio::test]
 async fn user_views_openrouter_billing() {
-    use portable_pty::{CommandBuilder, PtySize, native_pty_system};
-    use std::io::{Read, Write};
-
     let (address, mut requests) = RecordedProvider::build_openrouter()
         .with_response(include_str!("../fixtures/openrouter/rust-ownership.txt"))
         .start()
@@ -211,63 +208,23 @@ async fn user_views_openrouter_billing() {
         .build_configuration(configuration(&address))
         .write()
         .expect("the application snapshot can be written");
-    let terminal = native_pty_system()
-        .openpty(PtySize {
-            rows: 30,
-            cols: 160,
-            pixel_width: 0,
-            pixel_height: 0,
-        })
-        .expect("terminal opens");
-    let mut command = CommandBuilder::new(env!("CARGO_BIN_EXE_shdn"));
-    command.env("HOME", home.path());
-    command.env("OPENROUTER_API_KEY", "test-key");
-    command.env("TERM", "xterm-256color");
-    command.cwd(home.path());
-    let mut process = terminal
-        .slave
-        .spawn_command(command)
-        .expect("Shodan starts");
-    let mut reader = terminal
-        .master
-        .try_clone_reader()
-        .expect("terminal reader opens");
-    let (sender, mut output) = tokio::sync::mpsc::unbounded_channel();
-    std::thread::spawn(move || {
-        let mut buffer = [0; 4096];
-        while let Ok(size) = reader.read(&mut buffer) {
-            if size == 0
-                || sender
-                    .send(String::from_utf8_lossy(&buffer[..size]).into_owned())
-                    .is_err()
-            {
-                break;
-            }
-        }
-    });
-    let mut screen = String::new();
-    timeout(Duration::from_secs(10), async {
-        while !screen.contains("z-ai/glm-5.3-flash") {
-            screen.push_str(&output.recv().await.expect("terminal output arrives"));
-        }
-    })
-    .await
-    .expect("status appears");
-    let mut input = terminal.master.take_writer().expect("terminal input opens");
-    input
-        .write_all(b"Explain Rust ownership, borrowing, lifetimes and error handling with detailed practical examples. Write approximately 2000 words.\r")
-        .expect("prompt is sent");
-    input.flush().expect("prompt is flushed");
+    let mut application = build_test_app(home.path())
+        .with_working_directory(home.path())
+        .with_environment("HOME", Some(home.path().as_os_str()))
+        .with_environment("OPENROUTER_API_KEY", Some("test-key".as_ref()))
+        .with_terminal_size(160, 30)
+        .run();
+    application
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("z-ai/glm-5.3-flash"))
+        .await;
+    application.send_message("Explain Rust ownership, borrowing, lifetimes and error handling with detailed practical examples. Write approximately 2000 words.");
     receive_request(&mut requests).await;
-    timeout(Duration::from_secs(10), async {
-        while !screen.contains("$0.001") || !screen.contains("CX0%/1048k") {
-            screen.push_str(&output.recv().await.expect("terminal output arrives"));
-        }
-    })
-    .await
-    .expect("OpenRouter charge and context usage appear");
-    process.kill().expect("Shodan stops");
-    process.wait().expect("Shodan exits");
+    application
+        .wait_for_screen(|screen| {
+            let status = read_bottom_line(screen);
+            status.contains("$0.001") && status.contains("CX0%/1048k")
+        })
+        .await;
 }
 
 #[tokio::test]

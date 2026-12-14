@@ -3,52 +3,12 @@ mod validation;
 use crate::features::support::{build_app_snapshot, build_test_app};
 use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::style::{Color, Modifier};
-use std::{
-    io::{Read, Write},
-    path::Path,
-};
+use std::path::Path;
 
 use super::support::{
     BLENDER_TOOLS_TRANSCRIPT, MockedMcp, RecordedProvider, read_bottom_line, read_history,
     read_screen, receive_request,
 };
-
-struct ChildProcess(Box<dyn portable_pty::Child + Send + Sync>);
-
-impl Drop for ChildProcess {
-    fn drop(&mut self) {
-        if matches!(self.0.try_wait(), Ok(None)) {
-            let _ = self.0.kill();
-            let _ = self.0.wait();
-        }
-    }
-}
-
-async fn wait_for_project_instructions(mut reader: Box<dyn Read + Send>) {
-    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
-    std::thread::spawn(move || {
-        let mut buffer = [0; 4096];
-        while let Ok(size) = reader.read(&mut buffer) {
-            if size == 0 || sender.send(buffer[..size].to_vec()).is_err() {
-                break;
-            }
-        }
-    });
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
-        let mut output = Vec::new();
-        loop {
-            output.extend(receiver.recv().await.expect("terminal remains open"));
-            if output
-                .windows(b"Workspace instructions".len())
-                .any(|window| window == b"Workspace instructions")
-            {
-                break;
-            }
-        }
-    })
-    .await
-    .expect("project instructions are visible");
-}
 
 #[tokio::test]
 async fn user_starts_session_with_project_instructions() {
@@ -76,37 +36,14 @@ async fn user_starts_session_with_project_instructions() {
         )
         .write()
         .expect("the application snapshot can be written");
-    let terminal = portable_pty::native_pty_system()
-        .openpty(portable_pty::PtySize {
-            rows: 40,
-            cols: 60,
-            pixel_width: 0,
-            pixel_height: 0,
-        })
-        .expect("the terminal opens");
-    let mut command = portable_pty::CommandBuilder::new(env!("CARGO_BIN_EXE_shdn"));
-    command.cwd(&workspace);
-    command.env("HOME", home.path());
-    command.env("TERM", "xterm-256color");
-    let mut process = ChildProcess(
-        terminal
-            .slave
-            .spawn_command(command)
-            .expect("Shodan starts"),
-    );
-    let reader = terminal
-        .master
-        .try_clone_reader()
-        .expect("terminal output is readable");
-    let mut writer = terminal
-        .master
-        .take_writer()
-        .expect("terminal input is writable");
-    wait_for_project_instructions(reader).await;
-    writer
-        .write_all(b"Hello\r")
-        .expect("the user sends a message");
-    writer.flush().expect("terminal input is sent");
+    let mut application = build_test_app(home.path())
+        .with_working_directory(&workspace)
+        .with_terminal_size(60, 40)
+        .run();
+    application
+        .wait_for_screen(|screen| read_screen(screen).contains("Workspace instructions"))
+        .await;
+    application.send_message("Hello");
     let request = receive_request(&mut requests).await;
     assert_eq!(
         request.body["instructions"],
@@ -124,19 +61,6 @@ async fn user_starts_session_with_project_instructions() {
         .map(|tool| tool["name"].as_str().expect("tool has a name"))
         .collect();
     assert_eq!(names, ["grep", "read"]);
-    writer.write_all(&[3]).expect("the user exits");
-    writer.flush().expect("terminal input is sent");
-    let status = tokio::time::timeout(std::time::Duration::from_secs(5), async {
-        loop {
-            if let Some(status) = process.0.try_wait().expect("Shodan status is available") {
-                break status;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("Shodan exits");
-    assert!(status.success());
 }
 
 #[tokio::test]

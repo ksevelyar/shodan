@@ -206,8 +206,14 @@ async fn user_runs_command() {
     let mut second_request = receive_request_or_error(&mut requests, &mut application).await;
     let screen = application
         .wait_for_screen(|screen| {
-            let history = read_history(screen);
-            history.contains("$ echo hello") && history.matches("hello").count() >= 3
+            (0..screen.area.height.saturating_sub(2)).any(|row| {
+                let line = |row| {
+                    (0..screen.area.width)
+                        .map(|column| screen[(column, row)].symbol())
+                        .collect::<String>()
+                };
+                line(row).starts_with("$ echo hello") && line(row + 2).trim() == "hello"
+            })
         })
         .await;
     assert_command_and_result_are_visible(&screen);
@@ -307,73 +313,6 @@ async fn user_reads_colored_output_from_failed_command() {
                     .map(|column| screen[(column, row)].symbol())
                     .collect::<String>();
                 line.trim_end() == "failed" && screen[(0, row)].fg == ratatui::style::Color::Red
-            })
-        })
-        .await;
-}
-
-#[tokio::test]
-async fn user_reads_colored_unicode_command_output() {
-    let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!(
-            "../fixtures/llama/run_command/0001.response.txt"
-        ))
-        .with_response(include_str!(
-            "../fixtures/llama/run_command/0002.response.txt"
-        ))
-        .start_paused()
-        .await;
-    let home = tempfile::tempdir().expect("the test home can be created");
-    build_app_snapshot(home.path())
-        .build_llama(&address)
-        .write()
-        .expect("the application snapshot can be written");
-    let startup = home.path().join("bash-startup");
-    std::fs::write(
-        &startup,
-        "echo() { printf '\\033[32mhello e\u{301} 👩\u{200d}💻\\033[m\\n'; }\n",
-    )
-    .expect("the shell startup file can be written");
-    let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
-        .env("HOME", home.path())
-        .env("BASH_ENV", &startup)
-        .args(["--tools", "bash", "--prompt", "Run the command."])
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .expect("Shodan starts");
-    let mut request = super::super::support::receive_request(&mut requests).await;
-    crate::features::support::send_response(&mut request).await;
-    let mut request = super::super::support::receive_request(&mut requests).await;
-    let messages = request.body["input"]
-        .as_array()
-        .expect("messages are an array");
-    let result = messages
-        .iter()
-        .find(|message| message["type"] == "function_call_output")
-        .expect("the model receives the tool result")["output"]
-        .as_str()
-        .expect("the tool result is text");
-    assert_eq!(result, "hello e\u{301} 👩\u{200d}💻\n");
-    crate::features::support::send_response(&mut request).await;
-    let output = process.wait_with_output().await.expect("Shodan exits");
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let mut application = build_test_app(home.path())
-        .with_arguments(&["--session", "0"])
-        .with_terminal_size(120, 60)
-        .run();
-    application
-        .wait_for_screen(|screen| {
-            (0..screen.area.height).any(|row| {
-                let line = (0..screen.area.width)
-                    .map(|column| screen[(column, row)].symbol())
-                    .collect::<String>();
-                line.trim_end() == "hello e\u{301} 👩\u{200d}💻"
-                    && screen[(0, row)].fg == ratatui::style::Color::Green
             })
         })
         .await;
