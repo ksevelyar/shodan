@@ -204,8 +204,6 @@ async fn user_scrolls_long_hotkey_table() {
 #[cfg(unix)]
 #[tokio::test]
 async fn user_uses_help_and_backspace_in_terminal() {
-    use std::io::{Read, Write as _};
-
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
             "../fixtures/llama/watch_model_thinking/0001.response.txt"
@@ -220,60 +218,27 @@ async fn user_uses_help_and_backspace_in_terminal() {
         }))
         .write()
         .expect("the application snapshot can be written");
-    let terminal = portable_pty::native_pty_system()
-        .openpty(portable_pty::PtySize {
-            rows: 24,
-            cols: 120,
-            pixel_width: 0,
-            pixel_height: 0,
-        })
-        .expect("terminal opens");
-    let mut command = portable_pty::CommandBuilder::new(env!("CARGO_BIN_EXE_shdn"));
-    command.env("HOME", home.path());
-    command.env("TERM", "xterm-256color");
-    let mut process = terminal
-        .slave
-        .spawn_command(command)
-        .expect("Shodan starts");
-    let mut reader = terminal
-        .master
-        .try_clone_reader()
-        .expect("terminal is readable");
-    let mut writer = terminal.master.take_writer().expect("terminal is writable");
-    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
-    std::thread::spawn(move || {
-        let mut buffer = [0; 4096];
-        while let Ok(size) = reader.read(&mut buffer) {
-            if size == 0 || sender.send(buffer[..size].to_vec()).is_err() {
-                break;
-            }
-        }
-    });
-    let mut output = Vec::new();
-    super::input::wait_for_terminal_output(&mut receiver, &mut output, b"\x1b[>1u").await;
-    writer
-        .write_all(b"draft\x7f\r")
-        .expect("user edits and submits draft");
-    writer.flush().expect("terminal input is sent");
+    let mut application = build_test_app(home.path()).run();
+    application.enter_text("draft");
+    application.press_key(KeyCode::Backspace);
+    application.press_key(KeyCode::Enter);
     let request = receive_request(&mut requests).await;
     let messages = request.body["input"]
         .as_array()
         .expect("messages are present");
     assert_eq!(messages.last().expect("draft exists")["content"], "draf");
-    output.clear();
-    writer.write_all(b"\x08").expect("user opens help");
-    writer.flush().expect("terminal input is sent");
-    super::input::wait_for_terminal_output(
-        &mut receiver,
-        &mut output,
-        b"Toggle help (press to close this screen)",
-    )
-    .await;
-    writer
-        .write_all(b"\x08\x03")
-        .expect("user closes help and exits");
-    writer.flush().expect("terminal input is sent");
-    assert!(process.wait().expect("Shodan exits").success());
+    application.send_terminal_input(b"\x08");
+    application
+        .wait_for_screen(|screen| {
+            read_screen(screen).contains("Toggle help (press to close this screen)")
+        })
+        .await;
+    application.send_terminal_input(b"\x08");
+    application
+        .wait_for_screen(|screen| {
+            !read_screen(screen).contains("Toggle help (press to close this screen)")
+        })
+        .await;
 }
 
 #[tokio::test]

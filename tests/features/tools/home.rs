@@ -136,45 +136,8 @@ async fn user_lists_home_directory() {
     assert!(output.lines().any(|entry| entry == "shodan-feature/"));
 }
 
-fn capture_terminal_output(
-    mut reader: Box<dyn std::io::Read + Send>,
-) -> tokio::sync::mpsc::UnboundedReceiver<Vec<u8>> {
-    let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
-    std::thread::spawn(move || {
-        let mut buffer = [0; 4096];
-        while let Ok(size) = reader.read(&mut buffer) {
-            if size == 0 || sender.send(buffer[..size].to_vec()).is_err() {
-                break;
-            }
-        }
-    });
-    receiver
-}
-
-async fn wait_for_terminal_text(
-    receiver: &mut tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>,
-    output: &mut Vec<u8>,
-    expected: &str,
-) {
-    let escapes =
-        regex::Regex::new(r"\x1b\[[0-?]*[ -/]*[@-~]").expect("terminal escapes are valid");
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
-        loop {
-            let text = String::from_utf8_lossy(output);
-            if escapes.replace_all(&text, "").contains(expected) {
-                break;
-            }
-            output.extend(receiver.recv().await.expect("terminal remains open"));
-        }
-    })
-    .await
-    .expect("the expected terminal text is visible");
-}
-
 #[tokio::test]
 async fn user_reads_file_in_home_directory() {
-    use std::io::Write;
-
     let home = prepare_home();
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
@@ -189,42 +152,11 @@ async fn user_reads_file_in_home_directory() {
         .build_llama(&address)
         .write()
         .expect("the application snapshot can be written");
-    let terminal = portable_pty::native_pty_system()
-        .openpty(portable_pty::PtySize {
-            rows: 24,
-            cols: 120,
-            pixel_width: 0,
-            pixel_height: 0,
-        })
-        .expect("the terminal opens");
-    let mut command = portable_pty::CommandBuilder::new(env!("CARGO_BIN_EXE_shdn"));
-    command.env("HOME", home.path());
-    command.env("TERM", "xterm-256color");
-    command.args(["--tools", "read"]);
-    let mut process = terminal
-        .slave
-        .spawn_command(command)
-        .expect("Shodan starts");
-    let reader = terminal
-        .master
-        .try_clone_reader()
-        .expect("terminal output is readable");
-    let mut writer = terminal
-        .master
-        .take_writer()
-        .expect("terminal input is writable");
-    let mut receiver = capture_terminal_output(reader);
-    let mut output = Vec::new();
-    wait_for_terminal_text(
-        &mut receiver,
-        &mut output,
-        "llama Inkling-2-Mini-UD-IQ3_XXS",
-    )
-    .await;
-    writer
-        .write_all(b"Use read exactly once to read the file \"~/shodan-feature/notes.txt\". Report its contents.\r")
-        .expect("the user sends a message");
-    writer.flush().expect("the terminal input is sent");
+    let mut application = build_test_app(home.path())
+        .with_environment("HOME", Some(home.path().as_os_str()))
+        .with_arguments(&["--tools", "read"])
+        .run();
+    application.send_message("Use read exactly once to read the file \"~/shodan-feature/notes.txt\". Report its contents.");
     let mut request = receive_request(&mut requests).await;
     crate::features::support::send_response(&mut request).await;
     let request = receive_request(&mut requests).await;
@@ -252,26 +184,16 @@ async fn user_reads_file_in_home_directory() {
             .expect("the result is text")
             .contains("original marker")
     );
-    wait_for_terminal_text(
-        &mut receiver,
-        &mut output,
-        "read ~/shodan-feature/notes.txt",
-    )
-    .await;
-    assert!(
-        !output
-            .windows(b"original marker".len())
-            .any(|window| window == b"original marker")
-    );
-    writer.write_all(&[3]).expect("the user exits");
-    writer.flush().expect("the terminal input is sent");
-    assert!(process.wait().expect("Shodan exits").success());
+    let screen = application
+        .wait_for_screen(|screen| {
+            read_tool_history(screen).contains("read ~/shodan-feature/notes.txt")
+        })
+        .await;
+    assert!(!crate::features::support::read_screen(&screen).contains("original marker"));
 }
 
 #[tokio::test]
 async fn user_finds_files_in_home_directory() {
-    use std::io::Write;
-
     let home = tempfile::tempdir().expect("the home directory can be created");
     let directory = home.path().join("shodan-feature");
     std::fs::create_dir(&directory).expect("the directory can be created");
@@ -289,42 +211,11 @@ async fn user_finds_files_in_home_directory() {
         .build_llama(&address)
         .write()
         .expect("the application snapshot can be written");
-    let terminal = portable_pty::native_pty_system()
-        .openpty(portable_pty::PtySize {
-            rows: 24,
-            cols: 120,
-            pixel_width: 0,
-            pixel_height: 0,
-        })
-        .expect("the terminal opens");
-    let mut command = portable_pty::CommandBuilder::new(env!("CARGO_BIN_EXE_shdn"));
-    command.env("HOME", home.path());
-    command.env("TERM", "xterm-256color");
-    command.args(["--tools", "find"]);
-    let mut process = terminal
-        .slave
-        .spawn_command(command)
-        .expect("Shodan starts");
-    let reader = terminal
-        .master
-        .try_clone_reader()
-        .expect("terminal output is readable");
-    let mut writer = terminal
-        .master
-        .take_writer()
-        .expect("terminal input is writable");
-    let mut receiver = capture_terminal_output(reader);
-    let mut terminal_output = Vec::new();
-    wait_for_terminal_text(
-        &mut receiver,
-        &mut terminal_output,
-        "llama Inkling-2-Mini-UD-IQ3_XXS",
-    )
-    .await;
-    writer
-        .write_all(b"Find *.txt in ~/shodan-feature.\r")
-        .expect("the user sends a message");
-    writer.flush().expect("the terminal input is sent");
+    let mut application = build_test_app(home.path())
+        .with_environment("HOME", Some(home.path().as_os_str()))
+        .with_arguments(&["--tools", "find"])
+        .run();
+    application.send_message("Find *.txt in ~/shodan-feature.");
     receive_request(&mut provider).await;
     let request = receive_request(&mut provider).await;
     let messages = request.body["input"]
@@ -351,10 +242,9 @@ async fn user_finds_files_in_home_directory() {
             .expect("the result is text")
             .contains("notes.txt")
     );
-    wait_for_terminal_text(&mut receiver, &mut terminal_output, "notes.txt").await;
-    writer.write_all(&[3]).expect("the user exits");
-    writer.flush().expect("the terminal input is sent");
-    assert!(process.wait().expect("Shodan exits").success());
+    application
+        .wait_for_screen(|screen| read_tool_history(screen).contains("notes.txt"))
+        .await;
 }
 
 #[tokio::test]

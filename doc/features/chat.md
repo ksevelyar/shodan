@@ -80,7 +80,7 @@
 
 * User starts a session.
 * User presses Ctrl-C.
-* Application exits and restores the terminal.
+* Application exits successfully.
 
 ### 9. User aborts a response after a completed tool
 

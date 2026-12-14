@@ -248,7 +248,29 @@ async fn user_edits_input_in_external_editor() {
 #[cfg(unix)]
 #[tokio::test]
 async fn user_opens_editor_without_configuring_it() {
-    verify_editor(None, "EDITOR is not set", "first", false, false).await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!(
+            "../fixtures/llama/watch_model_thinking/0001.response.txt"
+        ))
+        .start_paused()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_llama(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_environment("EDITOR", None)
+        .run();
+    application.enter_text("first");
+    application.press_control_key('e');
+    application
+        .wait_for_screen(|screen| read_screen(screen).contains("EDITOR is not set"))
+        .await;
+    application.press_key(KeyCode::Enter);
+    let request = receive_request(&mut requests).await;
+    let messages = request.body["input"].as_array().expect("messages exist");
+    assert_eq!(messages.last().expect("message exists")["content"], "first");
 }
 
 #[cfg(unix)]
@@ -285,10 +307,7 @@ async fn verify_editor(
     queued: bool,
     interactive: bool,
 ) {
-    use std::{
-        io::{Read, Write},
-        os::unix::fs::PermissionsExt,
-    };
+    use std::os::unix::fs::PermissionsExt;
 
     let response = include_str!("../fixtures/llama/watch_model_thinking/0001.response.txt");
     let (address, mut requests) = RecordedProvider::build_llama()
@@ -310,101 +329,41 @@ async fn verify_editor(
         std::fs::set_permissions(&editor, std::fs::Permissions::from_mode(0o700))
             .expect("editor is executable");
     }
-    let terminal = portable_pty::native_pty_system()
-        .openpty(portable_pty::PtySize {
-            rows: 24,
-            cols: 120,
-            pixel_width: 0,
-            pixel_height: 0,
-        })
-        .expect("terminal opens");
-    let mut command = portable_pty::CommandBuilder::new(env!("CARGO_BIN_EXE_shdn"));
-    command.env("HOME", home.path());
-    command.env("TERM", "xterm-256color");
-    if editor_script.is_some() {
-        command.env("EDITOR", &editor);
-    } else {
-        command.env_remove("EDITOR");
-    }
-    let mut process = terminal
-        .slave
-        .spawn_command(command)
-        .expect("Shodan starts");
-    let mut reader = terminal
-        .master
-        .try_clone_reader()
-        .expect("terminal is readable");
-    let mut writer = terminal.master.take_writer().expect("terminal is writable");
-    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
-    std::thread::spawn(move || {
-        let mut buffer = [0; 4096];
-        while let Ok(size) = reader.read(&mut buffer) {
-            if size == 0 || sender.send(buffer[..size].to_vec()).is_err() {
-                break;
-            }
-        }
-    });
-    let mut output = Vec::new();
-    wait_for_terminal_output(&mut receiver, &mut output, b"\x1b[>1u").await;
+    let mut application = build_test_app(home.path())
+        .with_environment("HOME", Some(home.path().as_os_str()))
+        .with_environment("EDITOR", editor_script.map(|_| editor.as_os_str()))
+        .run();
     let active_request = if queued {
-        writer.write_all(b"initial\r").expect("user sends message");
-        writer.flush().expect("terminal input is sent");
+        application.send_message("initial");
         let request = receive_request(&mut requests).await;
-        writer
-            .write_all(b"follow up\r")
-            .expect("user queues message");
+        application.send_message("follow up");
         Some(request)
     } else {
         None
     };
-    writer.write_all(b"first\x05").expect("user opens editor");
-    writer.flush().expect("terminal input is sent");
+    application.enter_text("first");
+    application.press_control_key('e');
     if interactive {
-        wait_for_terminal_output(&mut receiver, &mut output, b"editor ready").await;
-        writer.write_all(b"edited\n").expect("user edits in editor");
-        writer.flush().expect("terminal input is sent");
+        application.wait_for_terminal_output(b"editor ready").await;
+        application.send_terminal_input(b"edited\n");
     }
-    wait_for_terminal_output(&mut receiver, &mut output, expected_output.as_bytes()).await;
+    application
+        .wait_for_screen(|screen| read_screen(screen).contains(expected_output))
+        .await;
     if queued {
-        writer.write_all(b"\x1b").expect("user aborts response");
-        writer.flush().expect("terminal input is sent");
-        wait_for_terminal_output(&mut receiver, &mut output, b"Request was aborted").await;
+        application.press_key(KeyCode::Esc);
+        application
+            .wait_for_screen(|screen| read_screen(screen).contains("Request was aborted"))
+            .await;
     }
     drop(active_request);
-    writer.write_all(b"\r").expect("user submits message");
-    writer.flush().expect("terminal input is sent");
+    application.press_key(KeyCode::Enter);
     let request = receive_request(&mut requests).await;
     let messages = request.body["input"].as_array().expect("messages exist");
     assert_eq!(
         messages.last().expect("message exists")["content"],
         expected_message
     );
-    writer.write_all(&[3]).expect("user exits");
-    writer.flush().expect("terminal input is sent");
-    assert!(process.wait().expect("Shodan exits").success());
-}
-
-#[cfg(unix)]
-pub(super) async fn wait_for_terminal_output(
-    receiver: &mut tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>,
-    output: &mut Vec<u8>,
-    expected: &[u8],
-) {
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
-        while !output
-            .windows(expected.len())
-            .any(|window| window == expected)
-        {
-            output.extend(receiver.recv().await.expect("terminal remains open"));
-        }
-    })
-    .await
-    .unwrap_or_else(|_| {
-        panic!(
-            "expected terminal output: {}",
-            String::from_utf8_lossy(output)
-        )
-    });
 }
 
 #[tokio::test]

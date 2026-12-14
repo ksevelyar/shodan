@@ -485,8 +485,12 @@ async fn user_reads_source_file() {
     crate::features::support::send_response(&mut request).await;
     let screen = application
         .wait_for_screen(|screen| {
-            (0..screen.area.height)
-                .any(|row| screen[(0, row)].symbol() == "f" && screen[(1, row)].symbol() == "n")
+            (0..screen.area.height).any(|row| {
+                (0..screen.area.width)
+                    .map(|column| screen[(column, row)].symbol())
+                    .collect::<String>()
+                    .starts_with("fn fibonacci")
+            })
         })
         .await;
     let row = (0..screen.area.height)

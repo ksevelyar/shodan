@@ -27,18 +27,20 @@ async fn user_views_llama_context_usage_as_responses_replace_it() {
         .write()
         .expect("the application snapshot can be written");
     let mut application = build_test_app(application_home.path()).run();
-    application.send_message(&format!(
+    application.paste_text(&format!(
         "Summarize this architecture in one sentence:\n{}",
         include_str!("../../doc/architecture.md")
     ));
+    application.press_key(KeyCode::Enter);
     receive_request(&mut requests).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("↑116 ↓287 CH25% CX1%/65k"))
         .await;
-    application.send_message(&format!(
+    application.paste_text(&format!(
         "Review this chat implementation against the architecture:\n{}",
         include_str!("../../src/chats.rs")
     ));
+    application.press_key(KeyCode::Enter);
     receive_request(&mut requests).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("↑468 ↓726 CH14% CX1%/65k"))
@@ -339,7 +341,9 @@ async fn user_views_response_time() {
         .build_llama(&server_address)
         .write()
         .expect("the application snapshot can be written");
-    let mut application = build_test_app(application_home.path()).run();
+    let mut application = build_test_app(application_home.path())
+        .with_simulated_time()
+        .run();
 
     application.send_message(ASTEROIDS_PLAN_PROMPT);
     let mut request = receive_request(&mut requests).await;
@@ -368,6 +372,7 @@ async fn user_views_response_time() {
         ),
         (120 - unicode_width::UnicodeWidthStr::width(indicator.as_str())).div_ceil(2)
     );
+    application.advance_time(Duration::from_millis(80)).await;
     application
         .wait_for_screen(|screen| {
             read_bottom_line(screen)
@@ -376,8 +381,7 @@ async fn user_views_response_time() {
         })
         .await;
 
-    tokio::time::pause();
-    tokio::time::advance(Duration::from_millis(5200)).await;
+    application.advance_time(Duration::from_millis(5120)).await;
     application
         .wait_for_screen(|screen| {
             let status = read_bottom_line(screen);
@@ -395,12 +399,10 @@ async fn user_views_response_time() {
                 && read_bottom_line(screen).starts_with("↑460 ↓919 CH0%")
         })
         .await;
-    tokio::time::resume();
 
     application.send_message(ASTEROIDS_PLAN_PROMPT);
     let mut request = receive_request(&mut requests).await;
-    tokio::time::pause();
-    tokio::time::advance(Duration::from_secs(54)).await;
+    application.advance_time(Duration::from_secs(54)).await;
     application
         .wait_for_screen(|screen| {
             let status = read_bottom_line(screen);
@@ -410,14 +412,14 @@ async fn user_views_response_time() {
             })
         })
         .await;
-    tokio::time::advance(Duration::from_secs(1)).await;
+    application.advance_time(Duration::from_secs(1)).await;
     application
         .wait_for_screen(|screen| {
             let status = read_bottom_line(screen);
             ('⠁'..='⣿').any(|spinner| status.contains(&format!("1m {spinner} 55s")))
         })
         .await;
-    tokio::time::advance(Duration::from_secs(17)).await;
+    application.advance_time(Duration::from_secs(17)).await;
     application
         .wait_for_screen(|screen| {
             let status = read_bottom_line(screen);
@@ -431,5 +433,4 @@ async fn user_views_response_time() {
                 && read_bottom_line(screen).starts_with("↑920 ↓1k CH0%")
         })
         .await;
-    tokio::time::resume();
 }
