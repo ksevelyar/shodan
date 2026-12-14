@@ -49,17 +49,17 @@ async fn refresh_openai_credentials(body: String) -> (axum::http::StatusCode, Js
     let (status, response) = if body.contains("client_id=invalid-client") {
         (
             axum::http::StatusCode::BAD_REQUEST,
-            include_str!("../fixtures/openai/refresh-error.json"),
+            include_str!("../fixtures/openai/authentication/refresh-error.json"),
         )
     } else if body.contains("grant_type=authorization_code") {
         (
             axum::http::StatusCode::OK,
-            include_str!("../fixtures/openai/login.json"),
+            include_str!("../fixtures/openai/authentication/login.json"),
         )
     } else {
         (
             axum::http::StatusCode::OK,
-            include_str!("../fixtures/openai/refresh.json"),
+            include_str!("../fixtures/openai/authentication/refresh.json"),
         )
     };
     (
@@ -307,7 +307,7 @@ async fn replay_llama_metadata(
 }
 
 async fn replay_openrouter_metadata() -> &'static str {
-    include_str!("../fixtures/list_openrouter_models/openrouter/v1-models/0001.response.json")
+    include_str!("../fixtures/openrouter/models.json")
 }
 
 fn reject_request(server: &ReplayState, failure: String) -> Response {

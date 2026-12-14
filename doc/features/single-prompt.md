@@ -55,5 +55,12 @@
 ### 7. User submits a prompt with an unavailable MCP server
 
 * User submits a prompt with an unavailable MCP server enabled.
-* User sees a connection error and the model's response.
-* Shodan exits successfully.
+* User sees a connection error; the prompt is not sent to the model.
+* Shodan exits with an error.
+
+### 8. User submits a prompt while an MCP server connects
+
+* User submits a prompt with an MCP server enabled while the server is connecting.
+* Shodan waits for the server to connect before sending the prompt.
+* The model receives the server's tools and responds.
+* User sees the final response and Shodan exits successfully.

@@ -111,9 +111,8 @@ async fn user_recovers_from_prematurely_ended_response() {
 
 #[tokio::test(start_paused = true)]
 async fn user_recovers_from_stalled_response() {
-    let response = include_str!(
-        "../../fixtures/user_recovers_from_stalled_response/openai/v1-responses/0001.response.txt"
-    );
+    let response =
+        include_str!("../../fixtures/openai/user_recovers_from_stalled_response/0001.response.txt");
     let thinking_end = response
         .find("event: keepalive")
         .expect("the recording contains keepalives");

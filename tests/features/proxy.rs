@@ -39,7 +39,7 @@ async fn user_connects_to_local_server_while_openai_uses_proxy() {
         .expect("the configuration directory can be created");
     let (address, _requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start()
         .await;
@@ -89,7 +89,7 @@ async fn user_connects_to_llama_through_proxy() {
         .expect("the configuration directory can be created");
     let (address, _requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start()
         .await;
@@ -285,7 +285,7 @@ async fn user_connects_with_existing_configuration() {
         .expect("the configuration directory can be created");
     let (address, _requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start()
         .await;

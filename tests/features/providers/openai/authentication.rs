@@ -105,9 +105,10 @@ async fn user_continues_with_refreshed_credentials() {
     let credential: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&path).expect("the credentials can be read"))
             .expect("the credentials are valid");
-    let recorded: serde_json::Value =
-        serde_json::from_str(include_str!("../../fixtures/openai/refresh.json"))
-            .expect("the recorded response is valid");
+    let recorded: serde_json::Value = serde_json::from_str(include_str!(
+        "../../fixtures/openai/authentication/refresh.json"
+    ))
+    .expect("the recorded response is valid");
     assert_eq!(credential["access"], recorded["access_token"]);
     assert_eq!(credential["refresh"], recorded["refresh_token"]);
     #[cfg(unix)]

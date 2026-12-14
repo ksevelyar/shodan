@@ -11,16 +11,12 @@ use super::super::support::{RecordedProvider, get_tool_output, read_history, rec
 
 static WEB_SERVER: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-const JSON_CALL: &str =
-    include_str!("../fixtures/fetch_json/openai/v1-responses/0001.response.txt");
-const HTML_CALL: &str =
-    include_str!("../fixtures/fetch_html/openai/v1-responses/0001.response.txt");
-const MARKDOWN_CALL: &str =
-    include_str!("../fixtures/fetch_openai/openai/v1-responses/0001.response.txt");
-const IMAGE_CALL: &str =
-    include_str!("../fixtures/fetch_image/openai/v1-responses/0001.response.txt");
+const JSON_CALL: &str = include_str!("../fixtures/openai/fetch_json/0001.response.txt");
+const HTML_CALL: &str = include_str!("../fixtures/openai/fetch_html/0001.response.txt");
+const MARKDOWN_CALL: &str = include_str!("../fixtures/openai/fetch_openai/0001.response.txt");
+const IMAGE_CALL: &str = include_str!("../fixtures/openai/fetch_image/0001.response.txt");
 const UNAVAILABLE_CALL: &str =
-    include_str!("../fixtures/fetch_unavailable/openai/v1-responses/0001.response.txt");
+    include_str!("../fixtures/openai/fetch_unavailable/0001.response.txt");
 
 async fn serve(content_type: &'static str, content: Vec<u8>) -> tokio::task::JoinHandle<()> {
     let router = Router::new().fallback(get(move || {
@@ -89,12 +85,12 @@ async fn proxy() -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
 }
 
 fn saved_path(result: &str) -> &std::path::Path {
-    let path = result
-        .strip_prefix("Saved complete response to ")
-        .or_else(|| result.strip_prefix("Overwrote "))
+    let (path, description) = result
+        .strip_prefix("The complete response was saved to `")
         .expect("the result identifies the saved response")
-        .strip_suffix(". Consider using grep or read.")
-        .expect("the result suggests tools for the saved response");
+        .split_once('`')
+        .expect("the saved response path is quoted");
+    assert!(description.ends_with(". Use `read` or `grep` to inspect it."));
     std::path::Path::new(path)
 }
 
@@ -105,7 +101,7 @@ async fn user_fetches_json() {
     let (provider_address, mut requests) = RecordedProvider::build_openai()
         .with_response(JSON_CALL)
         .with_response(include_str!(
-            "../fixtures/fetch_json/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/fetch_json/0002.response.txt"
         ))
         .start()
         .await;
@@ -145,7 +141,7 @@ async fn user_fetches_html() {
     let (provider_address, mut requests) = RecordedProvider::build_openai()
         .with_response(HTML_CALL)
         .with_response(include_str!(
-            "../fixtures/fetch_html/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/fetch_html/0002.response.txt"
         ))
         .start()
         .await;
@@ -179,16 +175,16 @@ async fn user_fetches_html() {
 #[tokio::test]
 async fn user_fetches_large_markdown_document() {
     let _guard = WEB_SERVER.lock().await;
-    let content = include_str!("../fixtures/fetch_openai/text.md");
+    let content = include_str!("../fixtures/assets/text.md");
     let server = serve("text/markdown; charset=utf-8", content.as_bytes().to_vec()).await;
     let (address, proxy_task) = proxy().await;
     let (provider_address, mut requests) = RecordedProvider::build_openai()
         .with_response(MARKDOWN_CALL)
         .with_response(include_str!(
-            "../fixtures/fetch_openai/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/fetch_openai/0002.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/fetch_openai/openai/v1-responses/0003.response.txt"
+            "../fixtures/openai/fetch_openai/0003.response.txt"
         ))
         .start()
         .await;
@@ -245,15 +241,15 @@ async fn user_fetches_large_markdown_document() {
 #[tokio::test]
 async fn user_fetches_image() {
     let _guard = WEB_SERVER.lock().await;
-    let image = include_bytes!("../fixtures/describe_image/molecule.png").to_vec();
+    let image = include_bytes!("../fixtures/assets/molecule.png").to_vec();
     let server = serve("image/png", image).await;
     let (provider_address, mut requests) = RecordedProvider::build_openai()
         .with_response(IMAGE_CALL)
         .with_response(include_str!(
-            "../fixtures/fetch_image/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/fetch_image/0002.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/fetch_image/openai/v1-responses/0003.response.txt"
+            "../fixtures/openai/fetch_image/0003.response.txt"
         ))
         .start()
         .await;
@@ -307,7 +303,7 @@ async fn user_fetches_unavailable_webpage() {
     let (provider_address, mut requests) = RecordedProvider::build_openai()
         .with_response(UNAVAILABLE_CALL)
         .with_response(include_str!(
-            "../fixtures/fetch_unavailable/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/fetch_unavailable/0002.response.txt"
         ))
         .start()
         .await;
@@ -351,10 +347,10 @@ async fn user_fetches_forbidden_webpage() {
     });
     let (address, mut provider) = RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/fetch_forbidden/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/fetch_forbidden/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/fetch_forbidden/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/fetch_forbidden/0002.response.txt"
         ))
         .start()
         .await;
@@ -386,10 +382,10 @@ async fn user_fetches_large_json() {
     let server = serve("application/json", content.as_bytes().to_vec()).await;
     let (address, mut provider) = RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/fetch_large_json/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/fetch_large_json/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/fetch_large_json/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/fetch_large_json/0002.response.txt"
         ))
         .start()
         .await;
@@ -427,10 +423,10 @@ async fn user_fetches_response_exceeding_download_limit() {
     let server = serve("text/plain", vec![b'a'; 20 * 1024 * 1024 + 1]).await;
     let (address, mut provider) = RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/fetch_download_limit/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/fetch_download_limit/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/fetch_download_limit/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/fetch_download_limit/0002.response.txt"
         ))
         .start()
         .await;
@@ -466,10 +462,10 @@ async fn user_fetches_response_over_existing_file() {
     let server = serve("application/octet-stream", b"new content".to_vec()).await;
     let (address, mut provider) = RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/fetch_overwrite/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/fetch_overwrite/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/fetch_overwrite/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/fetch_overwrite/0002.response.txt"
         ))
         .start()
         .await;
@@ -487,7 +483,10 @@ async fn user_fetches_response_over_existing_file() {
     let result = get_tool_output(&request, "fetch")
         .as_str()
         .expect("the result is text");
-    assert!(result.contains("Overwrote /tmp/shodan/127-0-0-1-overwrite"));
+    assert_eq!(
+        result,
+        "The complete response was saved to `/tmp/shodan/127-0-0-1-overwrite`, replacing the existing file. Use `read` or `grep` to inspect it."
+    );
     assert_eq!(
         std::fs::read_to_string(path).expect("the file is readable"),
         "new content"

@@ -48,10 +48,10 @@ fn assert_command_and_result_are_visible(screen: &ratatui::buffer::Buffer) {
 async fn user_reads_full_command_output() {
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/read_full_command_output/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/read_full_command_output/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/read_full_command_output/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/read_full_command_output/0002.response.txt"
         ))
         .start()
         .await;
@@ -100,10 +100,10 @@ async fn user_reads_full_command_output() {
 async fn user_reads_end_of_long_command_output() {
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/read_end_of_long_command_output/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/read_end_of_long_command_output/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/read_end_of_long_command_output/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/read_end_of_long_command_output/0002.response.txt"
         ))
         .start()
         .await;
@@ -159,10 +159,10 @@ async fn user_reads_end_of_long_command_output() {
 async fn user_runs_command() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/run_command/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/run_command/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/run_command/llama/v1-responses/0002.response.txt"
+            "../fixtures/llama/run_command/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -247,10 +247,10 @@ async fn user_runs_command() {
 async fn user_reads_colored_output_from_failed_command() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/is_informed_when_command_fails/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/is_informed_when_command_fails/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/is_informed_when_command_fails/llama/v1-responses/0002.response.txt"
+            "../fixtures/llama/is_informed_when_command_fails/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -316,10 +316,10 @@ async fn user_reads_colored_output_from_failed_command() {
 async fn user_reads_colored_unicode_command_output() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/run_command/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/run_command/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/run_command/llama/v1-responses/0002.response.txt"
+            "../fixtures/llama/run_command/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -413,10 +413,10 @@ fn assert_failed_command_style(screen: &ratatui::buffer::Buffer, command_row: u1
 async fn user_is_informed_when_command_fails() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/is_informed_when_command_fails/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/is_informed_when_command_fails/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/is_informed_when_command_fails/llama/v1-responses/0002.response.txt"
+            "../fixtures/llama/is_informed_when_command_fails/0002.response.txt"
         ))
         .start_paused()
         .await;

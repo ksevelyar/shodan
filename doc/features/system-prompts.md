@@ -163,3 +163,9 @@ See [system prompt validation](system-prompts/validation.md) for configuration a
 * User types a draft in a session with a selected prompt.
 * User presses an unassigned hotkey and sends the draft.
 * The model receives the draft with the selected prompt.
+
+### 22. User sees rendered system prompt and message
+
+* User starts a session with a formatted, long system prompt.
+* User sees the formatted prompt and sends a message.
+* User sees the message in the conversation.

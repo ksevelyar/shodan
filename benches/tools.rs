@@ -22,14 +22,14 @@ fn benchmark_image_read(criterion: &mut Criterion) {
                 let mut elapsed = Duration::ZERO;
                 for _ in 0..iterations {
                     let (address, mut requests) = RecordedProvider::build_openai()
-                        .with_response(include_str!("../tests/features/fixtures/ask_model_to_read_image_with_large_dimensions/openai/v1-responses/0001.response.txt"))
-                        .with_response(include_str!("../tests/features/fixtures/ask_model_to_read_image_with_large_dimensions/openai/v1-responses/0002.response.txt"))
+                        .with_response(include_str!("../tests/features/fixtures/openai/ask_model_to_read_image_with_large_dimensions/0001.response.txt"))
+                        .with_response(include_str!("../tests/features/fixtures/openai/ask_model_to_read_image_with_large_dimensions/0002.response.txt"))
                         .start_paused().await;
                     support::build_app_snapshot(home.path()).build_openai(&address).write().expect("the benchmark snapshot can be written");
                     let application = support::build_test_app(home.path())
                         .with_arguments(&["--tools", "read"])
                         .run();
-                    application.send_message("Read tests/features/fixtures/akira_blockout/akira.png using the read tool and describe the image in one word.");
+                    application.send_message("Read tests/features/fixtures/assets/akira.png using the read tool and describe the image in one word.");
                     let mut first_request = receive_request(&mut requests).await;
                     let started = Instant::now();
                     send_response(&mut first_request).await;

@@ -188,7 +188,7 @@ async fn user_starts_shodan_for_first_time() {
 async fn user_chats_with_inkling_at_its_configured_thinking_level() {
     let (address, mut requests) = super::support::RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;

@@ -1,0 +1,153 @@
+event: response.created
+data: {"type":"response.created","response":{"id":"resp_NqMtpDUrEcJrlFMPzvLvcLMaSiHv3gpw","object":"response","status":"in_progress"}}
+
+event: response.in_progress
+data: {"type":"response.in_progress","response":{"id":"resp_NqMtpDUrEcJrlFMPzvLvcLMaSiHv3gpw","object":"response","status":"in_progress"}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":0,"item":{"id":"rs_pM5MUcbe3k80DuKd9UHnzTitE7CoSTSg","summary":[],"type":"reasoning","content":[],"encrypted_content":"","status":"in_progress"}}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"The","item_id":"rs_pM5MUcbe3k80DuKd9UHnzTitE7CoSTSg"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" user","item_id":"rs_pM5MUcbe3k80DuKd9UHnzTitE7CoSTSg"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" wants","item_id":"rs_pM5MUcbe3k80DuKd9UHnzTitE7CoSTSg"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" me","item_id":"rs_pM5MUcbe3k80DuKd9UHnzTitE7CoSTSg"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" to","item_id":"rs_pM5MUcbe3k80DuKd9UHnzTitE7CoSTSg"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" read","item_id":"rs_pM5MUcbe3k80DuKd9UHnzTitE7CoSTSg"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" a","item_id":"rs_pM5MUcbe3k80DuKd9UHnzTitE7CoSTSg"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" file","item_id":"rs_pM5MUcbe3k80DuKd9UHnzTitE7CoSTSg"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" and","item_id":"rs_pM5MUcbe3k80DuKd9UHnzTitE7CoSTSg"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" report","item_id":"rs_pM5MUcbe3k80DuKd9UHnzTitE7CoSTSg"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" exact","item_id":"rs_pM5MUcbe3k80DuKd9UHnzTitE7CoSTSg"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" contents","item_id":"rs_pM5MUcbe3k80DuKd9UHnzTitE7CoSTSg"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_pM5MUcbe3k80DuKd9UHnzTitE7CoSTSg"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" Use","item_id":"rs_pM5MUcbe3k80DuKd9UHnzTitE7CoSTSg"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" read","item_id":"rs_pM5MUcbe3k80DuKd9UHnzTitE7CoSTSg"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" tool","item_id":"rs_pM5MUcbe3k80DuKd9UHnzTitE7CoSTSg"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_pM5MUcbe3k80DuKd9UHnzTitE7CoSTSg"}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":1,"item":{"id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","arguments":"","call_id":"call_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","name":"read","type":"function_call","status":"in_progress"}}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"{","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"\"","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"path","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"\"","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":":","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"\"","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"tests/features/fixtures/assets/workspace/project/greeting.txt","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"\"","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"}","item_id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","output_index":1}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","output_index":0,"item":{"id":"rs_pM5MUcbe3k80DuKd9UHnzTitE7CoSTSg","summary":[],"type":"reasoning","content":[{"text":"The user wants me to read a file and report exact contents. Use read tool.","type":"reasoning_text"}],"encrypted_content":""}}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","output_index":1,"item":{"id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","type":"function_call","status":"completed","arguments":"{\"path\":\"tests/features/fixtures/assets/workspace/project/greeting.txt\"}","call_id":"call_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","name":"read"}}
+
+event: response.completed
+data: {"type":"response.completed","response":{"id":"resp_NqMtpDUrEcJrlFMPzvLvcLMaSiHv3gpw","object":"response","created_at":1797207248,"status":"completed","model":"Inkling-2-Mini-UD-IQ3_XXS","output":[{"id":"rs_pM5MUcbe3k80DuKd9UHnzTitE7CoSTSg","summary":[],"type":"reasoning","content":[{"text":"The user wants me to read a file and report exact contents. Use read tool.","type":"reasoning_text"}],"encrypted_content":""},{"id":"fc_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","type":"function_call","status":"completed","arguments":"{\"path\":\"tests/features/fixtures/assets/workspace/project/greeting.txt\"}","call_id":"call_vhRW97166PJLf9JkhU7d1Y9GDU38Gq0r","name":"read"}],"usage":{"input_tokens":282,"output_tokens":66,"total_tokens":348,"input_tokens_details":{"cached_tokens":0}}},"timings":{"cache_n":0,"prompt_n":282,"prompt_ms":4258.296,"prompt_per_token_ms":15.100340425531916,"prompt_per_second":66.22367256761859,"predicted_n":66,"predicted_ms":2128.394,"predicted_per_token_ms":32.74452307692307,"predicted_per_second":30.539458389753026}}
+

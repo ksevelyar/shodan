@@ -156,7 +156,7 @@ async fn user_selects_prompt_from_hotkey_help() {
 async fn user_scrolls_long_hotkey_table() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -208,7 +208,7 @@ async fn user_uses_help_and_backspace_in_terminal() {
 
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -280,7 +280,7 @@ async fn user_uses_help_and_backspace_in_terminal() {
 async fn user_receives_response_while_reading_help() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;

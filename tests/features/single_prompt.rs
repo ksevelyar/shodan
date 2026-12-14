@@ -42,12 +42,8 @@ async fn collect_output(process: Child) -> std::process::Output {
 #[tokio::test]
 async fn user_submits_prompt() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!(
-            "fixtures/read_file/llama/v1-responses/0001.response.txt"
-        ))
-        .with_response(include_str!(
-            "fixtures/read_file/llama/v1-responses/0002.response.txt"
-        ))
+        .with_response(include_str!("fixtures/llama/read_file/0001.response.txt"))
+        .with_response(include_str!("fixtures/llama/read_file/0002.response.txt"))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -69,7 +65,7 @@ async fn user_submits_prompt() {
         }))
         .write()
         .expect("the application snapshot can be written");
-    let prompt = "Read tests/features/fixtures/tools/user_reads_file/greeting.txt using the read tool and show its exact contents.";
+    let prompt = "Read tests/features/fixtures/assets/workspace/project/greeting.txt using the read tool and show its exact contents.";
     let process = start_shodan(home.path(), &["--tools", "read", "--prompt", prompt]);
     let mut first_request = receive_request(&mut requests).await;
     crate::features::support::send_response(&mut first_request).await;
@@ -100,7 +96,7 @@ async fn user_submits_prompt() {
 async fn user_submits_prompt_with_state_directory_and_no_home() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -134,7 +130,7 @@ async fn user_submits_prompt_with_state_directory_and_no_home() {
 async fn user_submits_prompt_with_unavailable_mcp_server() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start()
         .await;
@@ -163,10 +159,79 @@ async fn user_submits_prompt_with_unavailable_mcp_server() {
 }
 
 #[tokio::test]
+async fn user_submits_prompt_while_mcp_server_connects() {
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!(
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
+        ))
+        .start_paused()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_llama(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let gate = home.path().join("release");
+    let server = super::support::MockedMcp::new(std::path::Path::new(
+        super::support::BLENDER_TOOLS_TRANSCRIPT,
+    ));
+    let mut command = server.command();
+    command.push(gate.display().to_string());
+    super::support::configure_blender_server(home.path(), command);
+    let process = start_shodan(
+        home.path(),
+        &[
+            "--system-prompt",
+            "blank",
+            "--tools",
+            "",
+            "--mcp",
+            "blender",
+            "--prompt",
+            "Hello",
+        ],
+    );
+    let pid_path = gate.with_extension("pid");
+    timeout(Duration::from_secs(5), async {
+        while !pid_path.exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the MCP server starts");
+    assert!(
+        timeout(Duration::from_millis(100), requests.recv())
+            .await
+            .is_err()
+    );
+    std::fs::write(&gate, "ready").expect("connection can be released");
+    let mut request = receive_request(&mut requests).await;
+    assert!(
+        request.body["tools"]
+            .as_array()
+            .expect("tools exist")
+            .iter()
+            .any(|tool| {
+                tool["name"]
+                    .as_str()
+                    .is_some_and(|name| name.starts_with("blender_"))
+            })
+    );
+    super::support::send_response(&mut request).await;
+    let output = collect_output(process).await;
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_ne!(output.stdout, [] as [u8; 0]);
+}
+
+#[tokio::test]
 async fn user_selects_provider_and_model() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -308,7 +373,7 @@ async fn user_combines_prompt_with_login() {
 async fn user_records_prompt() {
     let (address, _requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start()
         .await;

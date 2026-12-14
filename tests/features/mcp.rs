@@ -4,14 +4,13 @@ use super::support::{
 use crate::features::support::{build_app_snapshot, build_test_app};
 use std::path::Path;
 
-const PROMPT: &str = "Create a low-poly blockout of the character in `tests/features/fixtures/akira_blockout/akira.png` using three colors.\n\nWhen finished, save the model as a `.blend` file and a preview as a `.png` file in `/tmp/shodan/`. Focus Blender on the character’s silhouette, show me the Blender viewport as a PNG limited to 256 KiB, and report both file paths. Do not apply the size limit to the saved preview file.";
-const TRANSCRIPT: &str =
-    "tests/features/fixtures/akira_blockout/mcp/blender/character_blockout.jsonl";
+const PROMPT: &str = "Create a low-poly blockout of the character in `tests/features/fixtures/assets/akira.png` using three colors.\n\nWhen finished, save the model as a `.blend` file and a preview as a `.png` file in `/tmp/shodan/`. Focus Blender on the character’s silhouette, show me the Blender viewport as a PNG limited to 256 KiB, and report both file paths. Do not apply the size limit to the saved preview file.";
+const TRANSCRIPT: &str = "tests/features/fixtures/openai/akira_blockout/mcp-blender.jsonl";
 const RESPONSES: [&str; 4] = [
-    include_str!("fixtures/akira_blockout/openai/v1-responses/0001.response.txt"),
-    include_str!("fixtures/akira_blockout/openai/v1-responses/0002.response.txt"),
-    include_str!("fixtures/akira_blockout/openai/v1-responses/0003.response.txt"),
-    include_str!("fixtures/akira_blockout/openai/v1-responses/0004.response.txt"),
+    include_str!("fixtures/openai/akira_blockout/0001.response.txt"),
+    include_str!("fixtures/openai/akira_blockout/0002.response.txt"),
+    include_str!("fixtures/openai/akira_blockout/0003.response.txt"),
+    include_str!("fixtures/openai/akira_blockout/0004.response.txt"),
 ];
 
 fn get_blender_transcript() -> std::path::PathBuf {
@@ -63,7 +62,7 @@ async fn user_creates_character_blockout_from_reference_image() {
             .any(|item| item["type"] == "function_call" && item["name"] == "read")
     );
     application
-        .wait_for_screen(|screen| read_history(screen).contains("akira_blockout/akira.png"))
+        .wait_for_screen(|screen| read_history(screen).contains("assets/akira.png"))
         .await;
     crate::features::support::send_response(&mut request).await;
 
@@ -134,8 +133,8 @@ async fn user_records_mcp_interactions() {
     build_app_snapshot(home.path())
         .build_openai(&address)
         .build_file(
-            "tests/features/fixtures/akira_blockout/akira.png",
-            include_bytes!("fixtures/akira_blockout/akira.png"),
+            "tests/features/fixtures/assets/akira.png",
+            include_bytes!("fixtures/assets/akira.png"),
         )
         .write()
         .expect("the application snapshot can be written");
@@ -249,10 +248,10 @@ async fn wait_for_process_exit(pid: &str) {
 async fn user_switches_to_prompt_while_mcp_server_connects() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -352,7 +351,7 @@ async fn user_switches_to_prompt_while_mcp_server_connects() {
 async fn user_reconnects_after_mcp_connection_fails() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -396,7 +395,7 @@ async fn user_reconnects_after_mcp_connection_fails() {
 async fn user_reconnects_to_mcp_server_with_prompt_hotkey() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -426,7 +425,7 @@ async fn user_reconnects_to_mcp_server_with_prompt_hotkey() {
 async fn user_starts_with_mcp_enabled_prompt() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;

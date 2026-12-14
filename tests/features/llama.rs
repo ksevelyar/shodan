@@ -10,7 +10,7 @@ use super::support::{
 async fn user_connects_to_configured_server() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/connect_to_configured_server/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/connect_to_configured_server/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -46,15 +46,9 @@ async fn user_connects_to_configured_server() {
 #[tokio::test]
 async fn user_resumes_conversation_with_tool_result() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!(
-            "fixtures/resume_conversation_with_tool_result/llama/v1-responses/0001.response.txt"
-        ))
-        .with_response(include_str!(
-            "fixtures/resume_conversation_with_tool_result/llama/v1-responses/0002.response.txt"
-        ))
-        .with_response(include_str!(
-            "fixtures/resume_conversation_with_tool_result/llama/v1-responses/0003.response.txt"
-        ))
+        .with_response(include_str!("fixtures/llama/read_file/0001.response.txt"))
+        .with_response(include_str!("fixtures/llama/read_file/0002.response.txt"))
+        .with_response(include_str!("fixtures/llama/read_file/0003.response.txt"))
         .start()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -68,7 +62,7 @@ async fn user_resumes_conversation_with_tool_result() {
             "--tools",
             "read",
             "--prompt",
-            "Use read to open tests/features/fixtures/tools/user_reads_file/greeting.txt and report its exact contents.",
+            "Use read to open tests/features/fixtures/assets/workspace/project/greeting.txt and report its exact contents.",
         ])
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -129,10 +123,10 @@ async fn user_resumes_conversation_with_tool_result() {
 async fn user_aborts_running_command() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/abort_running_command/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/abort_running_command/0001.response.txt"
         ))
         .with_response(include_str!(
-            "fixtures/abort_running_command/llama/v1-responses/0002.response.txt"
+            "fixtures/llama/abort_running_command/0002.response.txt"
         ))
         .start()
         .await;

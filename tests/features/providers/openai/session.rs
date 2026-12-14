@@ -16,7 +16,7 @@ async fn user_views_openai_context_usage_after_restoring_session_and_switching_m
         .build_openai(&address)
         .build_file(
             session,
-            include_str!("../../fixtures/sessions/user_restores_openai_context_usage.jsonl"),
+            include_str!("../../fixtures/openai/session-openai-context-usage.jsonl"),
         )
         .write()
         .expect("the application snapshot can be written");
@@ -126,8 +126,7 @@ async fn user_continues_openai_conversation_with_tool() {
 
 #[tokio::test]
 async fn user_aborts_running_command() {
-    let recording =
-        include_str!("../../fixtures/openai/session/user_aborts_running_command/response-1.txt");
+    let recording = include_str!("../../fixtures/openai/abort_running_command/response-1.txt");
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(recording)
         .with_response(include_str!("../../fixtures/openai/chat.txt"))
