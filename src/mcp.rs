@@ -75,7 +75,7 @@ impl Servers {
     pub(crate) fn set_recording_directory(
         &self,
         directory: &std::path::Path,
-        event_sender: &crate::events::EventSender,
+        event_sender: &crate::application::EventSender,
     ) -> Result<(), ApplicationError> {
         let recordings = self
             .connections
@@ -99,7 +99,7 @@ impl Servers {
         configured_servers: &BTreeMap<String, crate::settings::McpServer>,
         builtin_tools: &[String],
         recording_directory: Option<&std::path::Path>,
-        event_sender: crate::events::EventSender,
+        event_sender: crate::application::EventSender,
     ) -> Result<Self, ApplicationError> {
         let mut servers = Self::default();
         for name in names {
@@ -215,7 +215,7 @@ impl Connection {
         command: &[String],
         server_name: &str,
         recording_directory: Option<&std::path::Path>,
-        event_sender: crate::events::EventSender,
+        event_sender: crate::application::EventSender,
     ) -> Result<Arc<Self>, ApplicationError> {
         let recording = Arc::new(Mutex::new(if let Some(directory) = recording_directory {
             Some(Recording::create(directory, server_name, event_sender)?)

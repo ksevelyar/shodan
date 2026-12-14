@@ -1,5 +1,4 @@
 use crate::features::support::{build_app_snapshot, build_test_app};
-use shdn::settings::build_settings;
 
 use super::super::super::support::{LOGIN_PORT, RecordedProvider, read_bottom_line, read_history};
 
@@ -17,14 +16,16 @@ async fn user_combines_login_with_session() {
         ["login", "openai", "--session", "0"],
         ["--session", "0", "login", "openai"],
     ] {
-        let error = build_settings(home.path().to_owned(), arguments.map(str::to_owned))
-            .err()
-            .expect("login and session cannot be combined");
-        assert!(
-            error
-                .to_string()
-                .contains("login cannot be combined with --session")
-        );
+        let output = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
+            .arg("--state")
+            .arg(home.path().join(".shodan"))
+            .args(arguments)
+            .output()
+            .await
+            .expect("Shodan starts");
+        assert!(!output.status.success());
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(error.contains("login cannot be combined with --session"));
     }
 }
 
@@ -177,15 +178,16 @@ async fn user_starts_openai_login_again() {
     let _login_port = LOGIN_PORT.lock().await;
     let home_directory = std::env::temp_dir().join(format!("shodan-home-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&home_directory).expect("the home directory can be created");
-    build_settings(
-        home_directory.clone(),
-        ["login", "openai"].map(str::to_owned),
-    )
-    .expect("the settings can be built");
+    let original_settings = serde_json::json!({
+        "default_provider": "llama",
+        "providers": {"llama": {"address": "http://127.0.0.1:8080", "default_model": "model", "models": [{"name": "model"}]}},
+        "clipboard_command": ["true"]
+    });
+    build_app_snapshot(&home_directory)
+        .build_configuration(original_settings.clone())
+        .write()
+        .expect("the application snapshot can be written");
     let path = home_directory.join(".shodan/settings.json");
-    let original_settings: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(&path).expect("the settings can be read"))
-            .expect("the settings are valid JSON");
     let mut identifiers = Vec::new();
     for _ in 0..2 {
         let mut application = build_test_app(&home_directory)

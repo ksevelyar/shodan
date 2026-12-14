@@ -361,18 +361,23 @@ async fn user_reads_part_of_file() {
 
 #[tokio::test]
 async fn user_scrolls_through_file_read_and_aborts_response() {
-    let response = include_str!(
-        "../fixtures/ask_model_to_write_technical_debt_plan/openai/v1-responses/0006.response.txt"
-    );
-    let ends: Vec<_> = response
-        .match_indices("\n\n")
-        .map(|(index, _)| index + 2)
+    let response =
+        include_str!("../fixtures/read_source_file/openai/v1-responses/0002.response.txt");
+    let text_deltas: Vec<_> = response
+        .match_indices("event: response.output_text.delta")
+        .map(|(index, _)| index)
         .collect();
-    let (first_end, second_end, third_end) = (ends[15], ends[45], ends[85]);
+    let (first_end, second_end, third_end) = (text_deltas[3], text_deltas[25], text_deltas[45]);
     let (address, mut requests) = RecordedProvider::build_openai()
-        .with_response(include_str!("../fixtures/ask_model_to_write_technical_debt_plan/openai/v1-responses/0003.response.txt"))
-        .with_partial_response(response, [0..first_end, first_end..second_end, second_end..third_end])
-        .start_paused().await;
+        .with_response(include_str!(
+            "../fixtures/read_source_file/openai/v1-responses/0001.response.txt"
+        ))
+        .with_partial_response(
+            response,
+            [0..first_end, first_end..second_end, second_end..third_end],
+        )
+        .start_paused()
+        .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
         .build_openai(&address)
@@ -380,29 +385,20 @@ async fn user_scrolls_through_file_read_and_aborts_response() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path())
         .with_arguments(&["--tools", "read"])
-        .build_clipboard_command(vec!["true".to_owned()])
+        .with_terminal_size(100, 12)
         .run();
-    application.send_message("what do you think is biggest tech debt? write plan with all details");
+    let path = "tests/features/fixtures/tools/user_reads_source_file/fibonacci.rs";
+    application.send_message(&format!(
+        "Read {path} using the read tool and show its contents."
+    ));
     let mut request = receive_request(&mut requests).await;
     crate::features::support::send_response(&mut request).await;
     let mut request = receive_request(&mut requests).await;
     crate::features::support::send_response(&mut request).await;
-    application
-        .wait_for_screen(|screen| read_history(screen).contains("Biggest technical debt"))
-        .await;
-    application.click_read("src/events.rs").await;
-    let screen = application
-        .wait_for_screen(|screen| read_history(screen).contains("connect_mcp_servers(application)"))
-        .await;
-    let history = read_history(&screen);
-    application.press_key(crossterm::event::KeyCode::PageUp);
-    application.press_key(crossterm::event::KeyCode::PageUp);
+    application.click_read(path).await;
     application.press_key(crossterm::event::KeyCode::PageUp);
     let screen = application
-        .wait_for_screen(|screen| {
-            let current_history = read_history(screen);
-            current_history != history && current_history.contains("tokio::select!")
-        })
+        .wait_for_screen(|screen| read_history(screen).contains("fn fibonacci"))
         .await;
     let anchored_history = read_history(&screen);
     crate::features::support::send_response(&mut request).await;
@@ -413,15 +409,13 @@ async fn user_scrolls_through_file_read_and_aborts_response() {
     assert_eq!(read_history(&screen), anchored_history);
     application.press_control_end();
     application
-        .wait_for_screen(|screen| read_history(screen).contains("Biggest technical debt"))
+        .wait_for_screen(|screen| read_history(screen).contains("let mut previous"))
         .await;
     crate::features::support::send_response(&mut request).await;
     application
-        .wait_for_screen(|screen| read_history(screen).contains("synchronized"))
+        .wait_for_screen(|screen| read_history(screen).contains("for _ in"))
         .await;
     application.press_key(crossterm::event::KeyCode::Esc);
-    application.press_key(crossterm::event::KeyCode::PageDown);
-    application.press_key(crossterm::event::KeyCode::PageDown);
     application
         .wait_for_screen(|screen| read_history(screen).contains("Request was aborted"))
         .await;

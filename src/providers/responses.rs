@@ -6,7 +6,7 @@ use tokio::time::{Duration, Instant, timeout_at};
 
 use super::ProviderError;
 use crate::{
-    events::{Event, EventSender},
+    application::{Event, EventSender},
     sessions::Message,
     tools::{ResultPart, ToolCall},
 };

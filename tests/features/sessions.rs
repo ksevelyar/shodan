@@ -3,7 +3,6 @@ mod model_selection;
 
 use super::support::{RecordedProvider, read_bottom_line, read_screen, receive_request};
 use crossterm::event::KeyCode;
-use shdn::settings::build_settings;
 
 #[tokio::test]
 async fn user_resumes_session_with_mcp_image_result() {
@@ -470,13 +469,16 @@ async fn user_selects_unavailable_session() {
         .build_configuration(serde_json::json!({"default_provider":"llama", "providers":{"llama":{"address":address, "default_model":"model", "models":[{"name":"model"}]}}}))
         .write()
         .expect("the application snapshot can be written");
-    let error = build_settings(
-        home.path().to_owned(),
-        vec!["--session".to_owned(), "8".to_owned()],
-    )
-    .err()
-    .expect("the unavailable session returns an error");
-    assert!(error.to_string().contains("session 8"));
+    let output = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
+        .arg("--state")
+        .arg(home.path().join(".shodan"))
+        .args(["--session", "8"])
+        .output()
+        .await
+        .expect("Shodan starts");
+    assert!(!output.status.success());
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(error.contains("session 8"));
 }
 
 #[tokio::test]

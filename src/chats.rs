@@ -3,8 +3,8 @@ use std::collections::VecDeque;
 use tokio::time::Instant;
 
 use crate::{
+    application::Event,
     application::{Application, ApplicationError},
-    events::Event,
     providers,
     sessions::Message,
     settings::Mode,

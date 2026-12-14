@@ -1,5 +1,4 @@
 use crate::features::support::{build_app_snapshot, build_test_app};
-use shdn::settings::build_settings;
 
 use super::support::read_bottom_line;
 
@@ -66,22 +65,32 @@ fn user_views_command_line_help() {
 }
 
 #[test]
+fn user_views_help_without_home_directory() {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
+        .env_remove("HOME")
+        .arg("--help")
+        .output()
+        .expect("Shodan starts");
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Usage: shdn"));
+}
+
+#[test]
 fn user_starts_with_invalid_configuration() {
     let home_directory = std::env::temp_dir().join(format!("shodan-home-{}", uuid::Uuid::new_v4()));
     let directory = home_directory.join(".shodan");
     std::fs::create_dir_all(&directory).expect("the settings directory can be created");
     std::fs::write(directory.join("settings.json"), "invalid JSON")
         .expect("the settings can be written");
-    let result = build_settings(home_directory.clone(), Vec::new());
-    let Err(error) = result else {
-        panic!("invalid settings must fail");
-    };
-    assert!(matches!(
-        error,
-        shdn::application::ApplicationError::Configuration(_)
-    ));
-    assert!(error.to_string().starts_with("configuration: "));
-    assert!(error.to_string().contains("settings.json"));
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
+        .arg("--state")
+        .arg(home_directory.join(".shodan"))
+        .output()
+        .expect("Shodan starts");
+    assert!(!output.status.success());
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(error.contains("Configuration"));
+    assert!(error.contains("settings.json"));
     std::fs::remove_dir_all(home_directory).expect("the home directory can be removed");
 }
 
@@ -237,10 +246,13 @@ fn user_starts_with_invalid_model_hotkey() {
             }))
             .write()
             .expect("the application snapshot can be written");
-        let Err(error) = build_settings(home.path().to_owned(), Vec::new()) else {
-            panic!("invalid hotkey must fail");
-        };
-        let error = error.to_string();
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
+            .arg("--state")
+            .arg(home.path().join(".shodan"))
+            .output()
+            .expect("Shodan starts");
+        assert!(!output.status.success());
+        let error = String::from_utf8_lossy(&output.stderr);
         assert!(
             error.contains("llama/model") && error.contains("hotkey"),
             "{error}"
@@ -271,10 +283,13 @@ fn user_starts_with_duplicated_model_hotkey() {
         }))
         .write()
         .expect("the application snapshot can be written");
-    let Err(error) = build_settings(home.path().to_owned(), Vec::new()) else {
-        panic!("duplicate hotkey must fail");
-    };
-    let error = error.to_string();
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
+        .arg("--state")
+        .arg(home.path().join(".shodan"))
+        .output()
+        .expect("Shodan starts");
+    assert!(!output.status.success());
+    let error = String::from_utf8_lossy(&output.stderr);
     assert!(
         error.contains("ctrl+1")
             && error.contains("llama/local")
@@ -294,10 +309,13 @@ fn user_starts_with_hotkey_assigned_to_model_and_prompt() {
         .build_file(".shodan/system-prompts/blender.md", "---\nhotkey: alt+b\ntools: []\nmcp_servers: []\n---\n")
         .write()
         .expect("the application snapshot can be written");
-    let Err(error) = build_settings(home.path().to_owned(), Vec::new()) else {
-        panic!("duplicate hotkey must fail");
-    };
-    let error = error.to_string();
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
+        .arg("--state")
+        .arg(home.path().join(".shodan"))
+        .output()
+        .expect("Shodan starts");
+    assert!(!output.status.success());
+    let error = String::from_utf8_lossy(&output.stderr);
     assert!(
         error.contains("alt+b") && error.contains("llama/model") && error.contains("blender"),
         "{error}"
@@ -314,10 +332,13 @@ fn user_assigns_hotkey_reserved_for_exit() {
         }))
         .write()
         .expect("the application snapshot can be written");
-    let Err(error) = build_settings(home.path().to_owned(), Vec::new()) else {
-        panic!("reserved hotkey must fail");
-    };
-    let error = error.to_string();
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
+        .arg("--state")
+        .arg(home.path().join(".shodan"))
+        .output()
+        .expect("Shodan starts");
+    assert!(!output.status.success());
+    let error = String::from_utf8_lossy(&output.stderr);
     assert!(
         error.contains("reserved")
             && error.contains("ctrl+c")
@@ -337,10 +358,13 @@ fn user_assigns_hotkey_reserved_for_help() {
         }))
         .write()
         .expect("the application snapshot can be written");
-    let Err(error) = build_settings(home.path().to_owned(), Vec::new()) else {
-        panic!("reserved hotkey must fail");
-    };
-    let error = error.to_string();
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
+        .arg("--state")
+        .arg(home.path().join(".shodan"))
+        .output()
+        .expect("Shodan starts");
+    assert!(!output.status.success());
+    let error = String::from_utf8_lossy(&output.stderr);
     assert!(
         error.contains("reserved") && error.contains("ctrl+h") && error.contains("Toggle help"),
         "{error}"

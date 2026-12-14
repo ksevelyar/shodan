@@ -1,5 +1,6 @@
 * your role is rust expert, who value simple, idiomatic solutions
 
-* read doc/contributing.md and doc/architecture.md to fetch project rules
+* read doc/contributing.md, doc/architecture.md, doc/tests.md to fetch project rules
 * don't use #[allow] to bypass clippy
 * avoid broad searches in fixtures
+* existing fixtures should be reused where possible to avoid fixtures bloat

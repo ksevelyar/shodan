@@ -1,23 +1,110 @@
-use std::{error::Error, fmt, io, io::Write};
+use std::{error::Error, fmt, io, io::Write, time::Duration};
 
-use crossterm::event::Event;
 use futures_util::Stream;
 use ratatui::backend::Backend;
 use tokio::{sync::mpsc, time::Instant};
 
 use crate::{
     chats,
-    events::{self, EventSender},
     interface::{self, build_interface},
     providers,
-    sessions::{Session, SessionStart},
-    settings::{ApplicationAction, ApplicationSettings, Mode},
+    sessions::{Message, Session, SessionStart},
+    settings::{self, ApplicationAction, ApplicationSettings, CommandLine, Mode},
+    tools::{ToolCall, ToolOutput},
 };
 
-pub use crate::{
-    events::Events,
-    interface::{Interface, TerminalMode},
-};
+pub use crate::interface::{Interface, TerminalMode};
+
+const HELP: &str = "
+Usage: shdn [OPTIONS]
+       shdn login openai [OPTIONS]
+
+Options:
+  -h, --help                  Show help
+  -v, --version               Show version
+      --state <PATH>          Select the state directory (default: ~/.shodan)
+      --provider <PROVIDER>   Select a configured provider
+      --model <MODEL>         Select a configured model
+      --prompt <PROMPT>       Submit a single prompt
+      --system-prompt <NAME>  Select a system prompt
+      --tools <NAMES>         Override built-in tools with comma-separated names
+      --mcp <NAMES>           Override MCP servers with comma-separated names
+      --session <NUMBER>      Resume a saved session, starting with 0 for the latest
+      --record                Record provider and MCP interactions
+
+Pass an empty value to --tools or --mcp to select none.
+--session cannot be combined with --system-prompt, --tools, or --mcp:
+changing these selections would cause a cache miss. To change them, resume
+the session, ask the model to summarize it, and start a new session.";
+
+pub enum Event {
+    ContextBudgetReceived {
+        generation: u64,
+        budget: Option<u64>,
+    },
+    McpConnected {
+        attempt: uuid::Uuid,
+        result: Result<crate::mcp::Servers, ApplicationError>,
+    },
+    McpRecordingFailed(String),
+    LoginMessage(String),
+    LoginSucceeded,
+    LoginFailed(String),
+    MessageDelta {
+        turn: u64,
+        content: String,
+    },
+    ThinkingDelta {
+        turn: u64,
+        content: String,
+    },
+    ToolCallReceived {
+        turn: u64,
+        call: ToolCall,
+    },
+    ProviderItemsReceived {
+        turn: u64,
+        items: Vec<serde_json::Value>,
+    },
+    ResponseEnded {
+        turn: u64,
+        prompt_tokens: u64,
+        completion_tokens: u64,
+        cached_tokens: u64,
+        usage_available: bool,
+        cost: Option<f64>,
+    },
+    ToolCompleted {
+        turn: u64,
+        call_id: String,
+        result: Result<ToolOutput, String>,
+    },
+    ProviderFailed {
+        turn: u64,
+        error: crate::providers::ProviderError,
+    },
+    RetryScheduled {
+        turn: u64,
+        explanation: String,
+        delay: Duration,
+        retry_number: usize,
+        retry_limit: usize,
+        cost: Option<f64>,
+    },
+    RetryExhausted {
+        turn: u64,
+        explanation: String,
+        retries: usize,
+        cost: Option<f64>,
+    },
+    RequestFailed {
+        turn: u64,
+        error: ApplicationError,
+    },
+}
+
+pub type Events = mpsc::UnboundedReceiver<Event>;
+pub(crate) type EventSender = mpsc::UnboundedSender<Event>;
 
 #[derive(Debug)]
 pub enum ApplicationError {
@@ -115,15 +202,11 @@ pub async fn build(
 ) -> Result<(Application, Events), ApplicationError> {
     let record = settings.record;
     let resumed_session = settings.selected_session.is_some();
-    let selection = providers::ModelSelection {
-        provider: settings.provider.selection.get_name().to_owned(),
-        model: providers::validate_model_selection(&settings.provider)?.to_owned(),
-    };
     let mut providers = providers::Providers::build(settings.provider, settings.other_providers)?;
     let mut session = Session::build(
         &settings.state_directory,
         settings.selected_session,
-        selection,
+        settings.initial_selection,
         settings.system_prompts,
         settings.selected_prompt,
     )
@@ -191,7 +274,7 @@ pub(crate) fn connect_mcp_servers(application: &mut Application) {
             sender.clone(),
         )
         .await;
-        let _ = sender.send(events::Event::McpConnected { attempt, result });
+        let _ = sender.send(Event::McpConnected { attempt, result });
     });
     application.mcp_state = McpState::Connecting {
         attempt,
@@ -203,14 +286,33 @@ pub(crate) fn connect_mcp_servers(application: &mut Application) {
 
 #[doc = "# Errors\nReturns an error if the application cannot run."]
 pub async fn run<BackendType, EventSource>(
-    settings: ApplicationSettings,
+    arguments: impl IntoIterator<Item = String>,
     create_terminal_resources: impl FnOnce() -> (BackendType, EventSource, TerminalMode),
+    mut output: impl Write,
 ) -> Result<(), ApplicationError>
 where
     BackendType: Backend,
     BackendType::Error: Send + Sync + 'static,
-    EventSource: Stream<Item = io::Result<Event>> + Unpin,
+    EventSource: Stream<Item = io::Result<crossterm::event::Event>> + Unpin,
 {
+    let arguments = match settings::parse_command_line(arguments)? {
+        CommandLine::Help => {
+            writeln!(
+                output,
+                "{HELP}\n\n{}",
+                interface::format_command_line_hotkeys()
+            )
+            .map_err(|error| ApplicationError::Output(error.to_string()))?;
+            return Ok(());
+        }
+        CommandLine::Version => {
+            writeln!(output, "shdn {}", env!("CARGO_PKG_VERSION"))
+                .map_err(|error| ApplicationError::Output(error.to_string()))?;
+            return Ok(());
+        }
+        CommandLine::Run(arguments) => arguments,
+    };
+    let settings = settings::load_application_settings(arguments)?;
     let (mut application, mut background_events) = build(settings).await?;
     if matches!(application.mode, Mode::Interactive) {
         connect_mcp_servers(&mut application);
@@ -218,7 +320,13 @@ where
     match &application.mode {
         Mode::SinglePrompt(prompt) => {
             let prompt = prompt.clone();
-            run_single_prompt(&mut application, &mut background_events, prompt).await
+            run_single_prompt(
+                &mut application,
+                &mut background_events,
+                prompt,
+                &mut output,
+            )
+            .await
         }
         Mode::Interactive | Mode::OpenaiLogin => {
             run_interactive(
@@ -235,6 +343,7 @@ async fn run_single_prompt(
     application: &mut Application,
     background_events: &mut Events,
     prompt: String,
+    output: &mut impl Write,
 ) -> Result<(), ApplicationError> {
     let selected = application.session.get_prompt();
     let directory = application
@@ -250,12 +359,11 @@ async fn run_single_prompt(
     .await?;
     application.mcp_state = McpState::Ready { servers };
     chats::send_message(application, prompt)?;
-    let result = events::run_single_prompt_loop(application, background_events).await;
+    let result = run_single_prompt_loop(application, background_events).await;
     if let Some(request) = application.active_request.take() {
         request.abort();
     }
     let response = result?;
-    let mut output = io::stdout().lock();
     output
         .write_all(response.as_bytes())
         .map_err(|error| ApplicationError::Output(format!("Failed to write response: {error}")))?;
@@ -275,7 +383,7 @@ async fn run_interactive<BackendType, EventSource>(
 where
     BackendType: Backend,
     BackendType::Error: Send + Sync + 'static,
-    EventSource: Stream<Item = io::Result<Event>> + Unpin,
+    EventSource: Stream<Item = io::Result<crossterm::event::Event>> + Unpin,
 {
     let (backend, events, terminal_mode) = create_terminal_resources();
     let mut interface = build_interface(
@@ -316,13 +424,13 @@ where
                 )
                 .await;
                 let event = match result {
-                    Ok(()) => events::Event::LoginSucceeded,
-                    Err(error) => events::Event::LoginFailed(error.to_string()),
+                    Ok(()) => Event::LoginSucceeded,
+                    Err(error) => Event::LoginFailed(error.to_string()),
                 };
                 let _ = event_sender.send(event);
             }));
         }
-        events::run_interactive_loop(application, &mut interface, background_events).await
+        run_interactive_loop(application, &mut interface, background_events).await
     }
     .await;
     if let Some(request) = application.active_request.take() {
@@ -459,15 +567,15 @@ where
 
 pub(crate) fn apply_event(
     application: &mut Application,
-    event: events::Event,
+    event: Event,
 ) -> Result<(), ApplicationError> {
     match event {
-        events::Event::ContextBudgetReceived { generation, budget } => {
+        Event::ContextBudgetReceived { generation, budget } => {
             application
                 .providers
                 .update_context_budget(generation, budget);
         }
-        events::Event::McpConnected { attempt, result } => {
+        Event::McpConnected { attempt, result } => {
             if let McpState::Connecting {
                 attempt: current,
                 recording_directory,
@@ -499,17 +607,17 @@ pub(crate) fn apply_event(
                 }
             }
         }
-        events::Event::McpRecordingFailed(message) => {
+        Event::McpRecordingFailed(message) => {
             return Err(ApplicationError::Recording(message));
         }
-        events::Event::LoginMessage(message) => {
+        Event::LoginMessage(message) => {
             application
                 .session
                 .messages
                 .push(crate::sessions::Message::FailedResponse(message));
         }
-        events::Event::LoginSucceeded => finish_login(application),
-        events::Event::LoginFailed(error) => fail_login(application, error),
+        Event::LoginSucceeded => finish_login(application),
+        Event::LoginFailed(error) => fail_login(application, error),
         event => chats::apply_event(application, event)?,
     }
     if application.response_started.is_none() {
@@ -532,4 +640,100 @@ fn fail_login(application: &mut Application, error: String) {
         .session
         .messages
         .push(crate::sessions::Message::ApplicationError(error));
+}
+
+async fn run_single_prompt_loop(
+    application: &mut Application,
+    background_events: &mut Events,
+) -> Result<String, ApplicationError> {
+    while application.response_started.is_some() {
+        let request = application
+            .active_request
+            .as_mut()
+            .expect("an active response has an active request");
+        let request_identifier = request.id();
+        if let Err(error) = request.await {
+            if error.is_panic() {
+                std::panic::resume_unwind(error.into_panic());
+            }
+            panic!("active request was cancelled unexpectedly: {error}");
+        }
+        while let Ok(event) = background_events.try_recv() {
+            apply_event(application, event)?;
+            if application
+                .active_request
+                .as_ref()
+                .is_none_or(|request| request.id() != request_identifier)
+            {
+                break;
+            }
+        }
+        if application.response_started.is_some()
+            && application
+                .active_request
+                .as_ref()
+                .is_none_or(|request| request.id() == request_identifier)
+        {
+            panic!("request ended without completing its work");
+        }
+    }
+    match application.session.messages.last() {
+        Some(Message::ModelResponse { content, .. }) => Ok(content.clone()),
+        _ => panic!("completed conversation has a final model response"),
+    }
+}
+
+async fn run_interactive_loop<BackendType, EventSource>(
+    application: &mut Application,
+    interface: &mut Interface<BackendType, EventSource>,
+    events: &mut Events,
+) -> Result<(), ApplicationError>
+where
+    BackendType: Backend,
+    BackendType::Error: Send + Sync + 'static,
+    EventSource: Stream<Item = io::Result<crossterm::event::Event>> + Unpin,
+{
+    loop {
+        interface::draw(
+            interface,
+            &application.session,
+            &application.providers,
+            application
+                .get_mcp_servers()
+                .map_or(0, crate::mcp::Servers::count_tools),
+            application.response_started,
+            application.get_mcp_status(),
+            &application.hotkeys,
+        )?;
+        tokio::select! {
+            input = interface::wait_for_input(interface) => {
+                let action = interface::handle_input(interface, input?, &application.session.messages, &application.hotkeys, matches!(application.mode, Mode::Interactive));
+                if handle_action(application, interface, action).await? {
+                    return Ok(());
+                }
+            }
+            event = events.recv() => {
+                let event = event.expect("the application holds an event sender");
+                let login_succeeded = matches!(event, Event::LoginSucceeded);
+                let response_failed = matches!(event, Event::ProviderFailed { .. } | Event::RetryExhausted { .. } | Event::RequestFailed { .. });
+                let response_was_active = application.response_started.is_some();
+                apply_event(application, event)?;
+                if response_was_active && application.response_started.is_none() {
+                    if response_failed || application.get_mcp_servers().is_none() {
+                        interface::restore_queued_input(interface);
+                    } else if let Some(message) = interface::take_queued_input(interface) {
+                        chats::send_message(application, message)?;
+                        interface::scroll_to_bottom(interface);
+                    }
+                }
+                if login_succeeded {
+                    interface::finish_login(interface);
+                    connect_mcp_servers(application);
+                }
+            }
+            () = tokio::time::sleep(Duration::from_millis(80)), if application.response_started.is_some() || matches!(application.get_mcp_status(), interface::McpStatus::Connecting(_)) || interface::is_selection_dragging(interface) => {
+                interface::advance_selection_scroll(interface);
+            }
+        }
+    }
 }

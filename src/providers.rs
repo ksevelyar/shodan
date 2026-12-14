@@ -14,7 +14,7 @@ use std::{
 
 use futures_util::{Stream, StreamExt};
 
-use crate::events::{Event, EventSender};
+use crate::application::{Event, EventSender};
 
 #[derive(Debug)]
 pub enum ProviderError {
@@ -181,8 +181,6 @@ pub(crate) struct ProviderSettings {
     pub state_directory: std::path::PathBuf,
     pub selection: ProviderSelection,
     pub models: Vec<crate::settings::Model>,
-    pub default_model: String,
-    pub model_override: Option<String>,
     pub proxy: Option<reqwest::Url>,
 }
 
@@ -282,26 +280,6 @@ impl Providers {
             self.context_budget = budget;
         }
     }
-}
-
-pub(crate) fn validate_model_selection(
-    settings: &ProviderSettings,
-) -> Result<&str, crate::application::ApplicationError> {
-    let model = settings
-        .model_override
-        .as_deref()
-        .unwrap_or(&settings.default_model);
-    settings
-        .models
-        .iter()
-        .find(|configured_model| configured_model.name == model)
-        .map(|model| model.name.as_str())
-        .ok_or_else(|| {
-            let provider = settings.selection.get_name();
-            crate::application::ApplicationError::Configuration(format!(
-                "Invalid provider or model selection: model not configured for {provider}: {model}"
-            ))
-        })
 }
 
 #[derive(Clone)]

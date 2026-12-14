@@ -9,19 +9,17 @@ First-level modules communicate through each other's interfaces rather than depe
 
 ## First-level modules
 ### `application.rs`
+* Dispatch help, version, or application startup from command-line input.
 * Assemble application state.
 * Coordinate MCP server connections.
 * Run interactive chat, single-prompt execution, or OpenAI login.
 * Interpret actions and application events.
+* Define background events and drive interactive and single-prompt event loops.
 
 ### `chats.rs`
 * Submit and abort responses.
 * Apply chat events.
 * Sequence tool calls.
-
-### `events.rs`
-* Define background events.
-* Drive interactive and single-prompt event loops.
 
 ### `interface.rs`
 * Manage and restore the terminal.
@@ -47,6 +45,7 @@ Each provider is an adapter behind that boundary. It translates the common input
 
 ### `settings.rs`
 * Parse and validate command-line arguments.
+* Resolve the state directory and initial provider and model selection.
 * Create, load, and validate configuration for providers, models, proxies, MCP servers, and hotkeys.
 * Load system prompts and assemble their instructions with project and workspace guidance.
 * Create and read the handoff request.

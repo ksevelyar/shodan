@@ -2,7 +2,6 @@ use crate::features::support::{build_app_snapshot, build_test_app};
 use std::fs;
 
 use serde_json::json;
-use shdn::settings::build_settings;
 
 use super::super::support::{RecordedProvider, read_bottom_line, read_screen, receive_request};
 
@@ -359,15 +358,16 @@ fn assert_selection_error(provider: Option<&str>, model: Option<&str>, expected:
         .flat_map(|value| ["--provider", value])
         .chain(model.into_iter().flat_map(|value| ["--model", value]))
         .map(str::to_owned);
-    let result = build_settings(home.clone(), arguments);
-    let Err(error) = result else {
-        panic!("the unavailable selection must fail")
-    };
-    assert!(matches!(
-        error,
-        shdn::application::ApplicationError::Configuration(_)
-    ));
-    assert!(error.to_string().contains(expected), "{error}");
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
+        .arg("--state")
+        .arg(home.join(".shodan"))
+        .args(arguments)
+        .output()
+        .expect("Shodan starts");
+    assert!(!output.status.success());
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(error.contains("Configuration"));
+    assert!(error.contains(expected), "{error}");
     assert_preserved(&home, &configuration);
     std::fs::remove_dir_all(home).expect("the home directory can be removed");
 }

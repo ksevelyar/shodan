@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 use crate::{
     application::ApplicationError,
-    providers::{self, ProviderSelection as ProviderChoice, ProviderSettings},
+    providers::{self, ModelSelection, ProviderSelection as ProviderChoice, ProviderSettings},
     sessions::Session,
 };
 
@@ -168,6 +168,7 @@ pub struct ApplicationSettings {
     pub(crate) state_directory: PathBuf,
     pub(crate) provider: ProviderSettings,
     pub(crate) other_providers: Vec<ProviderSettings>,
+    pub(crate) initial_selection: ModelSelection,
     pub(crate) record: bool,
     pub(crate) mode: Mode,
     pub(crate) clipboard_command: Option<Vec<String>>,
@@ -180,17 +181,33 @@ pub struct ApplicationSettings {
     pub(crate) retry_delays: Vec<std::time::Duration>,
 }
 
-impl ApplicationSettings {
-    pub fn with_clipboard_command(mut self, command: Vec<String>) -> Self {
-        self.clipboard_command = Some(command);
-        self
-    }
-}
-
 struct ProviderSelection {
     kind: ProviderChoice,
     models: Vec<Model>,
     default_model: String,
+}
+
+impl ProviderSelection {
+    fn resolve_model(
+        &self,
+        override_model: Option<&str>,
+    ) -> Result<ModelSelection, ApplicationError> {
+        let model = override_model.unwrap_or(&self.default_model);
+        let provider = self.kind.get_name();
+        if !self
+            .models
+            .iter()
+            .any(|configured| configured.name == model)
+        {
+            return Err(ApplicationError::Configuration(format!(
+                "Invalid provider or model selection: model not configured for {provider}: {model}"
+            )));
+        }
+        Ok(ModelSelection {
+            provider: provider.to_owned(),
+            model: model.to_owned(),
+        })
+    }
 }
 
 pub enum CommandLine {
@@ -211,6 +228,18 @@ pub struct Arguments {
     system_prompt: Option<String>,
     tools: Option<Vec<String>>,
     mcp: Option<Vec<String>>,
+}
+
+fn resolve_state_directory(arguments: &Arguments) -> Result<PathBuf, ApplicationError> {
+    match &arguments.state {
+        Some(directory) => Ok(directory.clone()),
+        None => std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .map(|home| home.join(".shodan"))
+            .ok_or_else(|| {
+                ApplicationError::Configuration("home directory is unavailable".to_owned())
+            }),
+    }
 }
 
 fn validate_arguments(arguments: &Arguments) -> Result<(), ApplicationError> {
@@ -280,20 +309,6 @@ fn validate_tool_selections(
     Ok(())
 }
 
-#[doc = "# Errors\nReturns an error if arguments or configuration are invalid."]
-pub fn build_settings(
-    mut home_directory: PathBuf,
-    arguments: impl IntoIterator<Item = String>,
-) -> Result<ApplicationSettings, ApplicationError> {
-    let CommandLine::Run(arguments) = parse_command_line(arguments)? else {
-        return Err(ApplicationError::Arguments(
-            "help and version do not start the application".to_owned(),
-        ));
-    };
-    home_directory.push(".shodan");
-    build_settings_from_arguments(home_directory, arguments)
-}
-
 fn build_hotkeys(
     settings: &Settings,
     system_prompts: &SystemPrompts,
@@ -361,13 +376,11 @@ fn validate_prompt(name: Option<&str>, prompts: &SystemPrompts) -> Result<(), Ap
     Ok(())
 }
 
-#[doc = "# Errors\nReturns an error if arguments or configuration are invalid."]
-pub fn build_settings_from_arguments(
-    state_directory: PathBuf,
+pub(crate) fn load_application_settings(
     arguments: Arguments,
 ) -> Result<ApplicationSettings, ApplicationError> {
     validate_arguments(&arguments)?;
-    let state_directory = arguments.state.clone().unwrap_or(state_directory);
+    let state_directory = resolve_state_directory(&arguments)?;
     let settings = load_settings(&state_directory).map_err(|error| {
         ApplicationError::Configuration(format!("Failed to load configuration: {error}"))
     })?;
@@ -428,19 +441,19 @@ pub fn build_settings_from_arguments(
                     .cloned(),
                 selection: other.kind,
                 models: other.models,
-                default_model: other.default_model,
-                model_override: None,
             });
         }
     }
-    let application_settings = ApplicationSettings {
+    let initial_selection = selection.resolve_model(
+        saved_selection
+            .map(|(_, model)| model)
+            .or(arguments.model.as_deref()),
+    )?;
+    Ok(ApplicationSettings {
         state_directory: state_directory.clone(),
         provider: ProviderSettings {
             state_directory,
             models: selection.models,
-            default_model: selection.default_model,
-            model_override: saved_selection
-                .map_or(arguments.model, |(_, model)| Some(model.to_owned())),
             proxy: settings
                 .proxy
                 .as_ref()
@@ -449,6 +462,7 @@ pub fn build_settings_from_arguments(
             selection: selection.kind,
         },
         other_providers,
+        initial_selection,
         record: arguments.record,
         mode,
         clipboard_command: settings.clipboard_command,
@@ -459,9 +473,7 @@ pub fn build_settings_from_arguments(
         mcp_servers: settings.mcp,
         webpage_proxy: settings.proxy.and_then(ProxySettings::get_for_fetch),
         retry_delays: providers::default_retry_delays(),
-    };
-    providers::validate_model_selection(&application_settings.provider)?;
-    Ok(application_settings)
+    })
 }
 
 #[doc = "# Errors\nReturns an error if arguments are invalid."]

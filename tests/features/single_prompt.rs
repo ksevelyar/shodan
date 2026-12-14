@@ -97,6 +97,40 @@ async fn user_submits_prompt() {
 }
 
 #[tokio::test]
+async fn user_submits_prompt_with_state_directory_and_no_home() {
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
+        .start_paused()
+        .await;
+    let home = tempfile::tempdir().expect("the test directory can be created");
+    build_app_snapshot(home.path())
+        .build_llama(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let process = Command::new(env!("CARGO_BIN_EXE_shdn"))
+        .env_remove("HOME")
+        .arg("--state")
+        .arg(home.path().join(".shodan"))
+        .args(["--prompt", "Hello"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .expect("Shodan starts");
+    let mut request = receive_request(&mut requests).await;
+    super::support::send_response(&mut request).await;
+    let output = collect_output(process).await;
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_ne!(output.stdout, [] as [u8; 0]);
+}
+
+#[tokio::test]
 async fn user_submits_prompt_with_unavailable_mcp_server() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
