@@ -11,7 +11,7 @@ use rmcp::{
 
 use crate::{
     application::ApplicationError,
-    events::{Event, EventSender},
+    application::{Event, EventSender},
 };
 
 pub(super) struct Recording {

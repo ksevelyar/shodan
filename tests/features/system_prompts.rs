@@ -1,7 +1,8 @@
+mod validation;
+
 use crate::features::support::{build_app_snapshot, build_test_app};
 use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::style::{Color, Modifier};
-use shdn::settings::build_settings;
 use std::path::Path;
 
 use super::support::{
@@ -484,20 +485,6 @@ async fn user_starts_without_prompt_files() {
 }
 
 #[tokio::test]
-async fn user_attempts_to_override_saved_session_prompt() {
-    let home = tempfile::tempdir().expect("the test home can be created");
-    let output = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
-        .env("HOME", home.path())
-        .args(["--session", "0", "--system-prompt", "inspect"])
-        .output()
-        .await
-        .expect("Shodan starts");
-    assert!(!output.status.success());
-    let error = String::from_utf8_lossy(&output.stderr);
-    assert!(error.contains("--system-prompt cannot be combined with --session because changing the system prompt would cause a cache miss. Resume the session, ask the model to summarize it, and start a new session."));
-}
-
-#[tokio::test]
 async fn user_enables_mcp_server_for_prompt() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
@@ -784,143 +771,6 @@ async fn user_starts_with_no_enabled_tools() {
 }
 
 #[tokio::test]
-async fn user_configures_duplicate_builtin_tools() {
-    let home = tempfile::tempdir().expect("the test home can be created");
-    build_app_snapshot(home.path())
-        .build_llama("http://127.0.0.1:8080")
-        .build_file(
-            ".shodan/system-prompts/inspect.md",
-            "---\ndefault: true\ntools: [read, read]\nmcp_servers: []\n---\nInspect\n",
-        )
-        .write()
-        .expect("the application snapshot can be written");
-    let error = match build_settings(home.path().to_owned(), Vec::new()) {
-        Ok(_) => panic!("duplicate prompt tools must be rejected"),
-        Err(error) => error.to_string(),
-    };
-    assert!(error.contains("inspect.md"));
-    assert!(error.contains("duplicate built-in tool: read"));
-}
-
-#[tokio::test]
-async fn user_selects_duplicate_builtin_tools() {
-    let home = tempfile::tempdir().expect("the test home can be created");
-    build_app_snapshot(home.path())
-        .build_llama("http://127.0.0.1:8080")
-        .write()
-        .expect("the application snapshot can be written");
-    let error = match build_settings(
-        home.path().to_owned(),
-        ["--tools".to_owned(), "read,read".to_owned()],
-    ) {
-        Ok(_) => panic!("duplicate command-line tools must be rejected"),
-        Err(error) => error.to_string(),
-    };
-    assert!(error.contains("Duplicate built-in tool: read"));
-}
-
-#[tokio::test]
-async fn user_starts_with_invalid_prompt_configuration() {
-    type InvalidPromptCase<'a> = (&'a str, &'a [(&'a str, &'a str)], &'a str);
-    let cases: &[InvalidPromptCase<'_>] = &[
-        (
-            "unknown tool",
-            &[(
-                "inspect.md",
-                "---\ndefault: true\ntools: [unknown_tool]\nmcp_servers: []\n---\n",
-            )],
-            "unknown_tool",
-        ),
-        (
-            "unknown server",
-            &[(
-                "inspect.md",
-                "---\ndefault: true\ntools: []\nmcp_servers: [missing]\n---\n",
-            )],
-            "missing",
-        ),
-        (
-            "missing field",
-            &[("inspect.md", "---\ndefault: true\ntools: []\n---\n")],
-            "mcp_servers",
-        ),
-        (
-            "duplicate server",
-            &[(
-                "inspect.md",
-                "---\ndefault: true\ntools: []\nmcp_servers: [blender, blender]\n---\n",
-            )],
-            "duplicate MCP server: blender",
-        ),
-        (
-            "reserved name",
-            &[(
-                "blank.md",
-                "---\ndefault: true\ntools: []\nmcp_servers: []\n---\n",
-            )],
-            "blank",
-        ),
-        (
-            "duplicate hotkey",
-            &[
-                (
-                    "first.md",
-                    "---\nhotkey: ctrl+b\ntools: []\nmcp_servers: []\n---\n",
-                ),
-                (
-                    "second.md",
-                    "---\nhotkey: ctrl+b\ntools: []\nmcp_servers: []\n---\n",
-                ),
-            ],
-            "duplicate hotkey ctrl+b",
-        ),
-        (
-            "reserved hotkey",
-            &[(
-                "inspect.md",
-                "---\nhotkey: ctrl+c\ntools: []\nmcp_servers: []\n---\n",
-            )],
-            "reserved hotkey",
-        ),
-        (
-            "duplicate default",
-            &[
-                (
-                    "first.md",
-                    "---\ndefault: true\ntools: []\nmcp_servers: []\n---\n",
-                ),
-                (
-                    "second.md",
-                    "---\ndefault: true\ntools: []\nmcp_servers: []\n---\n",
-                ),
-            ],
-            "System prompts first and second are both default",
-        ),
-    ];
-    for (scenario, files, expected_error) in cases {
-        let home = tempfile::tempdir().expect("the test home can be created");
-        build_app_snapshot(home.path())
-            .build_configuration(serde_json::json!({
-            "default_provider": "llama",
-            "providers": {"llama": {"address": "http://127.0.0.1:8080", "default_model": "model", "models": [{"name": "model"}]}},
-            "mcp": {"blender": {"command": ["blender-mcp-server"]}}
-        }))
-            .write()
-            .expect("the application snapshot can be written");
-        let directory = home.path().join(".shodan/system-prompts");
-        std::fs::create_dir_all(&directory).expect("prompt directory can be created");
-        for (name, contents) in *files {
-            std::fs::write(directory.join(name), contents).expect("prompt can be written");
-        }
-        let error = match build_settings(home.path().to_owned(), Vec::new()) {
-            Ok(_) => panic!("{scenario} must be rejected"),
-            Err(error) => error.to_string(),
-        };
-        assert!(error.contains(expected_error), "{scenario}: {error}");
-    }
-}
-
-#[tokio::test]
 async fn user_resumes_session_after_deleting_prompt() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
@@ -1083,51 +933,4 @@ async fn user_resumes_session_with_command_line_tool_selection() {
         .collect();
     assert_eq!(&names[..2], ["grep", "read"]);
     assert!(names[2..].iter().any(|name| name.starts_with("blender_")));
-}
-
-#[tokio::test]
-async fn user_selects_unknown_tool_or_server() {
-    let home = tempfile::tempdir().expect("the test home can be created");
-    build_app_snapshot(home.path())
-        .build_configuration(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {"llama": {"address": "http://127.0.0.1:8080", "default_model": "model", "models": [{"name": "model"}]}}
-    }))
-        .write()
-        .expect("the application snapshot can be written");
-    for option in ["--tools", "--mcp"] {
-        let result = build_settings(
-            home.path().to_owned(),
-            [option, "unknown"].map(str::to_owned),
-        );
-        let error = match result {
-            Ok(_) => panic!("unknown selection must be rejected"),
-            Err(error) => error.to_string(),
-        };
-        assert!(error.contains("unknown"));
-    }
-}
-
-#[tokio::test]
-async fn user_attempts_to_override_resumed_tool_selection() {
-    let home = tempfile::tempdir().expect("the test home can be created");
-    build_app_snapshot(home.path())
-        .build_configuration(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {"llama": {"address": "http://127.0.0.1:8080", "default_model": "model", "models": [{"name": "model"}]}}
-    }))
-        .write()
-        .expect("the application snapshot can be written");
-    for option in ["--tools", "--mcp"] {
-        let result = build_settings(
-            home.path().to_owned(),
-            ["--session", "0", option, ""].map(str::to_owned),
-        );
-        let error = match result {
-            Ok(_) => panic!("overriding a saved session must fail"),
-            Err(error) => error.to_string(),
-        };
-        assert!(error.contains(&format!("{option} cannot be combined with --session")));
-        assert!(error.contains("would cause a cache miss. Resume the session, ask the model to summarize it, and start a new session."));
-    }
 }

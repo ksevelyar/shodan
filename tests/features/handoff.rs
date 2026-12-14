@@ -1,13 +1,15 @@
 use crate::features::support::{build_app_snapshot, build_test_app};
 use crossterm::event::KeyCode;
-use shdn::settings::build_settings;
 
-use super::support::{RecordedProvider, read_screen, receive_request};
+use super::support::{RecordedProvider, read_bottom_line, read_screen, receive_request};
 
-#[test]
-fn user_starts_without_handoff_request() {
+#[tokio::test]
+async fn user_starts_without_handoff_request() {
     let home = tempfile::tempdir().expect("home directory can be created");
-    build_settings(home.path().to_owned(), Vec::new()).expect("settings can be built");
+    let mut application = build_test_app(home.path()).run();
+    application
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("llama"))
+        .await;
     let request = std::fs::read_to_string(home.path().join(".shodan/handoff.md"))
         .expect("handoff request exists");
     for content in [
@@ -22,14 +24,17 @@ fn user_starts_without_handoff_request() {
     }
 }
 
-#[test]
-fn user_starts_with_customized_handoff_request() {
+#[tokio::test]
+async fn user_starts_with_customized_handoff_request() {
     let home = tempfile::tempdir().expect("home directory can be created");
     let directory = home.path().join(".shodan");
     std::fs::create_dir_all(&directory).expect("configuration directory can be created");
     let path = directory.join("handoff.md");
     std::fs::write(&path, "Custom request\n").expect("handoff request can be written");
-    build_settings(home.path().to_owned(), Vec::new()).expect("settings can be built");
+    let mut application = build_test_app(home.path()).run();
+    application
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("llama"))
+        .await;
     assert_eq!(
         std::fs::read_to_string(path).expect("handoff request is readable"),
         "Custom request\n"
@@ -86,6 +91,9 @@ async fn user_cannot_read_handoff_request() {
         .write()
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path()).run();
+    application
+        .wait_for_screen(|screen| read_screen(screen).contains("model"))
+        .await;
     std::fs::remove_file(home.path().join(".shodan/handoff.md"))
         .expect("handoff request can be removed");
     application.enter_text("draft");

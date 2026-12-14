@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 
 use super::ProviderError;
-use crate::events::{Event, EventSender};
+use crate::application::{Event, EventSender};
 
 #[derive(Deserialize, Serialize)]
 struct Credential {

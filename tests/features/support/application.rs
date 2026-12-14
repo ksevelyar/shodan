@@ -126,22 +126,41 @@ impl TestApplicationBuilder {
 
     pub fn run(self) -> TestApplication {
         let home_directory = self.home_directory;
-        let mut settings = shdn::settings::build_settings(home_directory.clone(), self.arguments)
-            .expect("test application settings are valid");
         if let Some(command) = self.clipboard_command {
-            settings = settings.with_clipboard_command(command);
+            let path = home_directory.join(".shodan/settings.json");
+            if !path.exists() {
+                super::settings::build_app_snapshot(&home_directory)
+                    .build_llama("http://127.0.0.1:8080")
+                    .write()
+                    .expect("test configuration can be written");
+            }
+            let mut settings: serde_json::Value = serde_json::from_slice(
+                &std::fs::read(&path).expect("test configuration can be read"),
+            )
+            .expect("test configuration is valid");
+            settings["clipboard_command"] = serde_json::json!(command);
+            std::fs::write(&path, settings.to_string()).expect("test configuration can be written");
         }
+        let mut arguments = vec![
+            "--state".to_owned(),
+            home_directory.join(".shodan").display().to_string(),
+        ];
+        arguments.extend(self.arguments);
         let backend = TestBackend::new(self.width, self.height);
         let (frames, receiver) = watch::channel(backend.buffer().clone());
         let backend = SharedTerminal { backend, frames };
         let (events, event_receiver) = mpsc::unbounded_channel();
-        let task = tokio::spawn(run(settings, || {
-            (
-                backend,
-                UnboundedReceiverStream::new(event_receiver),
-                TerminalMode::Unmanaged,
-            )
-        }));
+        let task = tokio::spawn(run(
+            arguments,
+            || {
+                (
+                    backend,
+                    UnboundedReceiverStream::new(event_receiver),
+                    TerminalMode::Unmanaged,
+                )
+            },
+            io::sink(),
+        ));
         TestApplication {
             events,
             frames: receiver,

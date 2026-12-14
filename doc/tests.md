@@ -1,7 +1,48 @@
-# Feature tests
+# Tests
+
+## Shared helpers
+Keep user actions and assertions visible in the test. Put reusable test mechanics in support code rather than hiding a scenario's steps in a helper. Access shared helpers through `tests/features/support.rs`.
+
+For interactive scenarios using the test terminal, use `build_app_snapshot` to prepare configuration and files in a temporary home, then start the application with `build_test_app`:
+
+```rust
+let (address, _provider) = RecordedProvider::build_llama()
+    .with_response(include_str!("fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"))
+    .start()
+    .await;
+
+let home = tempfile::tempdir().expect("the test home can be created");
+build_app_snapshot(home.path())
+    .build_llama(&address)
+    .write()
+    .expect("the application snapshot can be written");
+
+let mut application = build_test_app(home.path())
+    .with_arguments(&["--tools", "read"])
+    .run();
+
+application
+    .wait_for_screen(|screen| read_bottom_line(screen).contains("llama"))
+    .await;
+application.send_message("Hello");
+```
+
+`build_test_app` passes the test home's `.shodan` directory as `--state` and runs the application with a test terminal. Use `with_arguments`, `with_system_prompt`, `with_prompt`, or `with_terminal_size` to configure the run. The returned application provides input operations such as `send_message` and `press_key`, and screen operations such as `wait_for_screen`. Keep the application alive while the scenario interacts with it; dropping it stops its background task.
+
+Some scenarios launch the compiled binary to exercise process behavior, such as command-line output and exit status:
+
+```rust
+let output = std::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
+    .arg("--help")
+    .output()
+    .expect("Shodan starts");
+assert!(output.status.success());
+assert!(String::from_utf8_lossy(&output.stdout).contains("Usage: shdn"));
+```
+
+Scenarios that interact with a running process can use `tokio::process::Command` to send requests and collect its output asynchronously.
 
 ## Replay provider interactions
-
 Provider responses used by tests must be recorded from real providers. Shodan saves requests and responses with `--record` under `~/.shodan/recordings/<session-id>/<provider>/<api>/` in request order. Keep the matching responses for an interaction together under `tests/features/fixtures/<interaction>/<provider>/<api>/`.
 
 Build a recorded provider matching the provider used by the test. Declare model responses explicitly, in request order:
@@ -69,10 +110,7 @@ Complete responses, partial responses, and HTTP errors share one request-order s
 )
 ```
 
-Keep user actions and assertions visible in the test. Put reusable test mechanics in support code rather than hiding a scenario's steps in a helper.
-
 ## Replay MCP interactions
-
 With `--record`, Shodan saves each MCP connection as a JSONL transcript under the session's `mcp/<server>/` directory. Each line contains a direction and a complete protocol message. Keep the transcript with any provider responses from the same interaction in the same fixture directory.
 
 ```rust

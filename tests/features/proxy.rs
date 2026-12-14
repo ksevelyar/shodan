@@ -2,7 +2,6 @@ use crate::features::support::build_test_app;
 use std::time::Duration;
 
 use serde_json::json;
-use shdn::settings::build_settings;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use super::support::{
@@ -357,11 +356,14 @@ fn user_starts_with_invalid_proxy_settings() {
         .to_string(),
     )
     .expect("the configuration can be written");
-    let result = build_settings(home_directory.clone(), Vec::new());
-    let Err(error) = result else {
-        panic!("invalid proxy configuration must fail");
-    };
-    assert!(error.to_string().contains("proxy"));
-    assert!(error.to_string().contains("settings.json"));
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
+        .arg("--state")
+        .arg(home_directory.join(".shodan"))
+        .output()
+        .expect("Shodan starts");
+    assert!(!output.status.success());
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(error.contains("proxy"));
+    assert!(error.contains("settings.json"));
     std::fs::remove_dir_all(home_directory).expect("the home directory can be removed");
 }

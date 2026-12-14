@@ -14,9 +14,9 @@
 
 ### 2. User scrolls through a file read and aborts a response
 
-* User asks the model to read a source file.
-* The model reads the file and continues its response.
-* User opens the read result and scrolls through the source file while the response continues.
-* The conversation stays at the user's scroll position.
+* User asks the model to read `fibonacci.rs`.
+* The model reads the file and begins responding.
+* User opens the read result and scrolls through the source file.
+* More of the response arrives, and the conversation stays at the user's scroll position.
 * User presses Ctrl-End and follows the response at the bottom.
-* User aborts the response.
+* User aborts the response and sees `Request was aborted`.
