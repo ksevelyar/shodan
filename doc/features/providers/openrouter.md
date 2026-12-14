@@ -5,7 +5,7 @@
 * User can chat with configured OpenRouter models selected by slug, receive streamed responses, and use tools.
 * OpenRouter authentication uses `OPENROUTER_API_KEY`.
 * User sees OpenRouter errors with the provider's explanation when available.
-* Responses that end before completion are retried.
+* Responses that end before completion or stop making progress for two minutes are retried. Keepalives do not count as response progress.
 * OpenRouter billing statistics show the actual charge returned by OpenRouter, not an estimate.
 
 ## User scenarios

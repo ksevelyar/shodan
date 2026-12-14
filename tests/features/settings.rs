@@ -178,7 +178,9 @@ async fn user_starts_shodan_for_first_time() {
 #[tokio::test]
 async fn user_chats_with_inkling_at_its_configured_thinking_level() {
     let (address, mut requests) = super::support::RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -207,7 +209,7 @@ async fn user_chats_with_inkling_at_its_configured_thinking_level() {
     application.send_message("Hello");
     let mut request = super::support::receive_request(&mut requests).await;
     assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
-    assert_eq!(request.body["reasoning_effort"], "low");
+    assert_eq!(request.body["reasoning"]["effort"], "low");
     crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| {

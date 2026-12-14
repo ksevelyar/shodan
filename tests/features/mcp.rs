@@ -248,8 +248,12 @@ async fn wait_for_process_exit(pid: &str) {
 #[tokio::test]
 async fn user_switches_to_prompt_while_mcp_server_connects() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -309,7 +313,7 @@ async fn user_switches_to_prompt_while_mcp_server_connects() {
         [] as [serde_json::Value; 0]
     );
     assert!(
-        request.body["messages"]
+        request.body["input"]
             .to_string()
             .contains("Draft while connecting")
     );
@@ -331,7 +335,7 @@ async fn user_switches_to_prompt_while_mcp_server_connects() {
             .as_array()
             .expect("tools exist")
             .iter()
-            .any(|tool| tool["function"]["name"]
+            .any(|tool| tool["name"]
                 .as_str()
                 .is_some_and(|name| name.starts_with("blender_")))
     );
@@ -347,7 +351,9 @@ async fn user_switches_to_prompt_while_mcp_server_connects() {
 #[tokio::test]
 async fn user_reconnects_after_mcp_connection_fails() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -380,7 +386,7 @@ async fn user_reconnects_after_mcp_connection_fails() {
     application.press_key(crossterm::event::KeyCode::Enter);
     let request = receive_request(&mut requests).await;
     assert!(
-        request.body["messages"]
+        request.body["input"]
             .to_string()
             .contains("Keep this draft")
     );
@@ -389,7 +395,9 @@ async fn user_reconnects_after_mcp_connection_fails() {
 #[tokio::test]
 async fn user_reconnects_to_mcp_server_with_prompt_hotkey() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -417,7 +425,9 @@ async fn user_reconnects_to_mcp_server_with_prompt_hotkey() {
 #[tokio::test]
 async fn user_starts_with_mcp_enabled_prompt() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -449,5 +459,5 @@ async fn user_starts_with_mcp_enabled_prompt() {
         .await;
     application.press_key(crossterm::event::KeyCode::Enter);
     let request = receive_request(&mut requests).await;
-    assert!(request.body["messages"].to_string().contains("Start draft"));
+    assert!(request.body["input"].to_string().contains("Start draft"));
 }

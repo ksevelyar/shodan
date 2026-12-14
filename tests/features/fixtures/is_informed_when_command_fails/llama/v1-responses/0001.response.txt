@@ -1,0 +1,225 @@
+event: response.created
+data: {"type":"response.created","response":{"id":"resp_sChRjbHN1rL4ZuDa9XLuM2JM50wlOvgg","object":"response","status":"in_progress"}}
+
+event: response.in_progress
+data: {"type":"response.in_progress","response":{"id":"resp_sChRjbHN1rL4ZuDa9XLuM2JM50wlOvgg","object":"response","status":"in_progress"}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":0,"item":{"id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY","summary":[],"type":"reasoning","content":[],"encrypted_content":"","status":"in_progress"}}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"The","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" user","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" asks","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" to","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" call","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" bash","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" with","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" exactly","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" this","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" JSON","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":":","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" {","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"\"","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"command","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"\"","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":":","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" \"","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"exit","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" ","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"3","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"\"","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"}","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" Need","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" to","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" call","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" the","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" bash","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" tool","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" exactly","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" once","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" with","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" that","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" command","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" The","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" command","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" exit","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"s","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" with","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" code","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" ","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"3","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":",","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" which","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" is","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" fine","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" Need","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" to","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" ensure","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" exact","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" JSON","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" arguments","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" Use","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" tool","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY"}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":1,"item":{"id":"fc_zBGDB0KjEh0Pt3qi7n9sDr7xHyo3Bpzc","arguments":"","call_id":"call_zBGDB0KjEh0Pt3qi7n9sDr7xHyo3Bpzc","name":"bash","type":"function_call","status":"in_progress"}}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"{","item_id":"fc_zBGDB0KjEh0Pt3qi7n9sDr7xHyo3Bpzc","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"\"","item_id":"fc_zBGDB0KjEh0Pt3qi7n9sDr7xHyo3Bpzc","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"command","item_id":"fc_zBGDB0KjEh0Pt3qi7n9sDr7xHyo3Bpzc","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"\"","item_id":"fc_zBGDB0KjEh0Pt3qi7n9sDr7xHyo3Bpzc","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":":","item_id":"fc_zBGDB0KjEh0Pt3qi7n9sDr7xHyo3Bpzc","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"\"","item_id":"fc_zBGDB0KjEh0Pt3qi7n9sDr7xHyo3Bpzc","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"exit","item_id":"fc_zBGDB0KjEh0Pt3qi7n9sDr7xHyo3Bpzc","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":" 3","item_id":"fc_zBGDB0KjEh0Pt3qi7n9sDr7xHyo3Bpzc","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"\"","item_id":"fc_zBGDB0KjEh0Pt3qi7n9sDr7xHyo3Bpzc","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"}","item_id":"fc_zBGDB0KjEh0Pt3qi7n9sDr7xHyo3Bpzc","output_index":1}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","output_index":0,"item":{"id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY","summary":[],"type":"reasoning","content":[{"text":"The user asks to call bash with exactly this JSON: {\"command\": \"exit 3\"}. Need to call the bash tool exactly once with that command. The command exits with code 3, which is fine. Need to ensure exact JSON arguments. Use tool.","type":"reasoning_text"}],"encrypted_content":""}}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","output_index":1,"item":{"id":"fc_zBGDB0KjEh0Pt3qi7n9sDr7xHyo3Bpzc","type":"function_call","status":"completed","arguments":"{\"command\":\"exit 3\"}","call_id":"call_zBGDB0KjEh0Pt3qi7n9sDr7xHyo3Bpzc","name":"bash"}}
+
+event: response.completed
+data: {"type":"response.completed","response":{"id":"resp_sChRjbHN1rL4ZuDa9XLuM2JM50wlOvgg","object":"response","created_at":1797206485,"status":"completed","model":"Inkling-2-Mini-UD-IQ3_XXS","output":[{"id":"rs_Rgi3MHmdhj5K9FPAMm2XTUuUlyjBgHPY","summary":[],"type":"reasoning","content":[{"text":"The user asks to call bash with exactly this JSON: {\"command\": \"exit 3\"}. Need to call the bash tool exactly once with that command. The command exits with code 3, which is fine. Need to ensure exact JSON arguments. Use tool.","type":"reasoning_text"}],"encrypted_content":""},{"id":"fc_zBGDB0KjEh0Pt3qi7n9sDr7xHyo3Bpzc","type":"function_call","status":"completed","arguments":"{\"command\":\"exit 3\"}","call_id":"call_zBGDB0KjEh0Pt3qi7n9sDr7xHyo3Bpzc","name":"bash"}],"usage":{"input_tokens":137,"output_tokens":91,"total_tokens":228,"input_tokens_details":{"cached_tokens":0}}},"timings":{"cache_n":0,"prompt_n":137,"prompt_ms":3364.477,"prompt_per_token_ms":24.558226277372263,"prompt_per_second":40.719553143029366,"predicted_n":91,"predicted_ms":3040.717,"predicted_per_token_ms":33.78574444444445,"predicted_per_second":29.59828224724629}}
+

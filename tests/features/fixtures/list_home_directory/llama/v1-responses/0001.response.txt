@@ -1,0 +1,189 @@
+event: response.created
+data: {"type":"response.created","response":{"id":"resp_N5tgkYF2LAma378Kk6ZRVM24AdGCQgfe","object":"response","status":"in_progress"}}
+
+event: response.in_progress
+data: {"type":"response.in_progress","response":{"id":"resp_N5tgkYF2LAma378Kk6ZRVM24AdGCQgfe","object":"response","status":"in_progress"}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":0,"item":{"id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx","summary":[],"type":"reasoning","content":[],"encrypted_content":"","status":"in_progress"}}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"The","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" user","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" wants","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" me","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" to","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" call","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" ls","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" with","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" exactly","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" this","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" JSON","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":":","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" {","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"\"","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"path","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"\"","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":":","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" \"","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"~","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"\"","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"}","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" I","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" need","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" to","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" call","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" the","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" ls","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" tool","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" with","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" path","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" \"","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"~","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"\"","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" The","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" tool","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" expect","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"s","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" path","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" string","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" Let","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" me","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" do","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" that","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx"}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":1,"item":{"id":"fc_8KJwIFe0LE63ZEdbahZGFX7Zxybq670R","arguments":"","call_id":"call_8KJwIFe0LE63ZEdbahZGFX7Zxybq670R","name":"ls","type":"function_call","status":"in_progress"}}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"{","item_id":"fc_8KJwIFe0LE63ZEdbahZGFX7Zxybq670R","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"\"","item_id":"fc_8KJwIFe0LE63ZEdbahZGFX7Zxybq670R","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"path","item_id":"fc_8KJwIFe0LE63ZEdbahZGFX7Zxybq670R","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"\"","item_id":"fc_8KJwIFe0LE63ZEdbahZGFX7Zxybq670R","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":":","item_id":"fc_8KJwIFe0LE63ZEdbahZGFX7Zxybq670R","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"\"","item_id":"fc_8KJwIFe0LE63ZEdbahZGFX7Zxybq670R","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"~","item_id":"fc_8KJwIFe0LE63ZEdbahZGFX7Zxybq670R","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"\"","item_id":"fc_8KJwIFe0LE63ZEdbahZGFX7Zxybq670R","output_index":1}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","delta":"}","item_id":"fc_8KJwIFe0LE63ZEdbahZGFX7Zxybq670R","output_index":1}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","output_index":0,"item":{"id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx","summary":[],"type":"reasoning","content":[{"text":"The user wants me to call ls with exactly this JSON: {\"path\": \"~\"}. I need to call the ls tool with path \"~\". The tool expects path string. Let me do that.","type":"reasoning_text"}],"encrypted_content":""}}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","output_index":1,"item":{"id":"fc_8KJwIFe0LE63ZEdbahZGFX7Zxybq670R","type":"function_call","status":"completed","arguments":"{\"path\":\"~\"}","call_id":"call_8KJwIFe0LE63ZEdbahZGFX7Zxybq670R","name":"ls"}}
+
+event: response.completed
+data: {"type":"response.completed","response":{"id":"resp_N5tgkYF2LAma378Kk6ZRVM24AdGCQgfe","object":"response","created_at":1797206537,"status":"completed","model":"Inkling-2-Mini-UD-IQ3_XXS","output":[{"id":"rs_C85u84RH4dARJhQiZow5cM9o5896dvVx","summary":[],"type":"reasoning","content":[{"text":"The user wants me to call ls with exactly this JSON: {\"path\": \"~\"}. I need to call the ls tool with path \"~\". The tool expects path string. Let me do that.","type":"reasoning_text"}],"encrypted_content":""},{"id":"fc_8KJwIFe0LE63ZEdbahZGFX7Zxybq670R","type":"function_call","status":"completed","arguments":"{\"path\":\"~\"}","call_id":"call_8KJwIFe0LE63ZEdbahZGFX7Zxybq670R","name":"ls"}],"usage":{"input_tokens":135,"output_tokens":78,"total_tokens":213,"input_tokens_details":{"cached_tokens":116}}},"timings":{"cache_n":116,"prompt_n":19,"prompt_ms":1364.079,"prompt_per_token_ms":71.79363157894737,"prompt_per_second":13.928812040944843,"predicted_n":78,"predicted_ms":2613.148,"predicted_per_token_ms":33.93698701298702,"predicted_per_second":29.46637542152224}}
+

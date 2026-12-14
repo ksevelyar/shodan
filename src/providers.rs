@@ -1,5 +1,6 @@
 mod llama;
 mod openai;
+mod openrouter;
 mod responses;
 
 pub(crate) use llama::get_default_definition as default_llama_definition;
@@ -63,26 +64,25 @@ pub(crate) fn default_retry_delays() -> Vec<std::time::Duration> {
         .to_vec()
 }
 
+pub(crate) struct ResponseRequest<'a> {
+    pub model: &'a str,
+    pub thinking_level: Option<crate::settings::ThinkingLevel>,
+    pub messages: &'a [crate::sessions::Message],
+    pub tools: &'a [serde_json::Value],
+    pub session_identifier: &'a str,
+    pub turn: u64,
+}
+
 pub(crate) async fn stream_response(
     provider: &Provider,
-    model: &str,
-    thinking_level: Option<crate::settings::ThinkingLevel>,
-    messages: &[crate::sessions::Message],
-    turn: u64,
+    request: &ResponseRequest<'_>,
     event_sender: &EventSender,
     retry_delays: &[std::time::Duration],
 ) {
+    let turn = request.turn;
     let mut retries = 0;
     loop {
-        let result = stream_response_attempt(
-            provider,
-            model,
-            thinking_level,
-            messages,
-            turn,
-            event_sender,
-        )
-        .await;
+        let result = request_response(provider, request, event_sender).await;
         match result {
             Ok(()) => return,
             Err(ProviderError::RecoverableRequest {
@@ -122,52 +122,16 @@ pub(crate) async fn stream_response(
     }
 }
 
-async fn stream_response_attempt(
+async fn request_response(
     provider: &Provider,
-    model: &str,
-    thinking_level: Option<crate::settings::ThinkingLevel>,
-    messages: &[crate::sessions::Message],
-    turn: u64,
+    request: &ResponseRequest<'_>,
     event_sender: &EventSender,
 ) -> Result<(), ProviderError> {
-    match &provider.kind {
-        ProviderKind::Llama { address } => {
-            llama::stream_response(
-                &provider.connection,
-                address,
-                model,
-                thinking_level,
-                messages,
-                turn,
-                event_sender,
-            )
-            .await
-        }
-        ProviderKind::Openrouter { address } => {
-            responses::stream_openrouter_response(
-                &provider.connection,
-                address,
-                model,
-                thinking_level,
-                messages,
-                turn,
-                event_sender,
-            )
-            .await
-        }
-        ProviderKind::Openai(openai) => {
-            openai::stream_response(
-                &provider.connection,
-                openai,
-                model,
-                thinking_level,
-                messages,
-                turn,
-                event_sender,
-            )
-            .await
-        }
-    }
+    let http_request = provider.prepare_request(request).await?;
+    let http_response = provider.connection.send_request(http_request).await?;
+    provider
+        .stream_events(http_response, request.turn, event_sender)
+        .await
 }
 
 fn build_client(proxy: Option<&reqwest::Url>) -> Result<reqwest::Client, ProviderError> {
@@ -228,8 +192,6 @@ pub(crate) struct ProviderConnection {
     proxy: Option<reqwest::Url>,
     pub(crate) recording: Option<Arc<Mutex<SessionRecording>>>,
     provider_name: &'static str,
-    pub(crate) tools: Vec<serde_json::Value>,
-    pub(crate) session_identifier: String,
 }
 
 #[derive(Clone)]
@@ -351,71 +313,76 @@ pub(crate) struct Provider {
 
 #[derive(Clone)]
 enum ProviderKind {
-    Llama { address: String },
+    Llama(llama::LlamaProvider),
     Openai(openai::OpenaiProvider),
-    Openrouter { address: String },
+    Openrouter(openrouter::OpenrouterProvider),
 }
 
 pub(crate) async fn fetch_model_context_budget(provider: &Provider, model: &str) -> Option<u64> {
     match &provider.kind {
         ProviderKind::Openai(_) => Some(openai::CONTEXT_BUDGET),
-        ProviderKind::Openrouter { address } => {
-            let response = provider
-                .connection
-                .client
-                .get(format!("{address}/v1/models"))
-                .send()
+        ProviderKind::Openrouter(openrouter) => {
+            openrouter
+                .fetch_context_budget(&provider.connection, model)
                 .await
-                .ok()?
-                .error_for_status()
-                .ok()?;
-            let metadata: serde_json::Value = response.json().await.ok()?;
-            metadata
-                .get("data")?
-                .as_array()?
-                .iter()
-                .find(|entry| entry.get("id").and_then(serde_json::Value::as_str) == Some(model))?
-                .get("context_length")?
-                .as_u64()
-                .filter(|budget| *budget > 0)
         }
-        ProviderKind::Llama { address } => {
-            let mut url = reqwest::Url::parse(&format!("{address}/props")).ok()?;
-            url.query_pairs_mut()
-                .append_pair("model", model)
-                .append_pair("autoload", "false");
-            let response = provider
-                .connection
-                .client
-                .get(url)
-                .send()
+        ProviderKind::Llama(llama) => {
+            llama
+                .fetch_context_budget(&provider.connection, model)
                 .await
-                .ok()?
-                .error_for_status()
-                .ok()?;
-            let metadata: serde_json::Value = response.json().await.ok()?;
-            metadata
-                .get("default_generation_settings")?
-                .get("n_ctx")?
-                .as_u64()
-                .filter(|budget| *budget > 0)
         }
     }
 }
 
 impl Provider {
+    async fn prepare_request(
+        &self,
+        request: &ResponseRequest<'_>,
+    ) -> Result<HttpRequest, ProviderError> {
+        match &self.kind {
+            ProviderKind::Llama(provider) => {
+                Ok(provider.prepare_request(&self.connection, request))
+            }
+            ProviderKind::Openai(provider) => {
+                openai::prepare_request(&self.connection, provider, request).await
+            }
+            ProviderKind::Openrouter(provider) => {
+                provider.prepare_request(&self.connection, request)
+            }
+        }
+    }
+
+    async fn stream_events(
+        &self,
+        response: HttpResponse,
+        turn: u64,
+        event_sender: &EventSender,
+    ) -> Result<(), ProviderError> {
+        match &self.kind {
+            ProviderKind::Llama(provider) => {
+                responses::stream_events(response, provider, turn, event_sender).await
+            }
+            ProviderKind::Openai(provider) => {
+                responses::stream_events(response, provider, turn, event_sender).await
+            }
+            ProviderKind::Openrouter(provider) => {
+                responses::stream_events(response, provider, turn, event_sender).await
+            }
+        }
+    }
+
     pub(crate) fn get_openai_authentication_address(&self) -> Option<&str> {
         match &self.kind {
             ProviderKind::Openai(provider) => Some(&provider.authentication_address),
-            ProviderKind::Llama { .. } | ProviderKind::Openrouter { .. } => None,
+            ProviderKind::Llama(_) | ProviderKind::Openrouter(_) => None,
         }
     }
 
     pub(crate) fn get_name(&self) -> &'static str {
         match self.kind {
-            ProviderKind::Llama { .. } => "llama",
+            ProviderKind::Llama(_) => "llama",
             ProviderKind::Openai(_) => "openai",
-            ProviderKind::Openrouter { .. } => "openrouter",
+            ProviderKind::Openrouter(_) => "openrouter",
         }
     }
 }
@@ -426,12 +393,14 @@ pub(crate) fn build(settings: ProviderSettings) -> Result<Provider, ProviderErro
         proxy: settings.proxy,
         recording: None,
         provider_name: settings.selection.get_name(),
-        tools: Vec::new(),
-        session_identifier: String::new(),
     };
     let kind = match settings.selection {
-        ProviderSelection::Llama { address } => ProviderKind::Llama { address },
-        ProviderSelection::Openrouter { address } => ProviderKind::Openrouter { address },
+        ProviderSelection::Llama { address } => {
+            ProviderKind::Llama(llama::LlamaProvider { address })
+        }
+        ProviderSelection::Openrouter { address } => {
+            ProviderKind::Openrouter(openrouter::OpenrouterProvider { address })
+        }
         ProviderSelection::Openai {
             address,
             authentication_address,
@@ -453,6 +422,17 @@ struct Recording {
     path: std::path::PathBuf,
 }
 
+struct HttpRequest {
+    builder: reqwest::RequestBuilder,
+    path: &'static str,
+    body: serde_json::Value,
+}
+
+struct HttpResponse {
+    response: reqwest::Response,
+    recording: Option<Recording>,
+}
+
 impl Recording {
     fn write_all(&mut self, bytes: &[u8]) -> Result<(), ProviderError> {
         self.file.write_all(bytes).map_err(|error| {
@@ -465,6 +445,15 @@ impl Recording {
 }
 
 impl ProviderConnection {
+    async fn send_request(&self, request: HttpRequest) -> Result<HttpResponse, ProviderError> {
+        let (body, recording) = self.record_request(request.path, &request.body)?;
+        let response = self.send(request.builder.body(body)).await?;
+        Ok(HttpResponse {
+            response,
+            recording,
+        })
+    }
+
     async fn send(
         &self,
         request: reqwest::RequestBuilder,
@@ -550,19 +539,6 @@ impl ProviderConnection {
                 path: response_path,
             }),
         ))
-    }
-
-    async fn record_error_response(
-        response: reqwest::Response,
-        recording: Option<Recording>,
-    ) -> Result<(), ProviderError> {
-        if recording.is_some() {
-            let mut chunks = Self::record_stream(response, recording);
-            while let Some(chunk) = chunks.next().await {
-                chunk?;
-            }
-        }
-        Ok(())
     }
 
     fn record_stream(

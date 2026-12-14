@@ -14,7 +14,7 @@
 * Other content is saved unchanged to a file, and the model receives its path.
 * Saved files are placed under `/tmp/shodan`. The domain and URL path components are joined by hyphens.
 * If a saved file already exists, it is overwritten and the model is informed.
-* Downloads are limited to 10 MiB and 30 seconds.
+* Downloads are limited to 20 MiB and 30 seconds.
 * Fetches use the configured SOCKS5 proxy unless `proxy.fetch` is `false`, and connect directly otherwise. If `proxy.fetch` is omitted, fetches use the configured proxy.
 * The model is informed when a fetch fails or a download limit is exceeded.
 * When a response is forbidden, the model is prompted to try playwright-cli.
@@ -58,7 +58,7 @@
 ### 7. User fetches a response exceeding the download limit
 
 * User asks Shodan: “Fetch `http://127.0.0.1:18365/download-limit`.”
-* Model receives an error identifying the 10 MiB download limit.
+* Model receives an error identifying the 20 MiB download limit.
 
 ### 8. User fetches a forbidden webpage
 

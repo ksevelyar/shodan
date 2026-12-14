@@ -109,6 +109,174 @@ async fn user_recovers_from_prematurely_ended_response() {
         .await;
 }
 
+#[tokio::test(start_paused = true)]
+async fn user_recovers_from_stalled_response() {
+    let response = include_str!(
+        "../../fixtures/user_recovers_from_stalled_response/openai/v1-responses/0001.response.txt"
+    );
+    let thinking_end = response
+        .find("event: keepalive")
+        .expect("the recording contains keepalives");
+    let keepalive_end = response[thinking_end..]
+        .find("event: keepalive\ndata: {\"type\":\"keepalive\",\"sequence_number\":9}")
+        .expect("the recording contains another keepalive")
+        + thinking_end;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_partial_response(response, [0..thinking_end, thinking_end..keepalive_end])
+        .with_response(include_str!("../../fixtures/openai/chat.txt"))
+        .start_paused()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
+    application.send_message("Update documentation");
+    let mut request = receive_request(&mut requests).await;
+    let original_input = request.body.clone();
+    send_response(&mut request).await;
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("Inspecting documentation links"))
+        .await;
+    tokio::time::advance(Duration::from_secs(60)).await;
+    send_response(&mut request).await;
+    tokio::task::yield_now().await;
+    tokio::time::advance(Duration::from_secs(61)).await;
+    application
+        .wait_for_screen(|screen| {
+            let history = read_history(screen);
+            history.to_lowercase().contains("stall") && history.contains("retry 1 of 5")
+        })
+        .await;
+    tokio::time::advance(Duration::from_secs(4)).await;
+    let mut request = receive_request(&mut requests).await;
+    assert_eq!(request.body, original_input);
+    send_response(&mut request).await;
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("Hello, world!"))
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn user_receives_slow_response_that_continues_making_progress() {
+    let response = include_str!("../../fixtures/openai/chat.txt");
+    let hello = response
+        .find("\"delta\":\"Hello\"")
+        .expect("hello is streamed");
+    let hello_end = hello + response[hello..].find("\n\n").expect("the event ends") + 2;
+    let comma = response
+        .find("\"delta\":\",\"")
+        .expect("a comma is streamed");
+    let comma_end = comma + response[comma..].find("\n\n").expect("the event ends") + 2;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_partial_response(
+            response,
+            [
+                0..hello_end,
+                hello_end..comma_end,
+                comma_end..response.len(),
+            ],
+        )
+        .start_paused()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
+    application.send_message("Greet me");
+    let mut request = receive_request(&mut requests).await;
+    send_response(&mut request).await;
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("Hello"))
+        .await;
+    tokio::time::advance(Duration::from_secs(80)).await;
+    send_response(&mut request).await;
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("Hello,"))
+        .await;
+    tokio::time::advance(Duration::from_secs(80)).await;
+    send_response(&mut request).await;
+    application
+        .wait_for_screen(|screen| {
+            let history = read_history(screen);
+            history.contains("Hello, world!") && !history.contains("Retrying")
+        })
+        .await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn user_receives_slow_tool_call_that_continues_making_progress() {
+    let response = include_str!("../../fixtures/openai/tool-call.txt");
+    let first_delta = response
+        .find("event: response.function_call_arguments.delta")
+        .expect("the recording contains tool arguments");
+    let first_end = first_delta
+        + response[first_delta..]
+            .find("\n\n")
+            .expect("the event ends")
+        + 2;
+    let second_delta = first_end
+        + response[first_end..]
+            .find("event: response.function_call_arguments.delta")
+            .expect("the recording contains more tool arguments");
+    let second_end = second_delta
+        + response[second_delta..]
+            .find("\n\n")
+            .expect("the event ends")
+        + 2;
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_partial_response(
+            response,
+            [
+                0..first_end,
+                first_end..second_end,
+                second_end..response.len(),
+            ],
+        )
+        .with_response(include_str!("../../fixtures/openai/tool-result.txt"))
+        .start_paused()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--tools", "read"])
+        .run();
+    application.send_message("Read the greeting");
+    let mut request = receive_request(&mut requests).await;
+    send_response(&mut request).await;
+    for _ in 0..10 {
+        tokio::task::yield_now().await;
+    }
+    tokio::time::advance(Duration::from_secs(80)).await;
+    send_response(&mut request).await;
+    for _ in 0..10 {
+        tokio::task::yield_now().await;
+    }
+    tokio::time::advance(Duration::from_secs(80)).await;
+    send_response(&mut request).await;
+    let mut request = receive_request(&mut requests).await;
+    assert!(
+        request.body["input"]
+            .as_array()
+            .expect("input is present")
+            .iter()
+            .any(|item| item["type"] == "function_call_output")
+    );
+    send_response(&mut request).await;
+    application
+        .wait_for_screen(|screen| {
+            let history = read_history(screen);
+            history.contains("Hello, Shodan!") && !history.contains("retry 1 of 5")
+        })
+        .await;
+}
+
 #[tokio::test]
 async fn failed_proxy_request_retried() {
     let home = tempfile::tempdir().expect("the test home can be created");

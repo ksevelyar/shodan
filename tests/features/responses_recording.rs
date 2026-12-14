@@ -114,7 +114,9 @@ async fn user_records_openai_requests_and_responses() {
 #[tokio::test]
 async fn user_records_session_in_custom_state_directory() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/qwen-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -135,7 +137,8 @@ async fn user_records_session_in_custom_state_directory() {
         .spawn()
         .expect("Shodan starts");
     let request = receive_request(&mut requests).await;
-    let response = include_str!("fixtures/llama/chat/qwen-hello-low.txt");
+    let response =
+        include_str!("fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt");
     let output = process.wait_with_output().await.expect("Shodan exits");
     assert!(
         output.status.success(),
@@ -149,7 +152,7 @@ async fn user_records_session_in_custom_state_directory() {
         .expect("the directory is readable")
         .path();
     assert_recorded_exchange(
-        &recording.join("llama/v1-chat-completions"),
+        &recording.join("llama/v1-responses"),
         "0001",
         &request,
         response,
@@ -162,7 +165,9 @@ async fn user_records_session_in_custom_state_directory() {
 #[tokio::test]
 async fn user_records_llama_request_and_response() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/qwen-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -182,7 +187,8 @@ async fn user_records_llama_request_and_response() {
         .spawn()
         .expect("Shodan starts");
     let request = receive_request(&mut requests).await;
-    let response = include_str!("fixtures/llama/chat/qwen-hello-low.txt");
+    let response =
+        include_str!("fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt");
     assert!(
         process
             .wait_with_output()
@@ -191,7 +197,7 @@ async fn user_records_llama_request_and_response() {
             .status
             .success()
     );
-    let directory = get_session_recording_directory(home.path()).join("llama/v1-chat-completions");
+    let directory = get_session_recording_directory(home.path()).join("llama/v1-responses");
     assert_recorded_exchange(&directory, "0001", &request, response);
 }
 

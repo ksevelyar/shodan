@@ -1,0 +1,38 @@
+event: response.reasoning_summary_part.added
+data: {"type":"response.reasoning_summary_part.added","sequence_number":3,"item_id":"rs_083eac212fa43edf016b1ebf5f930887d2b2acb55bced01c5d","output_index":0,"summary_index":0,"part":{"type":"summary_text","text":""}}
+
+event: response.reasoning_summary_text.delta
+data: {"type":"response.reasoning_summary_text.delta","sequence_number":4,"item_id":"rs_083eac212fa43edf016b1ebf5f930887d2b2acb55bced01c5d","output_index":0,"summary_index":0,"delta":"**Inspecting documentation links**","obfuscation":"I98QD8cB6G9VVH"}
+
+event: response.reasoning_summary_text.done
+data: {"type":"response.reasoning_summary_text.done","sequence_number":5,"item_id":"rs_083eac212fa43edf016b1ebf5f930887d2b2acb55bced01c5d","output_index":0,"summary_index":0,"text":"**Inspecting documentation links**"}
+
+event: response.reasoning_summary_part.done
+data: {"type":"response.reasoning_summary_part.done","sequence_number":6,"item_id":"rs_083eac212fa43edf016b1ebf5f930887d2b2acb55bced01c5d","output_index":0,"summary_index":0,"part":{"type":"summary_text","text":"**Inspecting documentation links**"}}
+
+event: keepalive
+data: {"type":"keepalive","sequence_number":8}
+
+: keep-alive
+
+: keep-alive
+
+: keep-alive
+
+: keep-alive
+
+: keep-alive
+
+event: keepalive
+data: {"type":"keepalive","sequence_number":9}
+
+: keep-alive
+
+: keep-alive
+
+: keep-alive
+
+: keep-alive
+
+: keep-alive
+

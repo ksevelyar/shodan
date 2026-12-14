@@ -1,0 +1,147 @@
+event: response.created
+data: {"type":"response.created","response":{"id":"resp_E5G0VcvsqgSw12KbMg6CnUOKi6cfx76A","object":"response","status":"in_progress"}}
+
+event: response.in_progress
+data: {"type":"response.in_progress","response":{"id":"resp_E5G0VcvsqgSw12KbMg6CnUOKi6cfx76A","object":"response","status":"in_progress"}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":0,"item":{"id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd","summary":[],"type":"reasoning","content":[],"encrypted_content":"","status":"in_progress"}}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"The","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" user","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" says","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" \"","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"Say","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" hello","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"\"","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" after","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" interrup","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"ted","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" command","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" Need","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" answer","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" greet","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"ing","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" The","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" prior","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" command","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" was","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" interrup","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"ted","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":";","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" no","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" need","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" to","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" rer","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"un","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" unless","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" asked","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" Just","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" say","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":" hello","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.reasoning_text.delta
+data: {"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":".","item_id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd"}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":1,"item":{"content":[],"id":"msg_nOYq6ZSbCke33xdBz419BSevEQX0YXwc","role":"assistant","status":"in_progress","type":"message"}}
+
+event: response.content_part.added
+data: {"type":"response.content_part.added","item_id":"msg_nOYq6ZSbCke33xdBz419BSevEQX0YXwc","output_index":1,"content_index":0,"part":{"type":"output_text","text":""}}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_nOYq6ZSbCke33xdBz419BSevEQX0YXwc","output_index":1,"content_index":0,"delta":"Hello"}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","item_id":"msg_nOYq6ZSbCke33xdBz419BSevEQX0YXwc","output_index":1,"content_index":0,"delta":"!"}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","output_index":0,"item":{"id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd","summary":[],"type":"reasoning","content":[{"text":"The user says \"Say hello.\" after interrupted command. Need answer greeting. The prior command was interrupted; no need to rerun unless asked. Just say hello.","type":"reasoning_text"}],"encrypted_content":""}}
+
+event: response.output_text.done
+data: {"type":"response.output_text.done","item_id":"msg_nOYq6ZSbCke33xdBz419BSevEQX0YXwc","output_index":1,"content_index":0,"text":"Hello!"}
+
+event: response.content_part.done
+data: {"type":"response.content_part.done","item_id":"msg_nOYq6ZSbCke33xdBz419BSevEQX0YXwc","output_index":1,"content_index":0,"part":{"type":"output_text","annotations":[],"logprobs":[],"text":"Hello!"}}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","output_index":1,"item":{"type":"message","status":"completed","id":"msg_nOYq6ZSbCke33xdBz419BSevEQX0YXwc","content":[{"type":"output_text","annotations":[],"logprobs":[],"text":"Hello!"}],"role":"assistant"}}
+
+event: response.completed
+data: {"type":"response.completed","response":{"id":"resp_E5G0VcvsqgSw12KbMg6CnUOKi6cfx76A","object":"response","created_at":1797205827,"status":"completed","model":"Inkling-2-Mini-UD-IQ3_XXS","output":[{"id":"rs_WYvJidhE9NwH7wyaNn5uolC0u2gWlHLd","summary":[],"type":"reasoning","content":[{"text":"The user says \"Say hello.\" after interrupted command. Need answer greeting. The prior command was interrupted; no need to rerun unless asked. Just say hello.","type":"reasoning_text"}],"encrypted_content":""},{"type":"message","status":"completed","id":"msg_nOYq6ZSbCke33xdBz419BSevEQX0YXwc","content":[{"type":"output_text","annotations":[],"logprobs":[],"text":"Hello!"}],"role":"assistant"}],"usage":{"input_tokens":118,"output_tokens":46,"total_tokens":164,"input_tokens_details":{"cached_tokens":0}}},"timings":{"cache_n":0,"prompt_n":118,"prompt_ms":3291.709,"prompt_per_token_ms":27.895838983050847,"prompt_per_second":35.84764023794327,"predicted_n":46,"predicted_ms":1494.686,"predicted_per_token_ms":33.215244444444444,"predicted_per_second":30.106657853221346}}
+

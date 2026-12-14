@@ -41,7 +41,7 @@
   openai/v1-responses/
     0001.request.json
     0001.response.txt
-  llama/v1-chat-completions/
+  llama/v1-responses/
     0002.request.json
     0002.response.txt
 ```

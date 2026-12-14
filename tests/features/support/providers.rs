@@ -94,11 +94,18 @@ pub fn get_working_directory_message() -> String {
 }
 
 pub fn assert_received_messages(request: &CapturedRequest, messages: &[(&str, &str)]) {
-    let messages = messages
+    let instructions = messages
         .iter()
+        .filter(|(role, _)| *role == "system")
+        .map(|(_, content)| *content)
+        .collect::<String>();
+    assert_eq!(request.body["instructions"], instructions);
+    let input = messages
+        .iter()
+        .filter(|(role, _)| *role != "system")
         .map(|(role, content)| json!({"role": role, "content": content}))
         .collect::<Vec<_>>();
-    assert_eq!(request.body["messages"], json!(messages));
+    assert_eq!(request.body["input"], json!(input));
 }
 
 pub async fn wait_for_response_disconnect(request: &CapturedRequest) {
@@ -203,7 +210,7 @@ impl ProviderBuilder {
         };
         let router = match self.kind {
             ProviderKind::Llama => Router::new()
-                .route("/v1/chat/completions", post(replay_response))
+                .route("/v1/responses", post(replay_response))
                 .route("/props", get(replay_llama_metadata)),
             ProviderKind::Openai => Router::new()
                 .route("/v1/responses", post(replay_response))

@@ -10,8 +10,8 @@ use crossterm::event::KeyCode;
 #[tokio::test]
 async fn user_views_llama_context_usage_as_responses_replace_it() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-architecture.txt"))
-        .with_response(include_str!("fixtures/llama/chat/inkling-chat-review.txt"))
+        .with_response(include_str!("fixtures/view_llama_context_usage_as_responses_replace_it/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!("fixtures/view_llama_context_usage_as_responses_replace_it/llama/v1-responses/0002.response.txt"))
         .start()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -29,7 +29,7 @@ async fn user_views_llama_context_usage_as_responses_replace_it() {
     ));
     receive_request(&mut requests).await;
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑1k ↓272 CH0% CX3%/65k"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑116 ↓287 CH25% CX1%/65k"))
         .await;
     application.send_message(&format!(
         "Review this chat implementation against the architecture:\n{}",
@@ -37,14 +37,14 @@ async fn user_views_llama_context_usage_as_responses_replace_it() {
     ));
     receive_request(&mut requests).await;
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑4k ↓784 CH25% CX8%/65k"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑468 ↓726 CH14% CX1%/65k"))
         .await;
 }
 
 #[tokio::test]
 async fn user_chats_when_context_metadata_is_unavailable() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
         .start()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -59,7 +59,7 @@ async fn user_chats_when_context_metadata_is_unavailable() {
     application.send_message("Hello");
     receive_request(&mut requests).await;
     let screen = application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑82 ↓383 CH0%"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑460 ↓919 CH0%"))
         .await;
     assert!(!read_bottom_line(&screen).contains("CX"));
 }
@@ -67,7 +67,9 @@ async fn user_chats_when_context_metadata_is_unavailable() {
 #[tokio::test]
 async fn user_views_rounded_cache_hits() {
     let (server_address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/qwen-hello-cached.txt"))
+        .with_response(include_str!(
+            "fixtures/view_rounded_cache_hits/llama/v1-responses/0001.response.txt"
+        ))
         .start()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -103,7 +105,7 @@ async fn user_views_rounded_cache_hits() {
         .await;
     application.send_message("Hello");
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑4 ↓31 CH95%"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑4 ↓50 CH88%"))
         .await;
 }
 
@@ -140,7 +142,7 @@ async fn user_views_thinking_level() {
 #[tokio::test]
 async fn user_views_session_statistics() {
     let (server_address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
         .start_paused()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -180,7 +182,7 @@ async fn user_views_session_statistics() {
     );
     crate::features::support::send_response(&mut request).await;
     let screen = application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑82 ↓383 CH0%"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑460 ↓919 CH0%"))
         .await;
 
     let status = read_bottom_line(&screen);
@@ -195,7 +197,7 @@ async fn user_views_session_statistics() {
 #[tokio::test]
 async fn user_restores_session_statistics() {
     let (address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
         .start()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -222,7 +224,7 @@ async fn user_restores_session_statistics() {
     application
         .wait_for_screen(|screen| {
             let status = read_bottom_line(screen);
-            status.contains("↑164 ↓766 CH0%")
+            status.contains("↑542 ↓1k CH0%")
                 && status.contains("⌛0s")
                 && !status.contains("1s ⌛0s")
         })
@@ -236,7 +238,7 @@ async fn user_restores_session_statistics() {
 #[tokio::test]
 async fn user_scrolls_conversation() {
     let (server_address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
         .start()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -267,7 +269,7 @@ async fn user_scrolls_conversation() {
         .await;
     application.send_message(ASTEROIDS_PLAN_PROMPT);
     let screen = application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑82 ↓383 CH0%"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑460 ↓919 CH0%"))
         .await;
     let status = read_bottom_line(&screen);
 
@@ -281,7 +283,7 @@ async fn user_scrolls_conversation() {
 #[tokio::test]
 async fn user_views_response_time_on_narrow_terminal() {
     let (address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
         .start()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -298,7 +300,7 @@ async fn user_views_response_time_on_narrow_terminal() {
         .wait_for_screen(|screen| read_bottom_line(screen).contains("⌛0s"))
         .await;
     let status = read_bottom_line(&screen);
-    assert!(status.starts_with("↑82 ↓383 CH0%"));
+    assert!(status.starts_with("↑460 ↓919 CH0%"));
     assert!(status.ends_with("llama model"));
     assert_eq!(
         unicode_width::UnicodeWidthStr::width(
@@ -311,8 +313,8 @@ async fn user_views_response_time_on_narrow_terminal() {
 #[tokio::test]
 async fn user_views_response_time() {
     let (server_address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
-        .with_response(include_str!("fixtures/llama/chat/lfm3-asteroids-plan.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
         .start_paused()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -373,7 +375,7 @@ async fn user_views_response_time() {
         .wait_for_screen(|screen| {
             read_bottom_line(screen).contains("⌛5s")
                 && !read_bottom_line(screen).contains("5s ⌛5s")
-                && read_bottom_line(screen).starts_with("↑82 ↓383 CH0%")
+                && read_bottom_line(screen).starts_with("↑460 ↓919 CH0%")
         })
         .await;
     tokio::time::resume();
@@ -409,7 +411,7 @@ async fn user_views_response_time() {
     application
         .wait_for_screen(|screen| {
             read_bottom_line(screen).contains("1m ⌛1m12s")
-                && read_bottom_line(screen).starts_with("↑164 ↓766 CH0%")
+                && read_bottom_line(screen).starts_with("↑920 ↓1k CH0%")
         })
         .await;
     tokio::time::resume();

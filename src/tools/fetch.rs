@@ -9,7 +9,7 @@ use futures_util::StreamExt;
 use htmd::element_handler::{Context, ContextKind, Element, Handlers};
 use serde::Deserialize;
 
-const MAXIMUM_DOWNLOAD_BYTES: usize = 10 * 1024 * 1024;
+const MAXIMUM_DOWNLOAD_BYTES: usize = 20 * 1024 * 1024;
 const MAXIMUM_INLINE_BYTES: usize = 15 * 1024;
 const MAXIMUM_INLINE_LINES: usize = 300;
 
@@ -82,14 +82,14 @@ async fn read_response_body(response: reqwest::Response) -> Result<Vec<u8>, Stri
         .content_length()
         .is_some_and(|length| length > MAXIMUM_DOWNLOAD_BYTES as u64)
     {
-        return Err("Response exceeds the 10 MiB download limit".to_owned());
+        return Err("Response exceeds the 20 MiB download limit".to_owned());
     }
     let mut content = Vec::new();
     let mut stream = response.bytes_stream();
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|error| format!("Failed to download response: {error}"))?;
         if chunk.len() > MAXIMUM_DOWNLOAD_BYTES - content.len() {
-            return Err("Response exceeds the 10 MiB download limit".to_owned());
+            return Err("Response exceeds the 20 MiB download limit".to_owned());
         }
         content.extend_from_slice(&chunk);
     }

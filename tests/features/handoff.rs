@@ -39,7 +39,9 @@ fn user_starts_with_customized_handoff_request() {
 #[tokio::test]
 async fn user_prepares_handoff_request() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+        .with_response(include_str!(
+            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -64,7 +66,7 @@ async fn user_prepares_handoff_request() {
     application.enter_text(" edited");
     application.press_key(KeyCode::Enter);
     let request = receive_request(&mut requests).await;
-    let messages = request.body["messages"]
+    let messages = request.body["input"]
         .as_array()
         .expect("messages are an array");
     assert_eq!(

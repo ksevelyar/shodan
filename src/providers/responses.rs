@@ -2,37 +2,41 @@ use eventsource_stream::Eventsource;
 use futures_util::StreamExt;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tokio::time::{Duration, Instant, timeout_at};
 
 use super::ProviderError;
 use crate::{
     events::{Event, EventSender},
     sessions::Message,
-    settings::ThinkingLevel,
     tools::{ResultPart, ToolCall},
 };
 
-#[derive(Clone, Copy)]
-pub(super) enum ResponsesProvider {
-    Openai,
-    Openrouter,
-}
-
-impl ResponsesProvider {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Openai => "OpenAI",
-            Self::Openrouter => "OpenRouter",
+pub(super) trait ResponsesProvider {
+    fn name(&self) -> &'static str;
+    fn configure_request(
+        &self,
+        body: &mut Value,
+        thinking_level: Option<crate::settings::ThinkingLevel>,
+    );
+    fn describe_http_error(&self, status: reqwest::StatusCode) -> &'static str;
+    fn classify_http_error(
+        &self,
+        status: reqwest::StatusCode,
+        error: ProviderError,
+    ) -> ProviderError;
+    fn get_cost(&self, cost: Option<f64>) -> Option<f64>;
+    fn retains_provider_items(&self) -> bool {
+        true
+    }
+    fn classify_incomplete_stream(&self) -> ProviderError {
+        ProviderError::RecoverableRequest {
+            message: format!("{} response stream ended before completion", self.name()),
+            cost: None,
         }
     }
 }
 
-pub(super) struct ResponseTarget<'a> {
-    pub address: &'a str,
-    pub token: &'a str,
-    pub provider: ResponsesProvider,
-}
-
-fn build_input(messages: &[Message]) -> (String, Vec<Value>) {
+fn build_input(messages: &[Message], provider: &impl ResponsesProvider) -> (String, Vec<Value>) {
     let mut instructions = String::new();
     let mut input = Vec::new();
     for message in messages {
@@ -45,9 +49,11 @@ fn build_input(messages: &[Message]) -> (String, Vec<Value>) {
                 tool_calls,
                 ..
             } => {
-                if provider_items.is_empty() {
+                if provider_items.is_empty() || !provider.retains_provider_items() {
                     if !content.is_empty() {
-                        input.push(json!({"role": "assistant", "content": content}));
+                        input.push(
+                            json!({"type": "message", "role": "assistant", "content": content}),
+                        );
                     }
                     for call in tool_calls {
                         input.push(json!({"type": "function_call", "call_id": call.id, "name": call.name, "arguments": call.arguments}));
@@ -131,12 +137,8 @@ struct IncompleteDetails {
 }
 
 impl FailedResponse {
-    fn classify(self, provider: ResponsesProvider) -> ProviderError {
-        let cost = if matches!(provider, ResponsesProvider::Openrouter) {
-            self.usage.as_ref().and_then(|usage| usage.cost)
-        } else {
-            None
-        };
+    fn classify(self, provider: &impl ResponsesProvider) -> ProviderError {
+        let cost = provider.get_cost(self.usage.as_ref().and_then(|usage| usage.cost));
         let mut error = self.error.unwrap_or(ResponseError {
             message: None,
             code: None,
@@ -187,11 +189,40 @@ enum ResponseEvent {
     OutputTextDelta { delta: String },
     #[serde(rename = "response.reasoning_summary_part.added")]
     ReasoningSummaryPartAdded,
-    #[serde(
-        rename = "response.reasoning_summary_text.delta",
-        alias = "response.reasoning_text.delta"
-    )]
+    #[serde(rename = "response.reasoning_summary_text.delta")]
     ReasoningSummaryDelta { delta: String },
+    #[serde(rename = "response.reasoning_text.delta")]
+    ReasoningDelta { delta: String },
+    #[serde(rename = "response.function_call_arguments.delta")]
+    FunctionCallArgumentsDelta { delta: Option<String> },
+    #[serde(rename = "response.refusal.delta")]
+    RefusalDelta { delta: Option<String> },
+    #[serde(rename = "response.output_item.added")]
+    OutputItemAdded,
+    #[serde(rename = "response.output_item.done")]
+    OutputItemDone,
+    #[serde(rename = "response.content_part.added")]
+    ContentPartAdded,
+    #[serde(rename = "response.content_part.done")]
+    ContentPartDone,
+    #[serde(rename = "response.output_text.done")]
+    OutputTextDone,
+    #[serde(rename = "response.output_text.annotation.added")]
+    OutputTextAnnotationAdded,
+    #[serde(rename = "response.reasoning_summary_part.done")]
+    ReasoningSummaryPartDone,
+    #[serde(rename = "response.reasoning_summary_text.done")]
+    ReasoningSummaryDone,
+    #[serde(rename = "response.reasoning_text.done")]
+    ReasoningDone,
+    #[serde(rename = "response.reasoning_part.added")]
+    ReasoningPartAdded,
+    #[serde(rename = "response.reasoning_part.done")]
+    ReasoningPartDone,
+    #[serde(rename = "response.function_call_arguments.done")]
+    FunctionCallArgumentsDone,
+    #[serde(rename = "response.refusal.done")]
+    RefusalDone,
     #[serde(rename = "response.completed")]
     Completed { response: CompletedResponse },
     #[serde(rename = "response.failed")]
@@ -209,22 +240,45 @@ enum ResponseEvent {
     Other,
 }
 
+impl ResponseEvent {
+    fn indicates_progress(&self) -> bool {
+        match self {
+            Self::OutputTextDelta { delta }
+            | Self::ReasoningSummaryDelta { delta }
+            | Self::ReasoningDelta { delta } => !delta.is_empty(),
+            Self::FunctionCallArgumentsDelta { delta } | Self::RefusalDelta { delta } => {
+                delta.as_ref().is_some_and(|delta| !delta.is_empty())
+            }
+            Self::ReasoningSummaryPartAdded
+            | Self::OutputItemAdded
+            | Self::OutputItemDone
+            | Self::ContentPartAdded
+            | Self::ContentPartDone
+            | Self::OutputTextDone
+            | Self::OutputTextAnnotationAdded
+            | Self::ReasoningSummaryPartDone
+            | Self::ReasoningSummaryDone
+            | Self::ReasoningDone
+            | Self::ReasoningPartAdded
+            | Self::ReasoningPartDone
+            | Self::FunctionCallArgumentsDone
+            | Self::RefusalDone => true,
+            Self::Completed { .. }
+            | Self::Failed { .. }
+            | Self::Incomplete { .. }
+            | Self::Error { .. }
+            | Self::Other => false,
+        }
+    }
+}
+
 async fn classify_error_response(
     response: reqwest::Response,
     recording: Option<super::Recording>,
-    provider: ResponsesProvider,
+    provider: &impl ResponsesProvider,
 ) -> Result<ProviderError, ProviderError> {
     let status = response.status();
-    let detail = match (status, provider) {
-        (reqwest::StatusCode::UNAUTHORIZED, ResponsesProvider::Openrouter) => {
-            ". Check OPENROUTER_API_KEY"
-        }
-        (reqwest::StatusCode::UNAUTHORIZED, ResponsesProvider::Openai) => ". Run shdn login openai",
-        (reqwest::StatusCode::PAYMENT_REQUIRED, ResponsesProvider::Openrouter) => {
-            ". Check your OpenRouter credits"
-        }
-        _ => "",
-    };
+    let detail = provider.describe_http_error(status);
     let mut chunks = super::ProviderConnection::record_stream(response, recording);
     let mut body = Vec::new();
     while let Some(chunk) = chunks.next().await {
@@ -246,103 +300,53 @@ async fn classify_error_response(
             detail
         ));
     }
-    let error = explanation.classify(None);
-    if matches!(provider, ResponsesProvider::Openrouter)
-        && (status == reqwest::StatusCode::TOO_MANY_REQUESTS || status.is_server_error())
-    {
-        Ok(ProviderError::RecoverableRequest {
-            message: error.to_string(),
-            cost: None,
-        })
-    } else {
-        Ok(error)
-    }
+    Ok(provider.classify_http_error(status, explanation.classify(None)))
 }
 
-pub(crate) async fn stream_openrouter_response(
+fn build_request(request: &super::ResponseRequest<'_>, provider: &impl ResponsesProvider) -> Value {
+    let (instructions, input) = build_input(request.messages, provider);
+    let mut body = json!({"model": request.model, "instructions": instructions, "input": input,
+            "tools": describe_response_tools(request.tools), "store": false, "stream": true});
+    provider.configure_request(&mut body, request.thinking_level);
+    body
+}
+
+pub(super) fn prepare_request(
     connection: &super::ProviderConnection,
     address: &str,
-    model: &str,
-    thinking_level: Option<ThinkingLevel>,
-    messages: &[Message],
-    turn: u64,
-    event_sender: &EventSender,
-) -> Result<(), ProviderError> {
-    let token = std::env::var("OPENROUTER_API_KEY")
-        .ok()
-        .filter(|key| !key.trim().is_empty())
-        .ok_or_else(|| ProviderError::NonRecoverableRequest {
-            message: "Set OPENROUTER_API_KEY to use OpenRouter".to_owned(),
-            cost: None,
-        })?;
-    stream_responses(
-        connection,
-        ResponseTarget {
-            address,
-            token: &token,
-            provider: ResponsesProvider::Openrouter,
-        },
-        model,
-        thinking_level,
-        messages,
-        turn,
-        event_sender,
-    )
-    .await
-}
-
-fn build_request(
-    connection: &super::ProviderConnection,
-    model: &str,
-    thinking_level: Option<ThinkingLevel>,
-    messages: &[Message],
-    provider: ResponsesProvider,
-) -> Value {
-    let (instructions, input) = build_input(messages);
-    let mut request = json!({"model": model, "instructions": instructions, "input": input,
-            "tools": describe_response_tools(&connection.tools), "store": false, "stream": true});
-    if matches!(provider, ResponsesProvider::Openai) {
-        request["include"] = json!(["reasoning.encrypted_content"]);
-    }
-    if let Some(thinking_level) = thinking_level {
-        request["reasoning"] = match provider {
-            ResponsesProvider::Openrouter => json!({"effort": thinking_level.as_provider_value()}),
-            ResponsesProvider::Openai => {
-                json!({"effort": thinking_level.as_provider_value(), "summary": "auto"})
-            }
-        };
-    }
-    request
-}
-
-pub(super) async fn stream_responses(
-    connection: &super::ProviderConnection,
-    target: ResponseTarget<'_>,
-    model: &str,
-    thinking_level: Option<ThinkingLevel>,
-    messages: &[Message],
-    turn: u64,
-    event_sender: &EventSender,
-) -> Result<(), ProviderError> {
-    let ResponseTarget {
-        address,
-        token,
-        provider,
-    } = target;
-    let request = build_request(connection, model, thinking_level, messages, provider);
+    token: Option<&str>,
+    request: &super::ResponseRequest<'_>,
+    provider: &impl ResponsesProvider,
+) -> super::HttpRequest {
+    let body = build_request(request, provider);
     let path = "/v1/responses";
-    let (body, recording) = connection.record_request(path, &request)?;
-    let response = connection
-        .send(
-            connection
-                .client
-                .post(format!("{address}{path}"))
-                .bearer_auth(token)
-                .header(reqwest::header::CONTENT_TYPE, "application/json")
-                .header("session_id", &connection.session_identifier)
-                .body(body),
-        )
-        .await?;
+    let builder = connection
+        .client
+        .post(format!("{address}{path}"))
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .header("session_id", request.session_identifier);
+    let builder = if let Some(token) = token {
+        builder.bearer_auth(token)
+    } else {
+        builder
+    };
+    super::HttpRequest {
+        builder,
+        path,
+        body,
+    }
+}
+
+pub(super) async fn stream_events(
+    http_response: super::HttpResponse,
+    provider: &impl ResponsesProvider,
+    turn: u64,
+    event_sender: &EventSender,
+) -> Result<(), ProviderError> {
+    let super::HttpResponse {
+        response,
+        recording,
+    } = http_response;
     if !response.status().is_success() {
         return Err(classify_error_response(response, recording, provider).await?);
     }
@@ -350,7 +354,15 @@ pub(super) async fn stream_responses(
     let mut events = super::ProviderConnection::record_stream(response, recording).eventsource();
     let mut has_thinking = false;
     let mut new_thinking_part = false;
-    while let Some(event) = events.next().await {
+    let progress_timeout = Duration::from_secs(120);
+    let mut progress_deadline = Instant::now() + progress_timeout;
+    while let Some(event) = timeout_at(progress_deadline, events.next())
+        .await
+        .map_err(|_| ProviderError::RecoverableRequest {
+            message: format!("{provider_name} response stalled for 2 minutes"),
+            cost: None,
+        })?
+    {
         let event = event.map_err(|error| match error {
             eventsource_stream::EventStreamError::Transport(error) => error,
             error => ProviderError::NonRecoverableRequest {
@@ -364,6 +376,9 @@ pub(super) async fn stream_responses(
                 cost: None,
             }
         })?;
+        if event.indicates_progress() {
+            progress_deadline = Instant::now() + progress_timeout;
+        }
         match event {
             ResponseEvent::OutputTextDelta { delta } => {
                 let _ = event_sender.send(Event::MessageDelta {
@@ -374,7 +389,8 @@ pub(super) async fn stream_responses(
             ResponseEvent::ReasoningSummaryPartAdded => {
                 new_thinking_part = has_thinking;
             }
-            ResponseEvent::ReasoningSummaryDelta { delta } => {
+            ResponseEvent::ReasoningSummaryDelta { delta }
+            | ResponseEvent::ReasoningDelta { delta } => {
                 if !delta.is_empty() {
                     let content = if new_thinking_part {
                         format!("\n\n{delta}")
@@ -405,20 +421,17 @@ pub(super) async fn stream_responses(
                 });
                 return Err(error.classify(None));
             }
-            ResponseEvent::Other => {}
+            _ => {}
         }
     }
-    Err(ProviderError::RecoverableRequest {
-        message: format!("{provider_name} response stream ended before completion"),
-        cost: None,
-    })
+    Err(provider.classify_incomplete_stream())
 }
 
 fn finish_response(
     response: CompletedResponse,
     turn: u64,
     event_sender: &EventSender,
-    provider: ResponsesProvider,
+    provider: &impl ResponsesProvider,
 ) -> Result<(), ProviderError> {
     let calls = response
         .output
@@ -445,19 +458,18 @@ fn finish_response(
     for call in calls {
         let _ = event_sender.send(Event::ToolCallReceived { turn, call });
     }
-    let _ = event_sender.send(Event::ProviderItemsReceived {
-        turn,
-        items: response.output,
-    });
+    if provider.retains_provider_items() {
+        let _ = event_sender.send(Event::ProviderItemsReceived {
+            turn,
+            items: response.output,
+        });
+    }
     let usage_available = response.usage.is_some();
     let usage = response.usage.unwrap_or_default();
     let _ = event_sender.send(Event::ResponseEnded {
         turn,
         usage_available,
-        cost: match provider {
-            ResponsesProvider::Openrouter => usage.cost,
-            ResponsesProvider::Openai => None,
-        },
+        cost: provider.get_cost(usage.cost),
         prompt_tokens: usage.input_tokens,
         completion_tokens: usage.output_tokens,
         cached_tokens: usage.input_tokens_details.cached_tokens,
