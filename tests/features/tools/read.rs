@@ -26,7 +26,7 @@ fn assert_read_tool_colors(screen: &ratatui::buffer::Buffer) {
         .lines()
         .enumerate()
         .find(|(_, line)| {
-            line.contains("read tests/features/fixtures/tools/user_reads_part_of_file/lines.txt")
+            line.contains("read tests/features/fixtures/assets/workspace/project/lines.txt")
         })
         .expect("the read tool call is visible");
     let column = u16::try_from(line.find("read").expect("the tool name is visible"))
@@ -51,13 +51,13 @@ async fn user_continues_reading_large_file() {
     std::fs::write(path, &content).expect("the file can be written");
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/continue_reading_large_file/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/continue_reading_large_file/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/continue_reading_large_file/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/continue_reading_large_file/0002.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/continue_reading_large_file/openai/v1-responses/0003.response.txt"
+            "../fixtures/openai/continue_reading_large_file/0003.response.txt"
         ))
         .start()
         .await;
@@ -97,13 +97,13 @@ async fn user_continues_reading_long_line() {
     std::fs::write(path, &content).expect("the file can be written");
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/continue_reading_long_line/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/continue_reading_long_line/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/continue_reading_long_line/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/continue_reading_long_line/0002.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/continue_reading_long_line/openai/v1-responses/0003.response.txt"
+            "../fixtures/openai/continue_reading_long_line/0003.response.txt"
         ))
         .start()
         .await;
@@ -166,10 +166,10 @@ fn assert_file_result_is_visible(screen: &ratatui::buffer::Buffer, tool_path: &s
 async fn user_toggles_read_result() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/read_file/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/read_file/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/read_file/llama/v1-responses/0002.response.txt"
+            "../fixtures/llama/read_file/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -187,7 +187,7 @@ async fn user_toggles_read_result() {
     let mut application = build_test_app(application_home.path())
         .with_arguments(&["--tools", "read"])
         .run();
-    application.send_message("Read tests/features/fixtures/tools/user_reads_file/greeting.txt using the read tool and show its exact contents.");
+    application.send_message("Read tests/features/fixtures/assets/workspace/project/greeting.txt using the read tool and show its exact contents.");
     let mut first_request = receive_request_or_error(&mut requests, &mut application).await;
     crate::features::support::send_response(&mut first_request).await;
     let mut second_request = receive_request_or_error(&mut requests, &mut application).await;
@@ -205,7 +205,7 @@ async fn user_toggles_read_result() {
     let arguments: serde_json::Value =
         serde_json::from_str(arguments).expect("the tool arguments are JSON");
     let expected_arguments =
-        serde_json::json!({"path":"tests/features/fixtures/tools/user_reads_file/greeting.txt"});
+        serde_json::json!({"path":"tests/features/fixtures/assets/workspace/project/greeting.txt"});
     assert_eq!(arguments, expected_arguments);
     let calls = messages
         .iter()
@@ -268,10 +268,10 @@ async fn user_toggles_read_result() {
 async fn user_reads_part_of_file() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/read_part_of_file/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/read_part_of_file/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/read_part_of_file/llama/v1-responses/0002.response.txt"
+            "../fixtures/llama/read_part_of_file/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -290,7 +290,7 @@ async fn user_reads_part_of_file() {
         .with_arguments(&["--tools", "read"])
         .build_clipboard_command(vec!["true".to_owned()])
         .run();
-    application.send_message("Read only line 2 of tests/features/fixtures/tools/user_reads_part_of_file/lines.txt using the read tool with offset 2 and limit 1. Show the exact line.");
+    application.send_message("Read only line 2 of tests/features/fixtures/assets/workspace/project/lines.txt using the read tool with offset 2 and limit 1. Show the exact line.");
     let mut first_request = receive_request_or_error(&mut requests, &mut application).await;
     crate::features::support::send_response(&mut first_request).await;
     let mut second_request = receive_request_or_error(&mut requests, &mut application).await;
@@ -308,7 +308,7 @@ async fn user_reads_part_of_file() {
     let arguments: serde_json::Value =
         serde_json::from_str(arguments).expect("the tool arguments are JSON");
     let expected_arguments = serde_json::json!({
-        "path": "tests/features/fixtures/tools/user_reads_part_of_file/lines.txt",
+        "path": "tests/features/fixtures/assets/workspace/project/lines.txt",
         "offset": 2,
         "limit": 1
     });
@@ -343,8 +343,7 @@ async fn user_reads_part_of_file() {
     let history = read_tool_history(&screen);
     assert_read_tool_colors(&screen);
     assert!(history.lines().any(|line| {
-        line.trim()
-            == "read tests/features/fixtures/tools/user_reads_part_of_file/lines.txt 2-2 limit=1"
+        line.trim() == "read tests/features/fixtures/assets/workspace/project/lines.txt 2-2 limit=1"
     }));
     crate::features::support::send_response(&mut second_request).await;
     let expected_responses: &[&str] = &["Line 2 is:", "Second line"];
@@ -361,8 +360,7 @@ async fn user_reads_part_of_file() {
 
 #[tokio::test]
 async fn user_scrolls_through_file_read_and_aborts_response() {
-    let response =
-        include_str!("../fixtures/read_source_file/openai/v1-responses/0002.response.txt");
+    let response = include_str!("../fixtures/openai/read_source_file/0002.response.txt");
     let text_deltas: Vec<_> = response
         .match_indices("event: response.output_text.delta")
         .map(|(index, _)| index)
@@ -370,7 +368,7 @@ async fn user_scrolls_through_file_read_and_aborts_response() {
     let (first_end, second_end, third_end) = (text_deltas[3], text_deltas[25], text_deltas[45]);
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/read_source_file/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/read_source_file/0001.response.txt"
         ))
         .with_partial_response(
             response,
@@ -387,7 +385,7 @@ async fn user_scrolls_through_file_read_and_aborts_response() {
         .with_arguments(&["--tools", "read"])
         .with_terminal_size(100, 12)
         .run();
-    let path = "tests/features/fixtures/tools/user_reads_source_file/fibonacci.rs";
+    let path = "tests/features/fixtures/assets/workspace/project/src/fibonacci.rs";
     application.send_message(&format!(
         "Read {path} using the read tool and show its contents."
     ));
@@ -425,10 +423,10 @@ async fn user_scrolls_through_file_read_and_aborts_response() {
 async fn user_reads_source_file() {
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/read_source_file/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/read_source_file/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/read_source_file/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/read_source_file/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -441,7 +439,7 @@ async fn user_reads_source_file() {
         .with_arguments(&["--tools", "read"])
         .build_clipboard_command(vec!["true".to_owned()])
         .run();
-    application.send_message("Read tests/features/fixtures/tools/user_reads_source_file/fibonacci.rs using the read tool and show its exact contents.");
+    application.send_message("Read tests/features/fixtures/assets/workspace/project/src/fibonacci.rs using the read tool and show its exact contents.");
     let mut request = receive_request(&mut requests).await;
     crate::features::support::send_response(&mut request).await;
     let mut request = receive_request(&mut requests).await;
@@ -453,10 +451,10 @@ async fn user_reads_source_file() {
         .expect("the model receives the file contents");
     assert_eq!(
         output["output"],
-        include_str!("../fixtures/tools/user_reads_source_file/fibonacci.rs")
+        include_str!("../fixtures/assets/workspace/project/src/fibonacci.rs")
     );
     application
-        .click_read("tests/features/fixtures/tools/user_reads_source_file/fibonacci.rs")
+        .click_read("tests/features/fixtures/assets/workspace/project/src/fibonacci.rs")
         .await;
     let screen = application
         .wait_for_screen(|screen| {
@@ -505,10 +503,10 @@ async fn user_reads_source_file() {
 async fn user_reads_nonexistent_file() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/read_nonexistent_file/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/read_nonexistent_file/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/read_nonexistent_file/llama/v1-responses/0002.response.txt"
+            "../fixtures/llama/read_nonexistent_file/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -601,10 +599,10 @@ async fn user_asks_model_to_describe_image_with_one_word() {
 
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/describe_image/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/describe_image/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/describe_image/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/describe_image/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -617,7 +615,7 @@ async fn user_asks_model_to_describe_image_with_one_word() {
         .with_arguments(&["--tools", "read"])
         .build_clipboard_command(vec!["true".to_owned()])
         .run();
-    let path = "tests/features/fixtures/describe_image/molecule.png";
+    let path = "tests/features/fixtures/assets/molecule.png";
     application.send_message(&format!(
         "Read {path} using the read tool and describe the image in one word."
     ));
@@ -763,21 +761,28 @@ async fn verify_converted_image(
 
 #[tokio::test]
 async fn user_asks_model_to_read_image_with_large_dimensions() {
-    verify_converted_image("tests/features/fixtures/akira_blockout/akira.png", "2560x1600", (2000, 1250), include_str!("../fixtures/ask_model_to_read_image_with_large_dimensions/openai/v1-responses/0001.response.txt"), include_str!("../fixtures/ask_model_to_read_image_with_large_dimensions/openai/v1-responses/0002.response.txt")).await;
+    verify_converted_image(
+        "tests/features/fixtures/assets/akira.png",
+        "2560x1600",
+        (2000, 1250),
+        include_str!(
+            "../fixtures/openai/ask_model_to_read_image_with_large_dimensions/0001.response.txt"
+        ),
+        include_str!(
+            "../fixtures/openai/ask_model_to_read_image_with_large_dimensions/0002.response.txt"
+        ),
+    )
+    .await;
 }
 
 #[tokio::test]
 async fn user_asks_model_to_read_large_image_file() {
     verify_converted_image(
-        "tests/features/fixtures/mcp/blender/akira.bmp",
+        "tests/features/fixtures/assets/akira.bmp",
         "1999x1249",
         (1999, 1249),
-        include_str!(
-            "../fixtures/ask_model_to_read_large_image_file/openai/v1-responses/0001.response.txt"
-        ),
-        include_str!(
-            "../fixtures/ask_model_to_read_large_image_file/openai/v1-responses/0002.response.txt"
-        ),
+        include_str!("../fixtures/openai/ask_model_to_read_large_image_file/0001.response.txt"),
+        include_str!("../fixtures/openai/ask_model_to_read_large_image_file/0002.response.txt"),
     )
     .await;
 }
@@ -798,9 +803,7 @@ async fn user_asks_model_to_read_oversized_image_file() {
         .expect("image exceeds the size limit");
     verify_image_limit_error(
         path,
-        include_str!(
-            "../fixtures/ask_model_to_read_oversized_image_file/openai/v1-responses/0001.response.txt"
-        ),
+        include_str!("../fixtures/openai/ask_model_to_read_oversized_image_file/0001.response.txt"),
         "32 MiB",
     )
     .await;
@@ -817,9 +820,12 @@ async fn user_asks_model_to_read_image_exceeding_dimension_limit() {
         .expect("image is saved");
     verify_image_limit_error(
         path,
-        include_str!("../fixtures/ask_model_to_read_image_exceeding_dimension_limit/openai/v1-responses/0001.response.txt"),
+        include_str!(
+            "../fixtures/openai/ask_model_to_read_image_exceeding_dimension_limit/0001.response.txt"
+        ),
         "8000 pixels",
-    ).await;
+    )
+    .await;
     std::fs::remove_file(path).expect("image is removed");
 }
 

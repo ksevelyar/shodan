@@ -71,10 +71,10 @@ async fn user_lists_current_directory() {
     let home = tempfile::tempdir().expect("the home directory can be created");
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/list_current_directory/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/list_current_directory/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/list_current_directory/llama/v1-responses/0002.response.txt"
+            "../fixtures/llama/list_current_directory/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -125,8 +125,8 @@ async fn user_lists_home_directory() {
     let (arguments, output) = run_recorded_tool(
         home.path(),
         [
-            include_str!("../fixtures/list_home_directory/llama/v1-responses/0001.response.txt"),
-            include_str!("../fixtures/list_home_directory/llama/v1-responses/0002.response.txt"),
+            include_str!("../fixtures/llama/list_home_directory/0001.response.txt"),
+            include_str!("../fixtures/llama/list_home_directory/0002.response.txt"),
         ],
         "ls",
         "Use ls exactly once with path \"~\" to list my home directory. Report the result.",
@@ -178,10 +178,10 @@ async fn user_reads_file_in_home_directory() {
     let home = prepare_home();
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/read_file_in_home_directory/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/read_file_in_home_directory/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/read_file_in_home_directory/llama/v1-responses/0002.response.txt"
+            "../fixtures/llama/read_file_in_home_directory/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -278,10 +278,10 @@ async fn user_finds_files_in_home_directory() {
     std::fs::write(directory.join("notes.txt"), "").expect("the file can be created");
     let (address, mut provider) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/find_files_in_home_directory/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/find_files_in_home_directory/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/find_files_in_home_directory/llama/v1-responses/0002.response.txt"
+            "../fixtures/llama/find_files_in_home_directory/0002.response.txt"
         ))
         .start()
         .await;
@@ -361,7 +361,7 @@ async fn user_finds_files_in_home_directory() {
 async fn user_searches_in_home_directory() {
     let home = prepare_home();
     let (arguments, output) =
-        run_recorded_tool(home.path(), [include_str!("../fixtures/search_in_home_directory/llama/v1-responses/0001.response.txt"), include_str!("../fixtures/search_in_home_directory/llama/v1-responses/0002.response.txt")], "grep", "Use grep exactly once with path \"~/shodan-feature/notes.txt\" and pattern \"marker\". Report the result.").await;
+        run_recorded_tool(home.path(), [include_str!("../fixtures/llama/search_in_home_directory/0001.response.txt"), include_str!("../fixtures/llama/search_in_home_directory/0002.response.txt")], "grep", "Use grep exactly once with path \"~/shodan-feature/notes.txt\" and pattern \"marker\". Report the result.").await;
     assert_eq!(arguments["path"], "~/shodan-feature/notes.txt");
     assert!(output.contains("original marker"), "{output}");
 }
@@ -370,7 +370,7 @@ async fn user_searches_in_home_directory() {
 async fn user_edits_file_in_home_directory() {
     let home = prepare_home();
     let (arguments, output) =
-        run_recorded_tool(home.path(), [include_str!("../fixtures/edit_file_in_home_directory/llama/v1-responses/0001.response.txt"), include_str!("../fixtures/edit_file_in_home_directory/llama/v1-responses/0002.response.txt")], "edit", "Use edit exactly once on \"~/shodan-feature/notes.txt\" to replace \"original marker\" with \"updated marker\". Report the result.").await;
+        run_recorded_tool(home.path(), [include_str!("../fixtures/llama/edit_file_in_home_directory/0001.response.txt"), include_str!("../fixtures/llama/edit_file_in_home_directory/0002.response.txt")], "edit", "Use edit exactly once on \"~/shodan-feature/notes.txt\" to replace \"original marker\" with \"updated marker\". Report the result.").await;
     assert_eq!(arguments["path"], "~/shodan-feature/notes.txt");
     assert!(output.contains("Successfully edited"), "{output}");
     assert_eq!(
@@ -384,7 +384,7 @@ async fn user_edits_file_in_home_directory() {
 async fn user_writes_file_in_home_directory() {
     let home = prepare_home();
     let (arguments, output) =
-        run_recorded_tool(home.path(), [include_str!("../fixtures/write_file_in_home_directory/llama/v1-responses/0001.response.txt"), include_str!("../fixtures/write_file_in_home_directory/llama/v1-responses/0002.response.txt")], "write", "Use write exactly once to write \"hello home\" to \"~/shodan-feature/written.txt\". Report the result.").await;
+        run_recorded_tool(home.path(), [include_str!("../fixtures/llama/write_file_in_home_directory/0001.response.txt"), include_str!("../fixtures/llama/write_file_in_home_directory/0002.response.txt")], "write", "Use write exactly once to write \"hello home\" to \"~/shodan-feature/written.txt\". Report the result.").await;
     assert_eq!(arguments["path"], "~/shodan-feature/written.txt");
     assert!(output.contains("Successfully wrote"), "{output}");
     assert_eq!(

@@ -210,12 +210,15 @@ fn save_response(content: &[u8], url: &reqwest::Url) -> Result<(PathBuf, bool), 
 }
 
 fn describe_saved_response(path: &Path, overwritten: bool) -> String {
-    let action = if overwritten {
-        "Overwrote"
+    let replacement = if overwritten {
+        ", replacing the existing file"
     } else {
-        "Saved complete response to"
+        ""
     };
-    format!("{action} {}. Consider using grep or read.", path.display())
+    format!(
+        "The complete response was saved to `{}`{replacement}. Use `read` or `grep` to inspect it.",
+        path.display()
+    )
 }
 
 fn preview_end(content: &str, line_limit: Option<usize>) -> usize {

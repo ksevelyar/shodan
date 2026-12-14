@@ -43,9 +43,7 @@ async fn user_lists_directory_with_many_entries() {
     }
     let output = list_recorded_directory(
         "List the directory",
-        include_str!(
-            "../fixtures/list_directory_with_many_entries/openai/v1-responses/0001.response.txt"
-        ),
+        include_str!("../fixtures/openai/list_directory_with_many_entries/0001.response.txt"),
     )
     .await;
     assert!(output.contains("truncated"));
@@ -69,9 +67,7 @@ async fn user_lists_directory_with_long_entry_names() {
     }
     let output = list_recorded_directory(
         "List the directory",
-        include_str!(
-            "../fixtures/list_directory_with_long_entry_names/openai/v1-responses/0001.response.txt"
-        ),
+        include_str!("../fixtures/openai/list_directory_with_long_entry_names/0001.response.txt"),
     )
     .await;
     let (listing, _) = output
@@ -86,10 +82,10 @@ async fn user_lists_directory_with_long_entry_names() {
 async fn user_lists_directory() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/list_directory/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/list_directory/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/list_directory/llama/v1-responses/0002.response.txt"
+            "../fixtures/llama/list_directory/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -115,7 +111,7 @@ async fn user_lists_directory() {
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Qwen3.8-27B-UD-IQ4_XS"))
         .await;
-    application.send_message("List all entries in tests/features/fixtures/tools/user_lists_directory, including hidden entries, using the ls tool. Show the exact listing.");
+    application.send_message("List all entries in tests/features/fixtures/assets/workspace/project, including hidden entries, using the ls tool. Show the exact listing.");
     let mut first_request = receive_request_or_error(&mut requests, &mut application).await;
     crate::features::support::send_response(&mut first_request).await;
     let mut second_request = receive_request_or_error(&mut requests, &mut application).await;
@@ -133,12 +129,19 @@ async fn user_lists_directory() {
     let arguments: serde_json::Value =
         serde_json::from_str(arguments).expect("the tool arguments are JSON");
     let expected_arguments =
-        serde_json::json!({"path":"tests/features/fixtures/tools/user_lists_directory"});
+        serde_json::json!({"path":"tests/features/fixtures/assets/workspace/project"});
     assert_eq!(arguments, expected_arguments);
     let calls = messages
         .iter()
         .filter(|item| item["type"] == "function_call");
-    let expected_tool_results: &[&str] = &[".settings", "notes.txt", "src/"];
+    let expected_tool_results: &[&str] = &[
+        ".settings",
+        "AGENTS.md",
+        "greeting.txt",
+        "lines.txt",
+        "notes.txt",
+        "src/",
+    ];
     for call in calls {
         let tool_result = messages
             .iter()
@@ -166,13 +169,13 @@ async fn user_lists_directory() {
         })
         .await;
     crate::features::support::send_response(&mut second_request).await;
-    let expected_responses: &[&str] = &["Entries shown", ".settings", "notes.txt", "src/"];
     application
         .wait_for_screen(|screen| {
             let screen = read_screen(screen);
-            expected_responses
-                .iter()
-                .all(|expected| screen.contains(expected))
+            screen.contains("Entries shown")
+                && expected_tool_results
+                    .iter()
+                    .all(|expected| screen.contains(expected))
         })
         .await;
 }
@@ -181,10 +184,10 @@ async fn user_lists_directory() {
 async fn user_lists_nonexistent_directory() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/list_nonexistent_directory/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/list_nonexistent_directory/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/list_nonexistent_directory/llama/v1-responses/0002.response.txt"
+            "../fixtures/llama/list_nonexistent_directory/0002.response.txt"
         ))
         .start_paused()
         .await;

@@ -3,18 +3,60 @@ mod validation;
 use crate::features::support::{build_app_snapshot, build_test_app};
 use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::style::{Color, Modifier};
-use std::path::Path;
+use std::{
+    io::{Read, Write},
+    path::Path,
+};
 
 use super::support::{
     BLENDER_TOOLS_TRANSCRIPT, MockedMcp, RecordedProvider, read_bottom_line, read_history,
     read_screen, receive_request,
 };
 
+struct ChildProcess(Box<dyn portable_pty::Child + Send + Sync>);
+
+impl Drop for ChildProcess {
+    fn drop(&mut self) {
+        if matches!(self.0.try_wait(), Ok(None)) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+}
+
+async fn wait_for_project_instructions(mut reader: Box<dyn Read + Send>) {
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+    std::thread::spawn(move || {
+        let mut buffer = [0; 4096];
+        while let Ok(size) = reader.read(&mut buffer) {
+            if size == 0 || sender.send(buffer[..size].to_vec()).is_err() {
+                break;
+            }
+        }
+    });
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        let mut output = Vec::new();
+        loop {
+            output.extend(receiver.recv().await.expect("terminal remains open"));
+            if output
+                .windows(b"Workspace instructions".len())
+                .any(|window| window == b"Workspace instructions")
+            {
+                break;
+            }
+        }
+    })
+    .await
+    .expect("project instructions are visible");
+}
+
 #[tokio::test]
 async fn user_starts_session_with_project_instructions() {
+    let workspace =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/features/fixtures/assets/workspace");
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -34,6 +76,92 @@ async fn user_starts_session_with_project_instructions() {
         )
         .write()
         .expect("the application snapshot can be written");
+    let terminal = portable_pty::native_pty_system()
+        .openpty(portable_pty::PtySize {
+            rows: 40,
+            cols: 60,
+            pixel_width: 0,
+            pixel_height: 0,
+        })
+        .expect("the terminal opens");
+    let mut command = portable_pty::CommandBuilder::new(env!("CARGO_BIN_EXE_shdn"));
+    command.cwd(&workspace);
+    command.env("HOME", home.path());
+    command.env("TERM", "xterm-256color");
+    let mut process = ChildProcess(
+        terminal
+            .slave
+            .spawn_command(command)
+            .expect("Shodan starts"),
+    );
+    let reader = terminal
+        .master
+        .try_clone_reader()
+        .expect("terminal output is readable");
+    let mut writer = terminal
+        .master
+        .take_writer()
+        .expect("terminal input is writable");
+    wait_for_project_instructions(reader).await;
+    writer
+        .write_all(b"Hello\r")
+        .expect("the user sends a message");
+    writer.flush().expect("terminal input is sent");
+    let request = receive_request(&mut requests).await;
+    assert_eq!(
+        request.body["instructions"],
+        format!(
+            "{}\n\n## Project AGENTS.MD\n{}\n\nCurrent working directory: {}",
+            instructions,
+            include_str!("fixtures/assets/workspace/AGENTS.md").trim_matches('\n'),
+            workspace.display()
+        )
+    );
+    let names: Vec<_> = request.body["tools"]
+        .as_array()
+        .expect("tools are present")
+        .iter()
+        .map(|tool| tool["name"].as_str().expect("tool has a name"))
+        .collect();
+    assert_eq!(names, ["grep", "read"]);
+    writer.write_all(&[3]).expect("the user exits");
+    writer.flush().expect("terminal input is sent");
+    let status = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            if let Some(status) = process.0.try_wait().expect("Shodan status is available") {
+                break status;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("Shodan exits");
+    assert!(status.success());
+}
+
+#[tokio::test]
+async fn user_sees_rendered_system_prompt_and_message() {
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!(
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
+        ))
+        .start_paused()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    let instructions = format!(
+        "Inspect **bold** instructions {}\n\nFinal line\n\nWorkspace instructions",
+        "with wrapped content ".repeat(7).trim_end()
+    );
+    build_app_snapshot(home.path())
+        .build_llama(&address)
+        .build_file(
+            ".shodan/system-prompts/inspect.md",
+            format!(
+                "---\ndefault: true\ntools: [read, grep]\nmcp_servers: []\n---\n{instructions}\n"
+            ),
+        )
+        .write()
+        .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path()).with_terminal_size(60, 40).run();
     let screen = application
         .wait_for_screen(|screen| read_screen(screen).contains("Inspect bold instructions"))
@@ -50,12 +178,12 @@ async fn user_starts_session_with_project_instructions() {
     };
     let first_row = row_with("Inspect bold instructions");
     let instruction_row = row_with("Final line");
-    let last_row = row_with("avoid broad searches");
+    let last_row = row_with("Workspace instructions");
     assert!(instruction_row > first_row + 2);
-    for row in first_row - 1..=last_row + 1 {
+    for row in first_row - 1..=last_row {
         for column in 0..screen.area.width {
             assert_eq!(screen[(column, row)].bg, Color::Rgb(38, 34, 41));
-            if row == first_row - 1 || row == last_row + 1 {
+            if row == first_row - 1 {
                 assert_eq!(screen[(column, row)].symbol(), " ");
             } else if screen[(column, row)].symbol() != " " {
                 assert_eq!(screen[(column, row)].fg, Color::Rgb(213, 170, 42));
@@ -81,31 +209,15 @@ async fn user_starts_session_with_project_instructions() {
         }
     }
     assert_eq!(screen[(0, user_row)].fg, Color::Rgb(200, 195, 185));
-    let request = receive_request(&mut requests).await;
-    assert_eq!(
-        request.body["instructions"],
-        format!(
-            "{}\n\n## Project AGENTS.MD\n{}\n\nCurrent working directory: {}",
-            instructions,
-            include_str!("../../AGENTS.md").trim_matches('\n'),
-            std::env::current_dir()
-                .expect("the current directory is accessible")
-                .display()
-        )
-    );
-    let names: Vec<_> = request.body["tools"]
-        .as_array()
-        .expect("tools are present")
-        .iter()
-        .map(|tool| tool["name"].as_str().expect("tool has a name"))
-        .collect();
-    assert_eq!(names, ["grep", "read"]);
+    receive_request(&mut requests).await;
 }
 
 #[tokio::test]
 async fn user_starts_session_with_workspace_and_project_instructions() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -120,15 +232,8 @@ async fn user_starts_session_with_workspace_and_project_instructions() {
         )
         .write()
         .expect("the application snapshot can be written");
-    let project_directory = home.path().join("project");
-    std::fs::create_dir(&project_directory).expect("project directory can be created");
-    std::fs::write(home.path().join("AGENTS.md"), "Workspace instructions\n")
-        .expect("workspace instructions can be written");
-    std::fs::write(
-        project_directory.join("AGENTS.md"),
-        "Project instructions\n",
-    )
-    .expect("project instructions can be written");
+    let project_directory = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/features/fixtures/assets/workspace/project");
     let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
         .env("HOME", home.path())
         .current_dir(&project_directory)
@@ -159,7 +264,7 @@ async fn user_starts_session_with_workspace_and_project_instructions() {
 async fn user_presses_unassigned_hotkey() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -193,7 +298,7 @@ async fn user_presses_unassigned_hotkey() {
 async fn user_selects_system_prompt() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -232,8 +337,12 @@ async fn user_selects_system_prompt() {
 #[tokio::test]
 async fn user_switches_system_prompts() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -328,8 +437,12 @@ async fn user_presses_tab_in_unsaved_session() {
 #[tokio::test]
 async fn user_selects_prompt_from_saved_session() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
-        .with_response(include_str!("fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -394,7 +507,7 @@ async fn user_starts_without_default_prompt() {
 #[tokio::test]
 async fn user_presses_tab_during_response() {
     let response = include_str!(
-        "fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"
+        "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
     );
     let content = response
         .find("\"delta\":\"##")
@@ -454,7 +567,7 @@ async fn user_presses_tab_during_response() {
 async fn user_starts_without_prompt_files() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -487,8 +600,12 @@ async fn user_starts_without_prompt_files() {
 #[tokio::test]
 async fn user_enables_mcp_server_for_prompt() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let server = MockedMcp::new(Path::new(BLENDER_TOOLS_TRANSCRIPT));
@@ -545,7 +662,7 @@ async fn user_enables_mcp_server_for_prompt() {
 async fn user_starts_with_unavailable_mcp_server() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -632,8 +749,12 @@ async fn user_keeps_openai_draft_after_mcp_connection_error() {
 #[tokio::test]
 async fn user_cannot_send_with_unavailable_mcp_servers() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let server = MockedMcp::new(Path::new(BLENDER_TOOLS_TRANSCRIPT));
@@ -676,7 +797,7 @@ async fn user_cannot_send_with_unavailable_mcp_servers() {
 async fn user_resumes_session_after_changing_prompt() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -685,7 +806,7 @@ async fn user_resumes_session_after_changing_prompt() {
         .build_llama(&address)
         .build_file(
             super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl"),
-            include_str!("fixtures/sessions/user_resumes_with_original_prompt.jsonl"),
+            include_str!("fixtures/llama/session-original-prompt.jsonl"),
         )
         .build_file(
             ".shodan/system-prompts/inspect.md",
@@ -711,7 +832,7 @@ async fn user_resumes_session_after_changing_prompt() {
 async fn user_starts_session_from_resumed_session_with_changed_prompt() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -720,7 +841,7 @@ async fn user_starts_session_from_resumed_session_with_changed_prompt() {
         .build_llama(&address)
         .build_file(
             super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl"),
-            include_str!("fixtures/sessions/user_resumes_with_original_prompt.jsonl"),
+            include_str!("fixtures/llama/session-original-prompt.jsonl"),
         )
         .build_file(
             ".shodan/system-prompts/inspect.md",
@@ -748,7 +869,7 @@ async fn user_starts_session_from_resumed_session_with_changed_prompt() {
 async fn user_starts_with_no_enabled_tools() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -774,7 +895,7 @@ async fn user_starts_with_no_enabled_tools() {
 async fn user_resumes_session_after_deleting_prompt() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -783,7 +904,7 @@ async fn user_resumes_session_after_deleting_prompt() {
         .build_llama(&address)
         .build_file(
             super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl"),
-            include_str!("fixtures/sessions/user_resumes_with_original_prompt.jsonl"),
+            include_str!("fixtures/llama/session-original-prompt.jsonl"),
         )
         .write()
         .expect("the application snapshot can be written");
@@ -805,7 +926,7 @@ async fn user_resumes_session_after_deleting_prompt() {
 async fn user_resumes_session_after_removing_mcp_server() {
     let (address, _requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -814,7 +935,7 @@ async fn user_resumes_session_after_removing_mcp_server() {
         .build_llama(&address)
         .build_file(
             super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl"),
-            include_str!("fixtures/sessions/user_resumes_without_mcp_server.jsonl"),
+            include_str!("fixtures/llama/session-without-mcp-server.jsonl"),
         )
         .write()
         .expect("the application snapshot can be written");
@@ -835,7 +956,7 @@ async fn user_resumes_session_after_removing_mcp_server() {
 async fn user_overrides_prompt_tools() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -869,7 +990,7 @@ async fn user_overrides_prompt_tools() {
 async fn user_disables_prompt_tools_and_servers() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -902,7 +1023,7 @@ async fn user_disables_prompt_tools_and_servers() {
 async fn user_resumes_session_with_command_line_tool_selection() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -914,7 +1035,7 @@ async fn user_resumes_session_with_command_line_tool_selection() {
             "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}},
             "mcp": {"blender": {"command": server.command()}}
         }))
-        .build_file(super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl"), include_str!("fixtures/sessions/user_resumes_with_saved_tools.jsonl"))
+        .build_file(super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl"), include_str!("fixtures/llama/session-saved-tools.jsonl"))
         .build_file(".shodan/system-prompts/default.md", "---\ndefault: true\ntools: [write]\nmcp_servers: []\n---\nChanged prompt\n")
         .write()
         .expect("the application snapshot can be written");

@@ -72,14 +72,14 @@ fn fibonacci(number: u32) -> u64 {
 ```
 
 ### 6. User asks model to describe an image with one word
-* The image `tests/features/fixtures/describe_image/molecule.png` is available in the project.
+* The image `tests/features/fixtures/assets/molecule.png` is available in the project.
 * User asks Shodan to describe the image in one word.
 * Model calls read for the image file.
 * User clicks the read request to see its result.
 * Model responds with the word `Molecule`.
 
 ### 7. User asks model to read an image with large dimensions
-* The image `tests/features/fixtures/akira_blockout/akira.png` is 2560 by 1600 pixels.
+* The image `tests/features/fixtures/assets/akira.png` is 2560 by 1600 pixels.
 * User asks Shodan to describe the image.
 * Model calls read for the image file.
 * User clicks the read request and sees the original dimensions, 2560 by 1600, and the output dimensions, 2000 by 1250.
@@ -87,7 +87,7 @@ fn fibonacci(number: u32) -> u64 {
 * Model responds using the image contents.
 
 ### 8. User asks model to read a large image file
-* The image `tests/features/fixtures/mcp/blender/akira.bmp` is 1999 by 1249 pixels and larger than 2 MB.
+* The image `tests/features/fixtures/assets/akira.bmp` is 1999 by 1249 pixels and larger than 2 MB.
 * User asks Shodan to describe the image.
 * Model calls read for the image file.
 * User clicks the read request and sees both the original and output dimensions as 1999 by 1249.

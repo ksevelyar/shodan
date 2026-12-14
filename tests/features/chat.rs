@@ -70,7 +70,7 @@ async fn user_copies_selected_text_with_configured_clipboard_command() {
 async fn user_copies_multiple_lines() {
     let (server_address, _requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -139,7 +139,7 @@ async fn user_copies_multiple_lines() {
 async fn user_copies_highlighted_text() {
     let (server_address, _requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -186,7 +186,7 @@ async fn user_copies_highlighted_text() {
 async fn user_reads_markdown_in_message() {
     let (server_address, _requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -223,7 +223,7 @@ async fn user_reads_markdown_in_message() {
 async fn user_reads_numbered_list_with_nested_bullets() {
     let (server_address, _requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -278,7 +278,9 @@ async fn user_reads_numbered_list_with_nested_bullets() {
 #[tokio::test]
 async fn user_reads_markdown_in_model_response() {
     let (server_address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
         .start()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -326,7 +328,7 @@ async fn user_reads_markdown_in_model_response() {
 async fn user_reads_code_block() {
     let (server_address, _requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -408,7 +410,7 @@ async fn user_toggles_raw_model_responses() {
 async fn user_reads_long_hyphenated_text() {
     let (server_address, _requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -452,7 +454,7 @@ async fn user_reads_long_hyphenated_text() {
 #[tokio::test]
 async fn user_aborts_model_response() {
     let response = include_str!(
-        "fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"
+        "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
     );
     let content = response
         .find("\"delta\":\"##")
@@ -555,7 +557,7 @@ async fn user_aborts_model_response() {
 #[tokio::test]
 async fn user_sees_failed_request() {
     let response = include_str!(
-        "fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"
+        "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
     );
     let content = response
         .find("\"delta\":\"##")
@@ -654,7 +656,7 @@ async fn user_aborts_response_after_completed_tool() {
     super::support::send_response(&mut request).await;
     let mut request = receive_request(&mut requests).await;
     application
-        .click_read("tests/features/fixtures/tools/user_reads_file/greeting.txt")
+        .click_read("tests/features/fixtures/assets/workspace/project/greeting.txt")
         .await;
     super::support::send_response(&mut request).await;
     application
@@ -693,7 +695,7 @@ async fn user_aborts_response_after_completed_tool() {
 
 #[tokio::test]
 async fn user_aborts_tool_call_response() {
-    let response = include_str!("fixtures/list_directory/llama/v1-responses/0001.response.txt");
+    let response = include_str!("fixtures/llama/list_directory/0001.response.txt");
     let call_start = response
         .find("event: response.function_call_arguments.delta")
         .expect("the recorded response contains a tool call");
@@ -705,7 +707,7 @@ async fn user_aborts_tool_call_response() {
     let (server_address, mut requests) = RecordedProvider::build_llama()
         .with_partial_response(response, std::iter::once(0..call_end))
         .with_response(include_str!(
-            "fixtures/abort_tool_call_response/llama/v1-responses/0002.response.txt"
+            "fixtures/llama/connect_to_configured_server/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -740,7 +742,7 @@ async fn user_aborts_tool_call_response() {
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Qwen3.8-27B-UD-IQ4_XS"))
         .await;
-    let prompt = "List all entries in tests/features/fixtures/tools/user_lists_directory, including hidden entries, using the ls tool. Show the exact listing.";
+    let prompt = "List all entries in tests/features/fixtures/assets/workspace/project, including hidden entries, using the ls tool. Show the exact listing.";
     application.send_message(prompt);
     let mut first_request = receive_request_or_error(&mut requests, &mut application).await;
 
@@ -769,7 +771,7 @@ async fn user_aborts_tool_call_response() {
 
 #[tokio::test]
 async fn user_watches_model_thinking() {
-    let response = include_str!("fixtures/read_file/llama/v1-responses/0001.response.txt");
+    let response = include_str!("fixtures/llama/read_file/0001.response.txt");
     let thinking_end = response
         .find("\"delta\":\" wants\"")
         .expect("the recorded response contains the model's thinking");
@@ -780,9 +782,7 @@ async fn user_watches_model_thinking() {
         + 2;
     let (server_address, mut requests) = RecordedProvider::build_llama()
         .with_partial_response(response, [0..thinking_end, thinking_end..response.len()])
-        .with_response(include_str!(
-            "fixtures/read_file/llama/v1-responses/0002.response.txt"
-        ))
+        .with_response(include_str!("fixtures/llama/read_file/0002.response.txt"))
         .start_paused()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -816,7 +816,7 @@ async fn user_watches_model_thinking() {
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Qwen3.8-27B-UD-IQ4_XS"))
         .await;
-    application.send_message("Read tests/features/fixtures/tools/user_reads_file/greeting.txt using the read tool and show its exact contents.");
+    application.send_message("Read tests/features/fixtures/assets/workspace/project/greeting.txt using the read tool and show its exact contents.");
     let mut first_request = receive_request_or_error(&mut requests, &mut application).await;
 
     super::support::send_response(&mut first_request).await;
@@ -857,7 +857,9 @@ async fn user_watches_model_thinking() {
 #[tokio::test]
 async fn user_selects_visible_text() {
     let (server_address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
         .start()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -926,7 +928,9 @@ async fn user_selects_visible_text() {
 #[tokio::test]
 async fn user_scrolls_with_conversation_selection() {
     let (server_address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
         .start()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -987,7 +991,9 @@ async fn user_scrolls_with_conversation_selection() {
 #[tokio::test]
 async fn user_extends_selection_beyond_visible_conversation() {
     let (server_address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
         .start()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -1039,7 +1045,9 @@ async fn user_extends_selection_beyond_visible_conversation() {
 #[tokio::test]
 async fn user_scrolls_conversation_history_with_mouse_wheel() {
     let (server_address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
         .start()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -1106,7 +1114,7 @@ async fn user_scrolls_conversation_history_with_mouse_wheel() {
 async fn user_composes_message() {
     let (server_address, _requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -1242,7 +1250,7 @@ fn user_exits_with_ctrl_c() {
 #[tokio::test]
 async fn user_starts_session_and_scrolls_through_long_response() {
     let response = include_str!(
-        "fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"
+        "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
     );
     let content = response
         .find("\"delta\":\"##")

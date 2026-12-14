@@ -29,10 +29,10 @@
 
 ### 3. User lists a directory
 
-* A directory contains `notes.txt`, `.settings` and a directory named `src`.
+* A directory contains `.settings`, `AGENTS.md`, `greeting.txt`, `lines.txt`, `notes.txt`, and a directory named `src`.
 * User asks Shodan to list that directory.
 * User sees `ls` followed by the directory path and its result in the conversation.
-* The result contains `notes.txt`, `.settings` and `src`, with `src` identified as a directory.
+* The result contains `.settings`, `AGENTS.md`, `greeting.txt`, `lines.txt`, `notes.txt`, and `src`, with `src` identified as a directory.
 * Model responds using the listing.
 
 ### 4. User lists a nonexistent directory

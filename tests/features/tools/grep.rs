@@ -21,10 +21,10 @@ async fn user_searches_file_contents() {
     fs::write(path.join("src/main.rs"), content).expect("file can be written");
     let (address, mut requests) = super::super::support::RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/search_file_contents/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/search_file_contents/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/search_file_contents/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/search_file_contents/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -79,10 +79,10 @@ async fn user_searches_with_file_filter() {
     fs::write(path.join("src/notes.txt"), "hello\n").expect("file can be written");
     let (address, mut requests) = super::super::support::RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/search_with_file_filter/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/search_with_file_filter/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/search_with_file_filter/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/search_with_file_filter/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -125,8 +125,12 @@ async fn user_searches_for_literal_text_without_regard_to_case() {
     );
     fs::write(path.join("notes.txt"), "Version 1.0\n").expect("file can be written");
     let (address, mut requests) = super::super::support::RecordedProvider::build_openai()
-        .with_response(include_str!("../fixtures/search_for_literal_text_without_regard_to_case/openai/v1-responses/0001.response.txt"))
-        .with_response(include_str!("../fixtures/search_for_literal_text_without_regard_to_case/openai/v1-responses/0002.response.txt"))
+        .with_response(include_str!(
+            "../fixtures/openai/search_for_literal_text_without_regard_to_case/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/openai/search_for_literal_text_without_regard_to_case/0002.response.txt"
+        ))
         .start_paused()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -171,10 +175,10 @@ async fn user_searches_directory_with_ignored_files() {
     fs::write(path.join("ignored.txt"), "hello\n").expect("file can be written");
     let (address, mut requests) = super::super::support::RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/search_directory_with_ignored_files/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/search_directory_with_ignored_files/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/search_directory_with_ignored_files/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/search_directory_with_ignored_files/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -215,10 +219,10 @@ async fn user_sees_truncated_search_results() {
     fs::write(path.join("notes.txt"), "match\n".repeat(101)).expect("file can be written");
     let (address, mut requests) = super::super::support::RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/see_truncated_search_results/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/see_truncated_search_results/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/see_truncated_search_results/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/see_truncated_search_results/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -270,10 +274,10 @@ async fn user_limits_search_results() {
     .expect("file can be written");
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/limit_search_results/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/limit_search_results/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/limit_search_results/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/limit_search_results/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -321,8 +325,12 @@ async fn user_requests_more_than_default_search_results() {
         .expect("the directory can be created");
     fs::write(path, "match\n".repeat(76)).expect("the file can be written");
     let (address, mut requests) = super::super::support::RecordedProvider::build_openai()
-        .with_response(include_str!("../fixtures/request_more_than_default_search_results/openai/v1-responses/0001.response.txt"))
-        .with_response(include_str!("../fixtures/request_more_than_default_search_results/openai/v1-responses/0002.response.txt"))
+        .with_response(include_str!(
+            "../fixtures/openai/request_more_than_default_search_results/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/openai/request_more_than_default_search_results/0002.response.txt"
+        ))
         .start()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -366,10 +374,10 @@ async fn user_sees_search_results_truncated_by_size() {
     fs::write(path, line.repeat(50)).expect("the file can be written");
     let (address, mut requests) = super::super::support::RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/see_search_results_truncated_by_size/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/see_search_results_truncated_by_size/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/see_search_results_truncated_by_size/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/see_search_results_truncated_by_size/0002.response.txt"
         ))
         .start()
         .await;
@@ -408,10 +416,10 @@ async fn user_searches_with_no_matches() {
     fs::write(path.join("notes.txt"), "hello\n").expect("file can be written");
     let (address, mut requests) = super::super::support::RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/search_with_no_matches/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/search_with_no_matches/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/search_with_no_matches/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/search_with_no_matches/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -451,10 +459,10 @@ async fn user_searches_invalid_path() {
     prepare_scenario("search-scenarios", "user_searches_invalid_path");
     let (address, mut requests) = super::super::support::RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/search_invalid_path/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/search_invalid_path/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/search_invalid_path/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/search_invalid_path/0002.response.txt"
         ))
         .start_paused()
         .await;

@@ -17,7 +17,7 @@ pub fn configure_blender_server(home: &Path, command: impl AsRef<[String]>) {
 
 pub const BLENDER_TOOLS_TRANSCRIPT: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/tests/features/fixtures/blender_tools/mcp/blender/connection.jsonl"
+    "/tests/features/fixtures/mcp-blender-connection.jsonl"
 );
 
 pub struct MockedMcp {

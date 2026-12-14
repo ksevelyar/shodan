@@ -10,8 +10,12 @@ use crossterm::event::KeyCode;
 #[tokio::test]
 async fn user_views_llama_context_usage_as_responses_replace_it() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/view_llama_context_usage_as_responses_replace_it/llama/v1-responses/0001.response.txt"))
-        .with_response(include_str!("fixtures/view_llama_context_usage_as_responses_replace_it/llama/v1-responses/0002.response.txt"))
+        .with_response(include_str!(
+            "fixtures/llama/view_llama_context_usage_as_responses_replace_it/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "fixtures/llama/view_llama_context_usage_as_responses_replace_it/0002.response.txt"
+        ))
         .start()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -44,7 +48,9 @@ async fn user_views_llama_context_usage_as_responses_replace_it() {
 #[tokio::test]
 async fn user_chats_when_context_metadata_is_unavailable() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
         .start()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -68,7 +74,7 @@ async fn user_chats_when_context_metadata_is_unavailable() {
 async fn user_views_rounded_cache_hits() {
     let (server_address, _requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/view_rounded_cache_hits/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/view_rounded_cache_hits/0001.response.txt"
         ))
         .start()
         .await;
@@ -142,7 +148,9 @@ async fn user_views_thinking_level() {
 #[tokio::test]
 async fn user_views_session_statistics() {
     let (server_address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -197,7 +205,9 @@ async fn user_views_session_statistics() {
 #[tokio::test]
 async fn user_restores_session_statistics() {
     let (address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
         .start()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -206,7 +216,7 @@ async fn user_restores_session_statistics() {
         .build_llama(&address)
         .build_file(
             session,
-            include_str!("fixtures/sessions/user_restores_session_statistics.jsonl"),
+            include_str!("fixtures/llama/session-statistics.jsonl"),
         )
         .write()
         .expect("the application snapshot can be written");
@@ -238,7 +248,9 @@ async fn user_restores_session_statistics() {
 #[tokio::test]
 async fn user_scrolls_conversation() {
     let (server_address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
         .start()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -283,7 +295,9 @@ async fn user_scrolls_conversation() {
 #[tokio::test]
 async fn user_views_response_time_on_narrow_terminal() {
     let (address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
         .start()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -310,11 +324,14 @@ async fn user_views_response_time_on_narrow_terminal() {
     );
 }
 
+const LONG_RESPONSE: &str =
+    include_str!("fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt");
+
 #[tokio::test]
 async fn user_views_response_time() {
     let (server_address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(LONG_RESPONSE)
+        .with_response(LONG_RESPONSE)
         .start_paused()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");

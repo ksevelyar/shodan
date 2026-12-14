@@ -26,10 +26,10 @@ async fn user_edits_file() {
     );
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/edit_file/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/edit_file/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/edit_file/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/edit_file/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -124,10 +124,10 @@ async fn user_edits_multiple_parts_of_file() {
     );
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/edit_multiple_parts_of_file/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/edit_multiple_parts_of_file/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/edit_multiple_parts_of_file/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/edit_multiple_parts_of_file/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -179,10 +179,10 @@ async fn user_edits_nonexistent_file() {
     );
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/edit_nonexistent_file/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/edit_nonexistent_file/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/edit_nonexistent_file/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/edit_nonexistent_file/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -232,10 +232,10 @@ async fn user_edits_text_that_cannot_be_found() {
     );
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/edit_text_that_cannot_be_found/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/edit_text_that_cannot_be_found/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/edit_text_that_cannot_be_found/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/edit_text_that_cannot_be_found/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -295,10 +295,10 @@ async fn user_edits_text_that_occurs_more_than_once() {
     );
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/edit_text_that_occurs_more_than_once/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/edit_text_that_occurs_more_than_once/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/edit_text_that_occurs_more_than_once/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/edit_text_that_occurs_more_than_once/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -358,10 +358,10 @@ async fn user_requests_overlapping_changes() {
     );
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/request_overlapping_changes/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/request_overlapping_changes/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/request_overlapping_changes/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/request_overlapping_changes/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -420,8 +420,12 @@ async fn user_requests_changes_that_leave_file_unchanged() {
         path.display()
     );
     let (address, mut requests) = RecordedProvider::build_openai()
-        .with_response(include_str!("../fixtures/request_changes_that_leave_file_unchanged/openai/v1-responses/0001.response.txt"))
-        .with_response(include_str!("../fixtures/request_changes_that_leave_file_unchanged/openai/v1-responses/0002.response.txt"))
+        .with_response(include_str!(
+            "../fixtures/openai/request_changes_that_leave_file_unchanged/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/openai/request_changes_that_leave_file_unchanged/0002.response.txt"
+        ))
         .start_paused()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");
@@ -479,8 +483,12 @@ async fn user_requests_change_alongside_invalid_change() {
         path.display()
     );
     let (address, mut requests) = RecordedProvider::build_openai()
-        .with_response(include_str!("../fixtures/request_change_alongside_invalid_change/openai/v1-responses/0001.response.txt"))
-        .with_response(include_str!("../fixtures/request_change_alongside_invalid_change/openai/v1-responses/0002.response.txt"))
+        .with_response(include_str!(
+            "../fixtures/openai/request_change_alongside_invalid_change/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/openai/request_change_alongside_invalid_change/0002.response.txt"
+        ))
         .start_paused()
         .await;
     let application_home = tempfile::tempdir().expect("the test home can be created");

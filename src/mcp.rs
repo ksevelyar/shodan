@@ -21,6 +21,148 @@ use tokio::process::Command;
 mod recording;
 use recording::{Recording, RecordingTransport, SharedRecording, failure as recording_failure};
 
+pub(crate) struct Mcp {
+    configured_servers: BTreeMap<String, crate::settings::McpServer>,
+    state: State,
+}
+
+enum State {
+    Ready(Servers),
+    Connecting {
+        attempt: uuid::Uuid,
+        started: tokio::time::Instant,
+        task: tokio::task::JoinHandle<()>,
+        recording_directory: Option<std::path::PathBuf>,
+    },
+    Failed,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Status {
+    Ready,
+    Connecting(tokio::time::Instant),
+    Failed,
+}
+
+impl Mcp {
+    pub(crate) fn new(configured_servers: BTreeMap<String, crate::settings::McpServer>) -> Self {
+        Self {
+            configured_servers,
+            state: State::Ready(Servers::default()),
+        }
+    }
+
+    pub(crate) fn connect(
+        &mut self,
+        names: &[String],
+        builtin_tools: &[String],
+        recording_directory: Option<std::path::PathBuf>,
+        event_sender: &crate::application::EventSender,
+    ) {
+        if let State::Connecting { task, .. } = &self.state {
+            task.abort();
+        }
+        if names.is_empty() {
+            self.state = State::Ready(Servers::default());
+            return;
+        }
+        let names = names.to_vec();
+        let builtin_tools = builtin_tools.to_vec();
+        let configured_servers = self.configured_servers.clone();
+        let directory = recording_directory.clone();
+        let sender = event_sender.clone();
+        let attempt = uuid::Uuid::new_v4();
+        let started = tokio::time::Instant::now();
+        let task = tokio::spawn(async move {
+            let result = Servers::connect(
+                &names,
+                &configured_servers,
+                &builtin_tools,
+                directory.as_deref(),
+                sender.clone(),
+            )
+            .await;
+            let _ = sender.send(crate::application::Event::McpConnected { attempt, result });
+        });
+        self.state = State::Connecting {
+            attempt,
+            started,
+            task,
+            recording_directory,
+        };
+    }
+
+    pub(crate) fn finish_connection(
+        &mut self,
+        attempt: uuid::Uuid,
+        result: Result<Servers, ApplicationError>,
+        recording_directory: Option<&std::path::Path>,
+        event_sender: &crate::application::EventSender,
+    ) -> Result<Option<ApplicationError>, ApplicationError> {
+        let State::Connecting {
+            attempt: current,
+            recording_directory: initial_directory,
+            ..
+        } = &self.state
+        else {
+            return Ok(None);
+        };
+        if *current != attempt {
+            return Ok(None);
+        }
+        match result {
+            Ok(servers) => {
+                if let Some(directory) = recording_directory
+                    && initial_directory.as_deref() != Some(directory)
+                {
+                    servers.set_recording_directory(directory, event_sender)?;
+                }
+                self.state = State::Ready(servers);
+                Ok(None)
+            }
+            Err(error @ ApplicationError::Recording(_)) => Err(error),
+            Err(error) => {
+                self.state = State::Failed;
+                Ok(Some(error))
+            }
+        }
+    }
+
+    pub(crate) fn set_recording_directory(
+        &self,
+        directory: &std::path::Path,
+        event_sender: &crate::application::EventSender,
+    ) -> Result<(), ApplicationError> {
+        if let State::Ready(servers) = &self.state {
+            servers.set_recording_directory(directory, event_sender)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn get_servers(&self) -> Option<&Servers> {
+        match &self.state {
+            State::Ready(servers) => Some(servers),
+            State::Connecting { .. } | State::Failed => None,
+        }
+    }
+
+    pub(crate) fn get_status(&self) -> Status {
+        match &self.state {
+            State::Ready(_) => Status::Ready,
+            State::Connecting { started, .. } => Status::Connecting(*started),
+            State::Failed => Status::Failed,
+        }
+    }
+}
+
+impl Drop for Mcp {
+    fn drop(&mut self) {
+        if let State::Connecting { task, .. } = &self.state {
+            task.abort();
+        }
+    }
+}
+
 enum ConnectionTransport {
     Recorded(RecordingTransport),
     Standard(TokioChildProcess),

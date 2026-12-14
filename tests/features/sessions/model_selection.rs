@@ -9,7 +9,7 @@ use super::super::support::{RecordedProvider, read_bottom_line, read_screen, rec
 async fn user_cycles_through_configured_models() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -61,7 +61,7 @@ async fn user_cycles_through_configured_models() {
 async fn user_selects_model_by_hotkey() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -94,10 +94,10 @@ async fn user_selects_model_by_hotkey() {
 async fn user_cycles_models_while_response_is_in_progress() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -131,10 +131,10 @@ async fn user_cycles_models_while_response_is_in_progress() {
 async fn user_selects_model_from_another_provider() {
     let (llama_address, mut llama_requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -210,13 +210,13 @@ async fn user_selects_model_from_another_provider() {
 async fn user_selects_model_while_response_is_in_progress() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/read_file/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/read_file/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/read_file/llama/v1-responses/0002.response.txt"
+            "../fixtures/llama/read_file/0002.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -232,7 +232,7 @@ async fn user_selects_model_while_response_is_in_progress() {
         .write()
         .expect("the application snapshot can be written");
     let mut application = build_test_app(application_home.path()).run();
-    application.send_message("Read tests/features/fixtures/tools/user_reads_file/greeting.txt using the read tool and show its exact contents.");
+    application.send_message("Read tests/features/fixtures/assets/workspace/project/greeting.txt using the read tool and show its exact contents.");
     let mut request = receive_request(&mut requests).await;
     assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
     application.press_control_key('2');
@@ -266,7 +266,7 @@ async fn user_resumes_session_after_sending_message_to_another_provider() {
                 "openai": {"address": openai_address, "default_model": "gpt-6.1-terra", "models": [{"name": "gpt-6.1-terra", "hotkey": "ctrl+1"}]}
             }
         }))
-        .build_file(session, include_str!("../fixtures/sessions/user_resumes_session_after_sending_message_to_another_provider.jsonl"))
+        .build_file(session, include_str!("../fixtures/session-after-provider-switch.jsonl"))
         .write()
         .expect("the application snapshot can be written");
     let mut resumed = super::super::support::build_test_app(home.path())

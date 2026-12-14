@@ -43,14 +43,14 @@ assert!(String::from_utf8_lossy(&output.stdout).contains("Usage: shdn"));
 Scenarios that interact with a running process can use `tokio::process::Command` to send requests and collect its output asynchronously.
 
 ## Replay provider interactions
-Provider responses used by tests must be recorded from real providers. Shodan saves requests and responses with `--record` under `~/.shodan/recordings/<session-id>/<provider>/<api>/` in request order. Keep the matching responses for an interaction together under `tests/features/fixtures/<interaction>/<provider>/<api>/`.
+Provider responses used by tests must be recorded from real providers.
 
 Build a recorded provider matching the provider used by the test. Declare model responses explicitly, in request order:
 
 ```rust
 let (address, mut provider) = RecordedProvider::build_openai()
-    .with_response(include_str!("fixtures/read_source_file/openai/v1-responses/0001.response.txt"))
-    .with_response(include_str!("fixtures/read_source_file/openai/v1-responses/0002.response.txt"))
+    .with_response(include_str!("fixtures/openai/read_source_file/0001.response.txt"))
+    .with_response(include_str!("fixtures/openai/read_source_file/0002.response.txt"))
     .start()
     .await;
 ```
@@ -68,7 +68,7 @@ When a scenario depends on a request being in progress, start the provider pause
 
 ```rust
 let (address, mut provider) = RecordedProvider::build_llama()
-    .with_response(include_str!("fixtures/llama/chat/inkling-hello-low.txt"))
+    .with_response(include_str!("fixtures/llama/watch_model_thinking/0001.response.txt"))
     .start_paused()
     .await;
 
@@ -111,11 +111,10 @@ Complete responses, partial responses, and HTTP errors share one request-order s
 ```
 
 ## Replay MCP interactions
-With `--record`, Shodan saves each MCP connection as a JSONL transcript under the session's `mcp/<server>/` directory. Each line contains a direction and a complete protocol message. Keep the transcript with any provider responses from the same interaction in the same fixture directory.
 
 ```rust
 let transcript = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-    .join("tests/features/fixtures/akira_blockout/mcp/blender/character_blockout.jsonl");
+    .join("tests/features/fixtures/openai/akira_blockout/mcp-blender.jsonl");
 let server = MockedMcp::new(&transcript);
 configure_blender_server(home.path(), server.command());
 ```

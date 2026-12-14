@@ -10,10 +10,10 @@ async fn user_finds_many_paths() {
     }
     let (address, mut requests) = super::super::support::RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/find_many_paths/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/find_many_paths/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/find_many_paths/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/find_many_paths/0002.response.txt"
         ))
         .start()
         .await;
@@ -58,10 +58,10 @@ async fn user_finds_files() {
     fs::write(path.join("src/nested/lib.rs"), "").expect("the file can be written");
     let (address, mut provider) = super::super::support::RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/find_files/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/find_files/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/find_files/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/find_files/0002.response.txt"
         ))
         .start()
         .await;
@@ -98,10 +98,10 @@ async fn user_finds_hidden_entries() {
     fs::write(path.join(".ignored"), "").expect("the file can be written");
     let (address, mut provider) = super::super::support::RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/find_hidden_entries/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/find_hidden_entries/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/find_hidden_entries/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/find_hidden_entries/0002.response.txt"
         ))
         .start()
         .await;
@@ -133,10 +133,10 @@ async fn user_finds_directory() {
     fs::create_dir_all(path.join("assets")).expect("the directory can be created");
     let (address, mut provider) = super::super::support::RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/find_directory/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/find_directory/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/find_directory/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/find_directory/0002.response.txt"
         ))
         .start()
         .await;
@@ -172,10 +172,10 @@ async fn user_limits_results() {
     }
     let (address, mut provider) = super::super::support::RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/limit_results/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/limit_results/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/limit_results/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/limit_results/0002.response.txt"
         ))
         .start()
         .await;
@@ -210,10 +210,10 @@ async fn user_finds_no_matching_paths() {
     fs::create_dir_all(path).expect("the directory can be created");
     let (address, mut provider) = super::super::support::RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/find_no_matching_paths/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/find_no_matching_paths/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/find_no_matching_paths/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/find_no_matching_paths/0002.response.txt"
         ))
         .start()
         .await;
@@ -244,10 +244,10 @@ async fn user_searches_invalid_directory() {
     fs::create_dir_all(path).expect("the directory can be created");
     let (address, mut provider) = super::super::support::RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/search_invalid_directory/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/search_invalid_directory/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/search_invalid_directory/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/search_invalid_directory/0002.response.txt"
         ))
         .start()
         .await;

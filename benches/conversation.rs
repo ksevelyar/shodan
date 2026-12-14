@@ -32,7 +32,7 @@ fn prepare_history() -> tempfile::TempDir {
         .build_openai("http://127.0.0.1:1")
         .build_file(
             get_project_session_path("26-01-01_00-00-00-000.jsonl"),
-            include_str!("../tests/features/fixtures/akira_blockout/session.jsonl"),
+            include_str!("../tests/features/fixtures/openai/akira_blockout/session.jsonl"),
         )
         .write()
         .expect("the benchmark snapshot can be written");

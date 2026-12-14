@@ -45,7 +45,7 @@ async fn user_starts_with_customized_handoff_request() {
 async fn user_prepares_handoff_request() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;

@@ -36,10 +36,10 @@ async fn user_sees_prompt_heading_and_rounded_input() {
 async fn user_queues_multiple_messages_during_response() {
     let (server_address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -77,7 +77,7 @@ async fn user_queues_multiple_messages_during_response() {
 async fn user_clears_input_while_message_is_queued() {
     let (server_address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -119,7 +119,7 @@ async fn user_clears_input_while_message_is_queued() {
 async fn user_edits_queued_messages() {
     let (server_address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -162,7 +162,7 @@ async fn user_edits_queued_messages() {
 async fn user_aborts_response_with_queued_message() {
     let (server_address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -290,8 +290,7 @@ async fn verify_editor(
         os::unix::fs::PermissionsExt,
     };
 
-    let response =
-        include_str!("../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt");
+    let response = include_str!("../fixtures/llama/watch_model_thinking/0001.response.txt");
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(response)
         .with_response(response)
@@ -412,7 +411,7 @@ pub(super) async fn wait_for_terminal_output(
 async fn user_edits_message_with_horizontal_arrow_keys() {
     let (server_address, _requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -448,7 +447,7 @@ async fn user_edits_message_with_horizontal_arrow_keys() {
 async fn user_sends_multiline_message() {
     let (server_address, _requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -483,7 +482,7 @@ async fn user_sends_multiline_message() {
 async fn user_edits_multiline_message_with_vertical_arrow_keys() {
     let (server_address, _requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -517,7 +516,7 @@ async fn user_edits_multiline_message_with_vertical_arrow_keys() {
 async fn user_edits_wrapped_message_with_vertical_arrow_keys() {
     let (server_address, _requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -547,10 +546,10 @@ async fn user_edits_wrapped_message_with_vertical_arrow_keys() {
 async fn user_navigates_message_history_and_restores_draft() {
     let (server_address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
         ))
         .start()
         .await;
@@ -597,7 +596,7 @@ fn get_input_line(screen: &ratatui::buffer::Buffer) -> String {
 async fn user_pastes_multiline_text_at_cursor() {
     let (server_address, _requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -658,7 +657,7 @@ async fn user_grows_and_shrinks_message_input() {
 async fn user_edits_input_beyond_height_limit() {
     let (server_address, _requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "../fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "../fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;

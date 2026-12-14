@@ -66,10 +66,10 @@ fn assert_recorded_exchange(
 async fn user_records_openai_requests_and_responses() {
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(include_str!(
-            "fixtures/read_source_file/openai/v1-responses/0001.response.txt"
+            "fixtures/openai/read_source_file/0001.response.txt"
         ))
         .with_response(include_str!(
-            "fixtures/read_source_file/openai/v1-responses/0002.response.txt"
+            "fixtures/openai/read_source_file/0002.response.txt"
         ))
         .start()
         .await;
@@ -93,11 +93,9 @@ async fn user_records_openai_requests_and_responses() {
         .spawn()
         .expect("Shodan starts");
     let first_request = receive_request(&mut requests).await;
-    let first_response =
-        include_str!("fixtures/read_source_file/openai/v1-responses/0001.response.txt");
+    let first_response = include_str!("fixtures/openai/read_source_file/0001.response.txt");
     let second_request = receive_request(&mut requests).await;
-    let second_response =
-        include_str!("fixtures/read_source_file/openai/v1-responses/0002.response.txt");
+    let second_response = include_str!("fixtures/openai/read_source_file/0002.response.txt");
     assert!(
         process
             .wait_with_output()
@@ -115,7 +113,7 @@ async fn user_records_openai_requests_and_responses() {
 async fn user_records_session_in_custom_state_directory() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start()
         .await;
@@ -137,8 +135,7 @@ async fn user_records_session_in_custom_state_directory() {
         .spawn()
         .expect("Shodan starts");
     let request = receive_request(&mut requests).await;
-    let response =
-        include_str!("fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt");
+    let response = include_str!("fixtures/llama/watch_model_thinking/0001.response.txt");
     let output = process.wait_with_output().await.expect("Shodan exits");
     assert!(
         output.status.success(),
@@ -166,7 +163,7 @@ async fn user_records_session_in_custom_state_directory() {
 async fn user_records_llama_request_and_response() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start()
         .await;
@@ -187,8 +184,7 @@ async fn user_records_llama_request_and_response() {
         .spawn()
         .expect("Shodan starts");
     let request = receive_request(&mut requests).await;
-    let response =
-        include_str!("fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt");
+    let response = include_str!("fixtures/llama/watch_model_thinking/0001.response.txt");
     assert!(
         process
             .wait_with_output()

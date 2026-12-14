@@ -18,8 +18,8 @@ async fn user_resumes_session_with_mcp_image_result() {
     let home = tempfile::tempdir().expect("the test home can be created");
     let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/features/fixtures");
     let recorded_image =
-        recorded_mcp_image(&fixtures.join("akira_blockout/mcp/blender/character_blockout.jsonl"));
-    let session = include_str!("fixtures/akira_blockout/session.jsonl");
+        recorded_mcp_image(&fixtures.join("openai/akira_blockout/mcp-blender.jsonl"));
+    let session = include_str!("fixtures/openai/akira_blockout/session.jsonl");
     let call_id = session
         .lines()
         .map(|line| {
@@ -87,12 +87,12 @@ async fn user_resumes_session_with_mcp_image_result() {
 async fn user_resumes_session() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
     let session_path = super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl");
-    let saved_session = include_str!("fixtures/sessions/user_resumes_session.jsonl");
+    let saved_session = include_str!("fixtures/llama/session-resume.jsonl");
     let home = tempfile::tempdir().expect("the test home can be created");
     super::support::build_app_snapshot(home.path())
         .build_llama(&address)
@@ -160,9 +160,15 @@ async fn user_recovers_session_after_incomplete_save() {
     use std::io::Write;
 
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -245,7 +251,7 @@ async fn user_resumes_session_with_interrupted_retries() {
 
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
-            "fixtures/watch_model_thinking/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
         ))
         .start_paused()
         .await;
@@ -255,7 +261,7 @@ async fn user_resumes_session_with_interrupted_retries() {
         .build_llama(&address)
         .build_file(
             session,
-            include_str!("fixtures/sessions/user_resumes_session_with_interrupted_retries.jsonl"),
+            include_str!("fixtures/llama/session-interrupted-retries.jsonl"),
         )
         .write()
         .expect("the application snapshot can be written");
@@ -284,10 +290,18 @@ async fn user_resumes_session_with_interrupted_retries() {
 #[tokio::test]
 async fn user_selects_older_session() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
         .start()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -366,15 +380,17 @@ fn assert_project_session_count(home: &std::path::Path, project: &std::path::Pat
 #[tokio::test]
 async fn user_resumes_project_session_with_its_prompt_model_and_tool_results() {
     let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/read_file/0001.response.txt"))
+        .with_response(include_str!("fixtures/llama/read_file/0002.response.txt"))
         .with_response(include_str!(
-            "fixtures/read_file/llama/v1-responses/0001.response.txt"
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
         ))
         .with_response(include_str!(
-            "fixtures/read_file/llama/v1-responses/0002.response.txt"
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
         ))
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -392,7 +408,7 @@ async fn user_resumes_project_session_with_its_prompt_model_and_tool_results() {
                 && read_bottom_line(screen).contains("another")
         })
         .await;
-    application.send_message("Read tests/features/fixtures/tools/user_reads_file/greeting.txt using the read tool and show its exact contents.");
+    application.send_message("Read tests/features/fixtures/assets/workspace/project/greeting.txt using the read tool and show its exact contents.");
     let mut request = receive_request(&mut requests).await;
     crate::features::support::send_response(&mut request).await;
     let mut request = receive_request(&mut requests).await;
@@ -484,8 +500,12 @@ async fn user_selects_unavailable_session() {
 #[tokio::test]
 async fn user_resumes_active_session() {
     let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
@@ -535,7 +555,9 @@ async fn user_resumes_active_session() {
 #[tokio::test]
 async fn user_starts_session_in_local_time() {
     let (address, _requests) = RecordedProvider::build_llama()
-        .with_response(include_str!("fixtures/start_session_and_scroll_through_long_response/llama/v1-responses/0001.response.txt"))
+        .with_response(include_str!(
+            "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
         .start()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");

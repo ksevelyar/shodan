@@ -8,10 +8,10 @@ async fn user_creates_file() {
     let path = prepare_scenario("write-scenarios", "user_creates_file");
     let (address, mut requests) = super::super::support::RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/create_file/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/create_file/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/create_file/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/create_file/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -56,10 +56,10 @@ async fn user_replaces_file() {
     fs::write(path.join("greeting.txt"), "Hello, world!").expect("file can be written");
     let (address, mut requests) = super::super::support::RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/replace_file/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/replace_file/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/replace_file/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/replace_file/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -104,10 +104,10 @@ async fn user_writes_to_invalid_path() {
     fs::create_dir_all(path.join("greeting.txt")).expect("directory can be created");
     let (address, mut requests) = super::super::support::RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/write_to_invalid_path/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/write_to_invalid_path/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/write_to_invalid_path/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/write_to_invalid_path/0002.response.txt"
         ))
         .start_paused()
         .await;
@@ -180,10 +180,10 @@ async fn user_writes_source_file() {
     let path = prepare_scenario("write-scenarios", "user_writes_source_file");
     let (address, mut requests) = super::super::support::RecordedProvider::build_openai()
         .with_response(include_str!(
-            "../fixtures/write_source_file/openai/v1-responses/0001.response.txt"
+            "../fixtures/openai/write_source_file/0001.response.txt"
         ))
         .with_response(include_str!(
-            "../fixtures/write_source_file/openai/v1-responses/0002.response.txt"
+            "../fixtures/openai/write_source_file/0002.response.txt"
         ))
         .start_paused()
         .await;
