@@ -9,7 +9,7 @@ use std::{
 use serde::Deserialize;
 
 use super::{
-    Cancellation, expand_home,
+    Cancellation, resolve_path,
     search::{compile_glob, create_walker, matches_glob},
 };
 
@@ -24,16 +24,26 @@ pub(super) fn describe() -> serde_json::Value {
     serde_json::json!({"type":"function","function":{"name":"find","description":"Find files and directories by glob. Respects .gitignore. Defaults to 100 paths and limits output to 20 KiB.","parameters":{"type":"object","properties":{"pattern":{"type":"string","description":"Glob pattern"},"path":{"type":"string","description":"Directory to search, defaults to current directory"},"limit":{"type":"integer","description":"Maximum number of results, defaults to 100"}},"required":["pattern"]}}})
 }
 
-pub(super) async fn find(arguments: FindArguments) -> Result<String, String> {
+pub(super) async fn find(
+    arguments: FindArguments,
+    working_directory: PathBuf,
+) -> Result<String, String> {
     let cancelled = Arc::new(AtomicBool::new(false));
     let _cancellation = Cancellation(cancelled.clone());
-    tokio::task::spawn_blocking(move || find_paths(arguments, &cancelled))
+    tokio::task::spawn_blocking(move || find_paths(arguments, &working_directory, &cancelled))
         .await
         .map_err(|error| error.to_string())?
 }
 
-fn find_paths(arguments: FindArguments, cancelled: &AtomicBool) -> Result<String, String> {
-    let path = expand_home(&arguments.path.unwrap_or_else(|| PathBuf::from(".")))?;
+fn find_paths(
+    arguments: FindArguments,
+    working_directory: &std::path::Path,
+    cancelled: &AtomicBool,
+) -> Result<String, String> {
+    let path = resolve_path(
+        working_directory,
+        &arguments.path.unwrap_or_else(|| PathBuf::from(".")),
+    )?;
     let metadata =
         std::fs::metadata(&path).map_err(|error| format!("{}: {error}", path.display()))?;
     if !metadata.is_dir() {

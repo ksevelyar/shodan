@@ -10,11 +10,18 @@ pub(super) fn describe() -> serde_json::Value {
     serde_json::json!({"type":"function","function":{"name":"bash","description":"Run a bash command.","parameters":{"type":"object","properties":{"command":{"type":"string","description":"Command to run"}},"required":["command"]}}})
 }
 
-pub(super) async fn run_command(command: &str) -> io::Result<(String, bool)> {
+pub(super) async fn run_command(
+    command: &str,
+    working_directory: Option<&std::path::Path>,
+) -> io::Result<(String, bool)> {
     let (writer, reader) = tokio::net::unix::pipe::pipe()?;
     let standard_output = writer.into_blocking_fd()?;
     let standard_error = standard_output.try_clone()?;
-    let mut child = Command::new("bash")
+    let mut process = Command::new("bash");
+    if let Some(directory) = working_directory {
+        process.current_dir(directory);
+    }
+    let mut child = process
         .arg("-c")
         .arg(command)
         .stdout(Stdio::from(standard_output))
@@ -22,6 +29,7 @@ pub(super) async fn run_command(command: &str) -> io::Result<(String, bool)> {
         .kill_on_drop(true)
         .process_group(0)
         .spawn()?;
+    drop(process);
     let _process_group = ProcessGroup {
         process_id: child.id(),
     };

@@ -241,10 +241,10 @@ pub(super) fn draw_screen(
     session: &Session,
     providers: &crate::providers::Providers,
     mcp_tool_count: usize,
-    status: (Option<std::time::Duration>, super::McpStatus),
+    status: (Option<tokio::time::Instant>, super::McpStatus),
     hotkeys: &Hotkeys,
 ) {
-    let (response_elapsed, mcp_status) = status;
+    let (response_started, mcp_status) = status;
     if screen.area != frame.area() {
         screen.selection = None;
         screen.area = frame.area();
@@ -265,7 +265,7 @@ pub(super) fn draw_screen(
                 session,
                 providers,
                 mcp_tool_count,
-                response_elapsed,
+                response_started,
                 mcp_status,
             );
         }
@@ -279,7 +279,7 @@ fn draw_conversation(
     session: &Session,
     providers: &crate::providers::Providers,
     mcp_tool_count: usize,
-    response_elapsed: Option<std::time::Duration>,
+    response_started: Option<tokio::time::Instant>,
     mcp_status: super::McpStatus,
 ) {
     let formatted_messages = &mut screen.formatted_messages;
@@ -352,7 +352,7 @@ fn draw_conversation(
             frame,
             areas[4],
             statistics,
-            response_elapsed,
+            response_started,
             mcp_status,
             providers,
             &session.selection,

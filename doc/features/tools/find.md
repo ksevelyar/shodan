@@ -21,7 +21,7 @@
 
 * A directory in the user’s home directory contains a matching file.
 * User asks Shodan to find the file using a `~/` path.
-* User sees the matching file.
+* Model receives the matching file.
 
 ### 2. User finds files
 

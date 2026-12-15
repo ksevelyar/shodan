@@ -19,8 +19,9 @@
 
 ### 1. User lists the current directory
 
+* User selects a working directory containing `selected-directory-marker.txt`.
 * User asks Shodan to list the current directory.
-* User sees `ls` and the current directory’s entries.
+* User sees `ls` and `selected-directory-marker.txt`.
 
 ### 2. User lists the home directory
 

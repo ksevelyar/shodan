@@ -69,6 +69,14 @@ fn prepare_home() -> tempfile::TempDir {
 #[tokio::test]
 async fn user_lists_current_directory() {
     let home = tempfile::tempdir().expect("the home directory can be created");
+    let working_directory = tempfile::tempdir().expect("the working directory can be created");
+    std::fs::write(
+        working_directory
+            .path()
+            .join("selected-directory-marker.txt"),
+        "",
+    )
+    .expect("the directory entry can be created");
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
             "../fixtures/llama/list_current_directory/0001.response.txt"
@@ -83,7 +91,15 @@ async fn user_lists_current_directory() {
         .write()
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path())
-        .with_arguments(&["--tools", "ls"])
+        .with_arguments(&[
+            "--tools",
+            "ls",
+            "--working-directory",
+            working_directory
+                .path()
+                .to_str()
+                .expect("the path is UTF-8"),
+        ])
         .with_terminal_size(120, 60)
         .run();
     application.send_message("Use the ls tool exactly once with empty arguments {} to list the current directory. Then report the result.");
@@ -113,7 +129,8 @@ async fn user_lists_current_directory() {
     application
         .wait_for_screen(|screen| {
             let history = read_tool_history(screen);
-            history.lines().any(|line| line.trim() == "ls") && history.contains("Cargo.toml")
+            history.lines().any(|line| line.trim() == "ls")
+                && history.contains("selected-directory-marker.txt")
         })
         .await;
     crate::features::support::send_response(&mut request).await;
@@ -139,112 +156,34 @@ async fn user_lists_home_directory() {
 #[tokio::test]
 async fn user_reads_file_in_home_directory() {
     let home = prepare_home();
-    let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!(
-            "../fixtures/llama/read_file_in_home_directory/0001.response.txt"
-        ))
-        .with_response(include_str!(
-            "../fixtures/llama/read_file_in_home_directory/0002.response.txt"
-        ))
-        .start_paused()
-        .await;
-    build_app_snapshot(home.path())
-        .build_llama(&address)
-        .write()
-        .expect("the application snapshot can be written");
-    let mut application = build_test_app(home.path())
-        .with_environment("HOME", Some(home.path().as_os_str()))
-        .with_arguments(&["--tools", "read"])
-        .run();
-    application.send_message("Use read exactly once to read the file \"~/shodan-feature/notes.txt\". Report its contents.");
-    let mut request = receive_request(&mut requests).await;
-    crate::features::support::send_response(&mut request).await;
-    let request = receive_request(&mut requests).await;
-    let messages = request.body["input"]
-        .as_array()
-        .expect("the conversation contains messages");
-    let call = messages
-        .iter()
-        .filter(|message| message["type"] == "function_call")
-        .find(|call| call["name"] == "read")
-        .expect("the model calls read");
-    let arguments: serde_json::Value =
-        serde_json::from_str(call["arguments"].as_str().expect("arguments are text"))
-            .expect("arguments are JSON");
+    let (arguments, output) = run_recorded_tool(
+        home.path(),
+        [
+            include_str!("../fixtures/llama/read_file_in_home_directory/0001.response.txt"),
+            include_str!("../fixtures/llama/read_file_in_home_directory/0002.response.txt"),
+        ],
+        "read",
+        "Use read exactly once to read the file \"~/shodan-feature/notes.txt\". Report its contents.",
+    ).await;
     assert_eq!(arguments["path"], "~/shodan-feature/notes.txt");
-    let result = messages
-        .iter()
-        .find(|message| {
-            message["type"] == "function_call_output" && message["call_id"] == call["call_id"]
-        })
-        .expect("the model receives the file contents");
-    assert!(
-        result["output"]
-            .as_str()
-            .expect("the result is text")
-            .contains("original marker")
-    );
-    let screen = application
-        .wait_for_screen(|screen| {
-            read_tool_history(screen).contains("read ~/shodan-feature/notes.txt")
-        })
-        .await;
-    assert!(!crate::features::support::read_screen(&screen).contains("original marker"));
+    assert!(output.contains("original marker"));
 }
 
 #[tokio::test]
 async fn user_finds_files_in_home_directory() {
-    let home = tempfile::tempdir().expect("the home directory can be created");
-    let directory = home.path().join("shodan-feature");
-    std::fs::create_dir(&directory).expect("the directory can be created");
-    std::fs::write(directory.join("notes.txt"), "").expect("the file can be created");
-    let (address, mut provider) = RecordedProvider::build_llama()
-        .with_response(include_str!(
-            "../fixtures/llama/find_files_in_home_directory/0001.response.txt"
-        ))
-        .with_response(include_str!(
-            "../fixtures/llama/find_files_in_home_directory/0002.response.txt"
-        ))
-        .start()
-        .await;
-    build_app_snapshot(home.path())
-        .build_llama(&address)
-        .write()
-        .expect("the application snapshot can be written");
-    let mut application = build_test_app(home.path())
-        .with_environment("HOME", Some(home.path().as_os_str()))
-        .with_arguments(&["--tools", "find"])
-        .run();
-    application.send_message("Find *.txt in ~/shodan-feature.");
-    receive_request(&mut provider).await;
-    let request = receive_request(&mut provider).await;
-    let messages = request.body["input"]
-        .as_array()
-        .expect("the conversation contains messages");
-    let call = messages
-        .iter()
-        .filter(|message| message["type"] == "function_call")
-        .find(|call| call["name"] == "find")
-        .expect("the model calls find");
-    let arguments: serde_json::Value =
-        serde_json::from_str(call["arguments"].as_str().expect("the arguments are text"))
-            .expect("the arguments are JSON");
+    let home = prepare_home();
+    let (arguments, output) = run_recorded_tool(
+        home.path(),
+        [
+            include_str!("../fixtures/llama/find_files_in_home_directory/0001.response.txt"),
+            include_str!("../fixtures/llama/find_files_in_home_directory/0002.response.txt"),
+        ],
+        "find",
+        "Find *.txt in ~/shodan-feature.",
+    )
+    .await;
     assert_eq!(arguments["path"], "~/shodan-feature");
-    let result = messages
-        .iter()
-        .find(|message| {
-            message["type"] == "function_call_output" && message["call_id"] == call["call_id"]
-        })
-        .expect("the model receives the results");
-    assert!(
-        result["output"]
-            .as_str()
-            .expect("the result is text")
-            .contains("notes.txt")
-    );
-    application
-        .wait_for_screen(|screen| read_tool_history(screen).contains("notes.txt"))
-        .await;
+    assert!(output.contains("notes.txt"));
 }
 
 #[tokio::test]

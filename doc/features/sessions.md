@@ -115,7 +115,13 @@
 * The partial output from the successful retry is absent.
 * User sends another message and the model receives the completed conversation.
 
-### 12. User starts a session in local time
+### 12. User resumes a session in a selected working directory
+
+* User has a saved session in a project directory.
+* User starts Shodan from another directory with `--working-directory` selecting the project and `--session 0`.
+* User sees the saved session from that project.
+
+### 13. User starts a session in local time
 
 * User starts Shodan at 17:28 local time on 10 December 2026.
 * User sends the first message.

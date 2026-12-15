@@ -22,7 +22,7 @@
 ### 1. User reads file in home directory
 * A file named `~/shodan-feature/notes.txt` contains `original marker`.
 * User asks Shodan to read it using a `~/` path.
-* User sees the read request for `~/shodan-feature/notes.txt`.
+* Model receives the contents of `~/shodan-feature/notes.txt`.
 
 ### 2. User toggles a read result
 * A file named `greeting.txt` contains the text `Hello, Shodan!`.

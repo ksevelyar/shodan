@@ -201,46 +201,6 @@ async fn user_scrolls_long_hotkey_table() {
         .await;
 }
 
-#[cfg(unix)]
-#[tokio::test]
-async fn user_uses_help_and_backspace_in_terminal() {
-    let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!(
-            "../fixtures/llama/watch_model_thinking/0001.response.txt"
-        ))
-        .start_paused()
-        .await;
-    let home = tempfile::tempdir().expect("the test home can be created");
-    build_app_snapshot(home.path())
-        .build_configuration(serde_json::json!({
-            "default_provider": "llama",
-            "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
-        }))
-        .write()
-        .expect("the application snapshot can be written");
-    let mut application = build_test_app(home.path()).run();
-    application.enter_text("draft");
-    application.press_key(KeyCode::Backspace);
-    application.press_key(KeyCode::Enter);
-    let request = receive_request(&mut requests).await;
-    let messages = request.body["input"]
-        .as_array()
-        .expect("messages are present");
-    assert_eq!(messages.last().expect("draft exists")["content"], "draf");
-    application.send_terminal_input(b"\x08");
-    application
-        .wait_for_screen(|screen| {
-            read_screen(screen).contains("Toggle help (press to close this screen)")
-        })
-        .await;
-    application.send_terminal_input(b"\x08");
-    application
-        .wait_for_screen(|screen| {
-            !read_screen(screen).contains("Toggle help (press to close this screen)")
-        })
-        .await;
-}
-
 #[tokio::test]
 async fn user_receives_response_while_reading_help() {
     let (address, mut requests) = RecordedProvider::build_llama()

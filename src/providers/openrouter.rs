@@ -6,6 +6,7 @@ use crate::settings::ThinkingLevel;
 #[derive(Clone)]
 pub(super) struct OpenrouterProvider {
     pub address: String,
+    pub api_key: Option<String>,
 }
 
 impl OpenrouterProvider {
@@ -38,8 +39,10 @@ impl OpenrouterProvider {
         connection: &ProviderConnection,
         request: &ResponseRequest<'_>,
     ) -> Result<HttpRequest, ProviderError> {
-        let token = std::env::var("OPENROUTER_API_KEY")
-            .ok()
+        let token = self
+            .api_key
+            .clone()
+            .or_else(|| std::env::var("OPENROUTER_API_KEY").ok())
             .filter(|key| !key.trim().is_empty())
             .ok_or_else(|| ProviderError::NonRecoverableRequest {
                 message: "Set OPENROUTER_API_KEY to use OpenRouter".to_owned(),

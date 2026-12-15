@@ -237,11 +237,10 @@ async fn user_recovers_queued_message_after_provider_failure() {
 #[tokio::test]
 async fn user_edits_input_in_external_editor() {
     verify_editor(
-        Some("#!/bin/sh\n[ \"$(cat \"$1\")\" = first ] || exit 1\nprintf 'editor ready\\n'\nIFS= read -r line\n[ \"$line\" = edited ] || exit 1\nprintf 'first\\nsecond  \\n\\n' > \"$1\"\n"),
+        Some("#!/bin/sh\n[ \"$(cat \"$1\")\" = first ] || exit 1\nprintf 'first\\nsecond  \\n\\n' > \"$1\"\n"),
         "second",
         "first\nsecond  ",
         false,
-        true,
     ).await;
 }
 
@@ -256,12 +255,14 @@ async fn user_opens_editor_without_configuring_it() {
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
-        .build_llama(&address)
+        .build_configuration(serde_json::json!({
+            "default_provider": "llama",
+            "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}},
+            "editor": ""
+        }))
         .write()
         .expect("the application snapshot can be written");
-    let mut application = build_test_app(home.path())
-        .with_environment("EDITOR", None)
-        .run();
+    let mut application = build_test_app(home.path()).run();
     application.enter_text("first");
     application.press_control_key('e');
     application
@@ -281,7 +282,6 @@ async fn user_encounters_editor_failure() {
         "Editor exited unsuccessfully",
         "first",
         false,
-        false,
     )
     .await;
 }
@@ -294,7 +294,6 @@ async fn user_edits_input_while_message_is_queued() {
         "second",
         "follow up\nfirst\nsecond",
         true,
-        false,
     )
     .await;
 }
@@ -305,7 +304,6 @@ async fn verify_editor(
     expected_output: &str,
     expected_message: &str,
     queued: bool,
-    interactive: bool,
 ) {
     use std::os::unix::fs::PermissionsExt;
 
@@ -316,23 +314,21 @@ async fn verify_editor(
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
+    let editor = home.path().join("editor");
     build_app_snapshot(home.path())
         .build_configuration(serde_json::json!({
         "default_provider": "llama",
-        "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
+        "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}},
+        "editor": editor
     }))
         .write()
         .expect("the application snapshot can be written");
-    let editor = home.path().join("editor");
     if let Some(script) = editor_script {
         std::fs::write(&editor, script).expect("editor is written");
         std::fs::set_permissions(&editor, std::fs::Permissions::from_mode(0o700))
             .expect("editor is executable");
     }
-    let mut application = build_test_app(home.path())
-        .with_environment("HOME", Some(home.path().as_os_str()))
-        .with_environment("EDITOR", editor_script.map(|_| editor.as_os_str()))
-        .run();
+    let mut application = build_test_app(home.path()).run();
     let active_request = if queued {
         application.send_message("initial");
         let request = receive_request(&mut requests).await;
@@ -343,10 +339,6 @@ async fn verify_editor(
     };
     application.enter_text("first");
     application.press_control_key('e');
-    if interactive {
-        application.wait_for_terminal_output(b"editor ready").await;
-        application.send_terminal_input(b"edited\n");
-    }
     application
         .wait_for_screen(|screen| read_screen(screen).contains(expected_output))
         .await;

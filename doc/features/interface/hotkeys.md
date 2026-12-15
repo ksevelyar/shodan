@@ -40,11 +40,6 @@
 * The response continues in the background.
 * User closes help and sees the updated conversation.
 
-### 6. User uses help and backspace in terminal
-
-* User types a draft, deletes its last character with Backspace, and submits it.
-* User opens and closes help with Ctrl+H.
-
 ### 7. User assigns hotkey reserved for help
 
 * User assigns `ctrl+h` to a model.

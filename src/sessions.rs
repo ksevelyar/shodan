@@ -197,6 +197,7 @@ pub(crate) struct Session {
     system_prompts: SystemPrompts,
     storage_path: std::path::PathBuf,
     state_directory: std::path::PathBuf,
+    working_directory: std::path::PathBuf,
     lock_file: std::fs::File,
     saved: bool,
 }
@@ -222,14 +223,13 @@ impl SelectedSession {
 impl Session {
     pub(crate) async fn build(
         state_directory: &std::path::Path,
+        working_directory: &std::path::Path,
         selected_session: Option<SelectedSession>,
         selection: ModelSelection,
         system_prompts: SystemPrompts,
         selected_prompt: Option<String>,
     ) -> Result<Self, ApplicationError> {
-        let directory = storage::get_directory(state_directory).map_err(|error| {
-            ApplicationError::Configuration(format!("Failed to locate sessions: {error}"))
-        })?;
+        let directory = storage::get_directory(state_directory, working_directory);
         let saved = selected_session.is_some();
         let (session_path, lock_file, records) = if let Some(selected) = selected_session {
             (selected.path, selected.lock_file, Some(selected.records))
@@ -254,6 +254,7 @@ impl Session {
             system_prompts,
             storage_path: session_path,
             state_directory: state_directory.to_owned(),
+            working_directory: working_directory.to_owned(),
             lock_file,
             saved,
         };
@@ -313,11 +314,10 @@ impl Session {
 
     pub(crate) fn select_saved_session(
         state_directory: &std::path::Path,
+        working_directory: &std::path::Path,
         number: usize,
     ) -> Result<SelectedSession, ApplicationError> {
-        let directory = storage::get_directory(state_directory).map_err(|error| {
-            ApplicationError::Configuration(format!("Failed to locate sessions: {error}"))
-        })?;
+        let directory = storage::get_directory(state_directory, working_directory);
         let path = storage::select_session(&directory, number).map_err(|error| {
             ApplicationError::Configuration(format!("Failed to select session: {error}"))
         })?;
@@ -716,7 +716,10 @@ impl Session {
     }
 
     pub(crate) fn clear_messages(&mut self) {
-        self.messages = vec![Message::System(self.get_prompt().get_system_message())];
+        self.messages = vec![Message::System(
+            self.get_prompt()
+                .get_system_message(&self.working_directory),
+        )];
         self.request_start = 0;
     }
 

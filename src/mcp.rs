@@ -23,6 +23,7 @@ use recording::{Recording, RecordingTransport, SharedRecording, failure as recor
 
 pub(crate) struct Mcp {
     configured_servers: BTreeMap<String, crate::settings::McpServer>,
+    working_directory: std::path::PathBuf,
     state: State,
 }
 
@@ -45,9 +46,13 @@ pub(crate) enum Status {
 }
 
 impl Mcp {
-    pub(crate) fn new(configured_servers: BTreeMap<String, crate::settings::McpServer>) -> Self {
+    pub(crate) fn new(
+        configured_servers: BTreeMap<String, crate::settings::McpServer>,
+        working_directory: std::path::PathBuf,
+    ) -> Self {
         Self {
             configured_servers,
+            working_directory,
             state: State::Ready(Servers::default()),
         }
     }
@@ -69,6 +74,7 @@ impl Mcp {
         let names = names.to_vec();
         let builtin_tools = builtin_tools.to_vec();
         let configured_servers = self.configured_servers.clone();
+        let working_directory = self.working_directory.clone();
         let directory = recording_directory.clone();
         let sender = event_sender.clone();
         let attempt = uuid::Uuid::new_v4();
@@ -78,6 +84,7 @@ impl Mcp {
                 &names,
                 &configured_servers,
                 &builtin_tools,
+                &working_directory,
                 directory.as_deref(),
                 sender.clone(),
             )
@@ -240,6 +247,7 @@ impl Servers {
         names: &[String],
         configured_servers: &BTreeMap<String, crate::settings::McpServer>,
         builtin_tools: &[String],
+        working_directory: &std::path::Path,
         recording_directory: Option<&std::path::Path>,
         event_sender: crate::application::EventSender,
     ) -> Result<Self, ApplicationError> {
@@ -253,6 +261,7 @@ impl Servers {
             let connection = Connection::connect(
                 &server.command,
                 name,
+                working_directory,
                 recording_directory,
                 event_sender.clone(),
             )
@@ -356,6 +365,7 @@ impl Connection {
     pub(crate) async fn connect(
         command: &[String],
         server_name: &str,
+        working_directory: &std::path::Path,
         recording_directory: Option<&std::path::Path>,
         event_sender: crate::application::EventSender,
     ) -> Result<Arc<Self>, ApplicationError> {
@@ -368,7 +378,7 @@ impl Connection {
             .split_first()
             .ok_or_else(|| ApplicationError::Tool("MCP server command is empty".to_owned()))?;
         let mut process = Command::new(executable);
-        process.args(arguments);
+        process.args(arguments).current_dir(working_directory);
         let (transport, _) = TokioChildProcess::builder(process)
             .stderr(Stdio::null())
             .spawn()
