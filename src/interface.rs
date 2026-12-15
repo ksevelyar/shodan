@@ -93,7 +93,7 @@ pub(crate) fn draw<BackendType: Backend, EventSource>(
     session: &Session,
     providers: &crate::providers::Providers,
     mcp_tool_count: usize,
-    response_elapsed: Option<std::time::Duration>,
+    response_started: Option<tokio::time::Instant>,
     mcp_status: McpStatus,
     hotkeys: &crate::settings::Hotkeys,
 ) -> Result<(), ApplicationError>
@@ -108,7 +108,7 @@ where
             session,
             providers,
             mcp_tool_count,
-            (response_elapsed, mcp_status),
+            (response_started, mcp_status),
             hotkeys,
         );
     })?;
@@ -149,17 +149,23 @@ pub(crate) fn restore_queued_input<BackendType: Backend, EventSource>(
 
 pub(crate) async fn edit_input<BackendType: Backend, EventSource>(
     interface: &mut Interface<BackendType, EventSource>,
+    working_directory: &std::path::Path,
+    editor: Option<&str>,
 ) -> Result<(), ApplicationError>
 where
     BackendType::Error: Send + Sync + 'static,
 {
-    let Some(editor) = std::env::var_os("EDITOR").filter(|value| !value.is_empty()) else {
+    let Some(editor) = editor
+        .map(std::ffi::OsString::from)
+        .or_else(|| std::env::var_os("EDITOR"))
+        .filter(|value| !value.is_empty())
+    else {
         interface.screen.show_error("EDITOR is not set".to_owned());
         return Ok(());
     };
     let managed = interface.terminal.is_managed();
     interface.terminal.restore()?;
-    let result = input::edit_input(&editor, interface.screen.input.text()).await;
+    let result = input::edit_input(&editor, interface.screen.input.text(), working_directory).await;
     if managed {
         interface.terminal.resume()?;
     }

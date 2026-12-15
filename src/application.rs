@@ -23,6 +23,7 @@ Options:
   -h, --help                  Show help
   -v, --version               Show version
       --state <PATH>          Select the state directory (default: ~/.shodan)
+      --working-directory <PATH>  Select the working directory
       --provider <PROVIDER>   Select a configured provider
       --model <MODEL>         Select a configured model
       --prompt <PROMPT>       Submit a single prompt
@@ -142,13 +143,14 @@ pub struct Application {
     pub(crate) event_sender: EventSender,
     pub(crate) active_request: Option<tokio::task::JoinHandle<()>>,
     pub(crate) response_started: Option<Instant>,
-    pub(crate) clock: crate::clock::Clock,
     pub(crate) retry_delays: Vec<std::time::Duration>,
     pub(crate) pending_tool_calls: std::collections::VecDeque<crate::tools::ToolCall>,
     state_directory: std::path::PathBuf,
+    working_directory: std::path::PathBuf,
     pub(crate) mode: Mode,
     pub(crate) pending_authorization: Option<mpsc::UnboundedSender<String>>,
     pub(crate) clipboard_command: Option<Vec<String>>,
+    editor: Option<String>,
     mcp: crate::mcp::Mcp,
     pub(crate) tools: crate::tools::Tools,
     record: bool,
@@ -181,14 +183,12 @@ impl Drop for Application {
 pub async fn build(
     settings: ApplicationSettings,
 ) -> Result<(Application, Events), ApplicationError> {
-    let clock = crate::clock::build_clock().await.map_err(|error| {
-        ApplicationError::Configuration(format!("Failed to configure clock: {error}"))
-    })?;
     let record = settings.record;
     let resumed_session = settings.selected_session.is_some();
     let mut providers = providers::Providers::build(settings.provider, settings.other_providers)?;
     let mut session = Session::build(
         &settings.state_directory,
+        &settings.working_directory,
         settings.selected_session,
         settings.initial_selection,
         settings.system_prompts,
@@ -210,13 +210,14 @@ pub async fn build(
         event_sender,
         active_request: None,
         response_started: None,
-        clock,
         retry_delays: settings.retry_delays,
         pending_tool_calls: std::collections::VecDeque::new(),
         state_directory: settings.state_directory,
+        working_directory: settings.working_directory.clone(),
         clipboard_command: settings.clipboard_command,
-        mcp: crate::mcp::Mcp::new(settings.mcp_servers),
-        tools: crate::tools::Tools::new(settings.webpage_proxy),
+        editor: settings.editor,
+        mcp: crate::mcp::Mcp::new(settings.mcp_servers, settings.working_directory.clone()),
+        tools: crate::tools::Tools::new(settings.webpage_proxy, settings.working_directory),
         record,
         resumed_session,
         mode: settings.mode,
@@ -266,7 +267,7 @@ where
                 .map_err(|error| ApplicationError::Output(error.to_string()))?;
             return Ok(());
         }
-        CommandLine::Run(arguments) => arguments,
+        CommandLine::Run(arguments) => *arguments,
     };
     let settings = settings::load_application_settings(arguments)?;
     let (mut application, mut background_events) = build(settings).await?;
@@ -403,7 +404,14 @@ where
 {
     match action {
         Some(ApplicationAction::Exit) => return Ok(true),
-        Some(ApplicationAction::EditInput) => interface::edit_input(interface).await?,
+        Some(ApplicationAction::EditInput) => {
+            interface::edit_input(
+                interface,
+                &application.working_directory,
+                application.editor.as_deref(),
+            )
+            .await?;
+        }
         Some(ApplicationAction::PrepareHandoff) => {
             match crate::settings::read_handoff(&application.state_directory) {
                 Ok(request) => {
@@ -638,9 +646,7 @@ where
             application
                 .get_mcp_servers()
                 .map_or(0, crate::mcp::Servers::count_tools),
-            application
-                .response_started
-                .map(|started| application.clock.now().saturating_duration_since(started)),
+            application.response_started,
             application.get_mcp_status(),
             &application.hotkeys,
         )?;

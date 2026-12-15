@@ -78,12 +78,11 @@ pub(crate) async fn stream_response(
     request: &ResponseRequest<'_>,
     event_sender: &EventSender,
     retry_delays: &[std::time::Duration],
-    clock: &crate::clock::Clock,
 ) {
     let turn = request.turn;
     let mut retries = 0;
     loop {
-        let result = request_response(provider, request, event_sender, clock).await;
+        let result = request_response(provider, request, event_sender).await;
         match result {
             Ok(()) => return,
             Err(ProviderError::RecoverableRequest {
@@ -100,7 +99,7 @@ pub(crate) async fn stream_response(
                     return;
                 };
                 retries += 1;
-                let deadline = clock.now() + delay;
+                let deadline = tokio::time::Instant::now() + delay;
                 let event = Event::RetryScheduled {
                     turn,
                     explanation,
@@ -112,7 +111,7 @@ pub(crate) async fn stream_response(
                 if event_sender.send(event).is_err() {
                     return;
                 }
-                clock.sleep_until(deadline).await;
+                tokio::time::sleep_until(deadline).await;
             }
             Err(
                 error @ (ProviderError::NonRecoverableRequest { .. } | ProviderError::Recording(_)),
@@ -128,12 +127,11 @@ async fn request_response(
     provider: &Provider,
     request: &ResponseRequest<'_>,
     event_sender: &EventSender,
-    clock: &crate::clock::Clock,
 ) -> Result<(), ProviderError> {
     let http_request = provider.prepare_request(request).await?;
     let http_response = provider.connection.send_request(http_request).await?;
     provider
-        .stream_events(http_response, request.turn, event_sender, clock)
+        .stream_events(http_response, request.turn, event_sender)
         .await
 }
 
@@ -167,6 +165,7 @@ pub(crate) enum ProviderSelection {
     },
     Openrouter {
         address: String,
+        api_key: Option<String>,
     },
 }
 
@@ -338,17 +337,16 @@ impl Provider {
         response: HttpResponse,
         turn: u64,
         event_sender: &EventSender,
-        clock: &crate::clock::Clock,
     ) -> Result<(), ProviderError> {
         match &self.kind {
             ProviderKind::Llama(provider) => {
-                responses::stream_events(response, provider, turn, event_sender, clock).await
+                responses::stream_events(response, provider, turn, event_sender).await
             }
             ProviderKind::Openai(provider) => {
-                responses::stream_events(response, provider, turn, event_sender, clock).await
+                responses::stream_events(response, provider, turn, event_sender).await
             }
             ProviderKind::Openrouter(provider) => {
-                responses::stream_events(response, provider, turn, event_sender, clock).await
+                responses::stream_events(response, provider, turn, event_sender).await
             }
         }
     }
@@ -380,8 +378,8 @@ pub(crate) fn build(settings: ProviderSettings) -> Result<Provider, ProviderErro
         ProviderSelection::Llama { address } => {
             ProviderKind::Llama(llama::LlamaProvider { address })
         }
-        ProviderSelection::Openrouter { address } => {
-            ProviderKind::Openrouter(openrouter::OpenrouterProvider { address })
+        ProviderSelection::Openrouter { address, api_key } => {
+            ProviderKind::Openrouter(openrouter::OpenrouterProvider { address, api_key })
         }
         ProviderSelection::Openai {
             address,

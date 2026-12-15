@@ -2,7 +2,7 @@ use eventsource_stream::Eventsource;
 use futures_util::StreamExt;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::time::Duration;
+use tokio::time::{Duration, Instant, timeout_at};
 
 use super::ProviderError;
 use crate::{
@@ -342,7 +342,6 @@ pub(super) async fn stream_events(
     provider: &impl ResponsesProvider,
     turn: u64,
     event_sender: &EventSender,
-    clock: &crate::clock::Clock,
 ) -> Result<(), ProviderError> {
     let super::HttpResponse {
         response,
@@ -356,11 +355,10 @@ pub(super) async fn stream_events(
     let mut has_thinking = false;
     let mut new_thinking_part = false;
     let progress_timeout = Duration::from_secs(120);
-    let mut progress_deadline = clock.now() + progress_timeout;
-    while let Some(event) = clock
-        .timeout_at(progress_deadline, events.next())
+    let mut progress_deadline = Instant::now() + progress_timeout;
+    while let Some(event) = timeout_at(progress_deadline, events.next())
         .await
-        .ok_or_else(|| ProviderError::RecoverableRequest {
+        .map_err(|_| ProviderError::RecoverableRequest {
             message: format!("{provider_name} response stalled for 2 minutes"),
             cost: None,
         })?
@@ -379,7 +377,7 @@ pub(super) async fn stream_events(
             }
         })?;
         if event.indicates_progress() {
-            progress_deadline = clock.now() + progress_timeout;
+            progress_deadline = Instant::now() + progress_timeout;
         }
         match event {
             ResponseEvent::OutputTextDelta { delta } => {

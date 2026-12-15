@@ -139,6 +139,7 @@ struct ProvidersConfiguration {
 #[derive(Deserialize)]
 struct OpenrouterConfiguration {
     address: Option<String>,
+    api_key: Option<String>,
     #[serde(flatten)]
     models: ModelConfiguration,
 }
@@ -154,6 +155,7 @@ pub(crate) struct Settings {
     providers: ProvidersConfiguration,
     pub proxy: Option<ProxySettings>,
     clipboard_command: Option<Vec<String>>,
+    editor: Option<String>,
     #[serde(default)]
     mcp: BTreeMap<String, McpServer>,
 }
@@ -166,12 +168,14 @@ pub(crate) enum Mode {
 
 pub struct ApplicationSettings {
     pub(crate) state_directory: PathBuf,
+    pub(crate) working_directory: PathBuf,
     pub(crate) provider: ProviderSettings,
     pub(crate) other_providers: Vec<ProviderSettings>,
     pub(crate) initial_selection: ModelSelection,
     pub(crate) record: bool,
     pub(crate) mode: Mode,
     pub(crate) clipboard_command: Option<Vec<String>>,
+    pub(crate) editor: Option<String>,
     pub(crate) selected_session: Option<crate::sessions::SelectedSession>,
     pub(crate) system_prompts: SystemPrompts,
     pub(crate) hotkeys: Hotkeys,
@@ -213,12 +217,13 @@ impl ProviderSelection {
 pub enum CommandLine {
     Help,
     Version,
-    Run(Arguments),
+    Run(Box<Arguments>),
 }
 
 #[derive(Default)]
 pub struct Arguments {
     state: Option<PathBuf>,
+    working_directory: Option<PathBuf>,
     provider: Option<String>,
     model: Option<String>,
     record: bool,
@@ -240,6 +245,36 @@ fn resolve_state_directory(arguments: &Arguments) -> Result<PathBuf, Application
                 ApplicationError::Configuration("home directory is unavailable".to_owned())
             }),
     }
+}
+
+fn resolve_working_directory(arguments: &Arguments) -> Result<PathBuf, ApplicationError> {
+    let directory = match &arguments.working_directory {
+        Some(directory) => std::fs::canonicalize(directory),
+        None => std::env::current_dir(),
+    }
+    .map_err(|error| {
+        ApplicationError::Configuration(format!("Failed to resolve working directory: {error}"))
+    })?;
+    if !directory.is_dir() {
+        return Err(ApplicationError::Configuration(format!(
+            "Working directory is not a directory: {}",
+            directory.display()
+        )));
+    }
+    Ok(directory)
+}
+
+fn parse_working_directory(arguments: &mut impl Iterator<Item = String>) -> io::Result<PathBuf> {
+    let value = arguments
+        .next()
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "--working-directory requires a nonempty path",
+            )
+        })?;
+    Ok(PathBuf::from(value))
 }
 
 fn validate_arguments(arguments: &Arguments) -> Result<(), ApplicationError> {
@@ -381,6 +416,7 @@ pub(crate) fn load_application_settings(
 ) -> Result<ApplicationSettings, ApplicationError> {
     validate_arguments(&arguments)?;
     let state_directory = resolve_state_directory(&arguments)?;
+    let working_directory = resolve_working_directory(&arguments)?;
     let settings = load_settings(&state_directory).map_err(|error| {
         ApplicationError::Configuration(format!("Failed to load configuration: {error}"))
     })?;
@@ -391,7 +427,7 @@ pub(crate) fn load_application_settings(
     validate_prompt(arguments.system_prompt.as_deref(), &system_prompts)?;
     let selected_session = arguments
         .session_number
-        .map(|number| Session::select_saved_session(&state_directory, number))
+        .map(|number| Session::select_saved_session(&state_directory, &working_directory, number))
         .transpose()?;
     let saved_selection = selected_session
         .as_ref()
@@ -450,6 +486,7 @@ pub(crate) fn load_application_settings(
             .or(arguments.model.as_deref()),
     )?;
     Ok(ApplicationSettings {
+        working_directory,
         state_directory: state_directory.clone(),
         provider: ProviderSettings {
             state_directory,
@@ -466,6 +503,7 @@ pub(crate) fn load_application_settings(
         record: arguments.record,
         mode,
         clipboard_command: settings.clipboard_command,
+        editor: settings.editor,
         selected_session,
         system_prompts,
         hotkeys,
@@ -514,6 +552,9 @@ fn parse_arguments(arguments: impl IntoIterator<Item = String>) -> io::Result<Co
                     ));
                 }
                 parsed.state = Some(PathBuf::from(value));
+            }
+            "--working-directory" => {
+                parsed.working_directory = Some(parse_working_directory(&mut arguments)?);
             }
             "--provider" => {
                 parsed.provider = Some(arguments.next().ok_or_else(|| {
@@ -576,7 +617,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = String>) -> io::Result<Co
             }
         }
     }
-    Ok(CommandLine::Run(parsed))
+    Ok(CommandLine::Run(Box::new(parsed)))
 }
 
 impl Settings {
@@ -646,6 +687,7 @@ impl Settings {
                 })?;
                 (
                     ProviderChoice::Openrouter {
+                        api_key: configuration.api_key.clone(),
                         address: configuration
                             .address
                             .clone()

@@ -184,18 +184,16 @@ impl SystemPrompts {
 }
 
 impl SystemPrompt {
-    pub(crate) fn get_system_message(&self) -> String {
-        let working_directory_message = format!(
-            "Current working directory: {}",
-            std::env::current_dir()
-                .expect("the current working directory is accessible")
-                .display()
-        );
+    pub(crate) fn get_system_message(&self, working_directory: &std::path::Path) -> String {
+        let working_directory_message =
+            format!("Current working directory: {}", working_directory.display());
         if self.name == "blank" {
             return working_directory_message;
         }
-        let workspace_agents = fs::read_to_string("../AGENTS.md").unwrap_or_default();
-        let project_agents = fs::read_to_string("AGENTS.md").unwrap_or_default();
+        let workspace_agents =
+            fs::read_to_string(working_directory.join("../AGENTS.md")).unwrap_or_default();
+        let project_agents =
+            fs::read_to_string(working_directory.join("AGENTS.md")).unwrap_or_default();
         let mut parts = Vec::new();
         let instructions = self.instructions.trim_matches('\n');
         if !instructions.is_empty() {

@@ -37,7 +37,10 @@ async fn user_starts_session_with_project_instructions() {
         .write()
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path())
-        .with_working_directory(&workspace)
+        .with_arguments(&[
+            "--working-directory",
+            workspace.to_str().expect("workspace path is UTF-8"),
+        ])
         .with_terminal_size(60, 40)
         .run();
     application

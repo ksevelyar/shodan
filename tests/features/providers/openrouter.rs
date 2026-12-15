@@ -204,21 +204,21 @@ async fn user_views_openrouter_billing() {
         .start()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
+    let mut settings = configuration(&address);
+    settings["providers"]["openrouter"]["api_key"] = json!("test-key");
     build_app_snapshot(home.path())
-        .build_configuration(configuration(&address))
+        .build_configuration(settings)
         .write()
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path())
-        .with_working_directory(home.path())
-        .with_environment("HOME", Some(home.path().as_os_str()))
-        .with_environment("OPENROUTER_API_KEY", Some("test-key".as_ref()))
         .with_terminal_size(160, 30)
         .run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("z-ai/glm-5.3-flash"))
         .await;
     application.send_message("Explain Rust ownership, borrowing, lifetimes and error handling with detailed practical examples. Write approximately 2000 words.");
-    receive_request(&mut requests).await;
+    let request = receive_request(&mut requests).await;
+    assert_eq!(request.headers["authorization"], "Bearer test-key");
     application
         .wait_for_screen(|screen| {
             let status = read_bottom_line(screen);

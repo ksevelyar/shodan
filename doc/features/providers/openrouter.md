@@ -3,7 +3,7 @@
 ## Requirements
 
 * User can chat with configured OpenRouter models selected by slug, receive streamed responses, and use tools.
-* OpenRouter authentication uses `OPENROUTER_API_KEY`.
+* OpenRouter authentication uses the configured `api_key`, or `OPENROUTER_API_KEY` when no key is configured.
 * User sees OpenRouter errors with the provider's explanation when available.
 * Responses that end before completion or stop making progress for two minutes are retried. Keepalives do not count as response progress.
 * OpenRouter billing statistics show the actual charge returned by OpenRouter, not an estimate.
@@ -55,6 +55,7 @@
 
 ### 7. User views OpenRouter billing
 
+* User configures an OpenRouter API key.
 * User starts an OpenRouter session with `z-ai/glm-5.3-flash` and asks for an explanation of Rust ownership, borrowing, lifetimes, and error handling.
 * OpenRouter responds and reports a charge of `$0.00119148`.
 * User sees `$0.001` in the status panel.

@@ -247,12 +247,17 @@ impl Input {
     }
 }
 
-pub(super) async fn edit_input(editor: &std::ffi::OsStr, input: &str) -> Result<String, String> {
+pub(super) async fn edit_input(
+    editor: &std::ffi::OsStr,
+    input: &str,
+    working_directory: &std::path::Path,
+) -> Result<String, String> {
     let directory =
         tempfile::tempdir().map_err(|error| format!("Cannot create editor file: {error}"))?;
     let path = directory.path().join("message.md");
     std::fs::write(&path, input).map_err(|error| format!("Cannot write editor file: {error}"))?;
     let status = tokio::process::Command::new(editor)
+        .current_dir(working_directory)
         .arg(&path)
         .status()
         .await

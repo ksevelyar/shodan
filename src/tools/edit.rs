@@ -6,7 +6,7 @@ use std::{
 
 use serde::Deserialize;
 
-use super::{expand_home, replace_file_atomically, run_file_mutation};
+use super::{replace_file_atomically, resolve_path, run_file_mutation};
 
 pub(super) fn describe() -> serde_json::Value {
     serde_json::json!({"type":"function","function":{"name":"edit","description":"Edit one file using exact, unique, non-overlapping replacements against the original. Include all changes to the file in one call. Prefer over bash for edits.","parameters":{"type":"object","properties":{"path":{"type":"string","description":"File path"},"edits":{"type":"array","minItems":1,"items":{"type":"object","properties":{"oldText":{"type":"string","description":"Nonempty text to replace, unique in the original file"},"newText":{"type":"string","description":"Replacement text"}},"required":["oldText","newText"]}}},"required":["path","edits"]}}})
@@ -27,18 +27,20 @@ pub(super) struct Replacement {
 
 pub(super) async fn edit_file(
     arguments: EditArguments,
+    working_directory: std::path::PathBuf,
 ) -> Result<(String, String, String), String> {
-    run_file_mutation(move |cancelled| apply_edits(arguments, cancelled)).await
+    run_file_mutation(move |cancelled| apply_edits(arguments, &working_directory, cancelled)).await
 }
 
 fn apply_edits(
     arguments: EditArguments,
+    working_directory: &Path,
     cancelled: &AtomicBool,
 ) -> Result<(String, String, String), String> {
     if arguments.edits.is_empty() {
         return Err("edits must contain at least one replacement".to_owned());
     }
-    let path = fs::canonicalize(expand_home(Path::new(&arguments.path))?)
+    let path = fs::canonicalize(resolve_path(working_directory, Path::new(&arguments.path))?)
         .map_err(|error| format!("Could not edit {}: {error}", arguments.path))?;
     let metadata = fs::metadata(&path).map_err(|error| error.to_string())?;
     if !metadata.is_file() {

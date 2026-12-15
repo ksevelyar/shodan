@@ -16,16 +16,16 @@ pub(super) fn render(
     frame: &mut Frame<'_>,
     area: Rect,
     statistics: &Statistics,
-    response_elapsed: Option<std::time::Duration>,
+    response_started: Option<tokio::time::Instant>,
     mcp_status: super::McpStatus,
     providers: &Providers,
     selection: &ModelSelection,
 ) {
     let token_statistics = format_token_statistics(statistics, providers.context_budget);
-    let status = match (response_elapsed, mcp_status) {
-        (Some(elapsed), _) => format_spinner(statistics.total_response_time, elapsed),
+    let status = match (response_started, mcp_status) {
+        (Some(started), _) => format_spinner(statistics.total_response_time, started),
         (None, super::McpStatus::Connecting(started)) => {
-            format!("MCP {}", get_spinner_frame(started.elapsed()))
+            format!("MCP {}", get_spinner_frame(started))
         }
         (None, super::McpStatus::Failed) => "Tab to reconnect".to_owned(),
         (None, super::McpStatus::Ready) => format_response_time(statistics),
@@ -87,21 +87,22 @@ fn format_token_statistics(statistics: &Statistics, context_budget: Option<u64>)
 
 fn format_spinner(
     total_response_time: std::time::Duration,
-    elapsed: std::time::Duration,
+    started: tokio::time::Instant,
 ) -> String {
+    let elapsed = started.elapsed();
     let seconds = total_response_time.saturating_add(elapsed).as_secs();
     let total = format_total_time(seconds);
 
     format!(
         "{total}{} {}",
-        get_spinner_frame(elapsed),
+        get_spinner_frame(started),
         format_duration(elapsed.as_secs())
     )
 }
 
-fn get_spinner_frame(elapsed: std::time::Duration) -> char {
+fn get_spinner_frame(started: tokio::time::Instant) -> char {
     let frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
-    let frame = elapsed.as_millis() / 80 % frames.len() as u128;
+    let frame = started.elapsed().as_millis() / 80 % frames.len() as u128;
     frames[usize::try_from(frame).expect("the spinner frame index fits in usize")]
 }
 

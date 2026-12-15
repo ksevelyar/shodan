@@ -1,5 +1,7 @@
 use std::collections::VecDeque;
 
+use tokio::time::Instant;
+
 use crate::{
     application::Event,
     application::{Application, ApplicationError},
@@ -29,7 +31,7 @@ pub(crate) fn send_message(
             .model(&application.session.selection)
             .clone(),
     ));
-    application.response_started = Some(application.clock.now());
+    application.response_started = Some(Instant::now());
     start_response(application, messages);
     Ok(())
 }
@@ -53,7 +55,6 @@ fn start_response(application: &mut Application, messages: Vec<Message>) {
     let event_sender = application.event_sender.clone();
     let turn = application.session.turn;
     let retry_delays = application.retry_delays.clone();
-    let clock = application.clock.clone();
     application.active_request = Some(tokio::spawn(async move {
         let request = providers::ResponseRequest {
             model: &model,
@@ -63,7 +64,7 @@ fn start_response(application: &mut Application, messages: Vec<Message>) {
             session_identifier: &session_identifier,
             turn,
         };
-        providers::stream_response(&provider, &request, &event_sender, &retry_delays, &clock).await;
+        providers::stream_response(&provider, &request, &event_sender, &retry_delays).await;
     }));
 }
 
@@ -188,7 +189,7 @@ fn finish_response(
     application.active_request = None;
     let response_time = application
         .response_started
-        .map(|started| application.clock.now().saturating_duration_since(started));
+        .map(|started| started.elapsed());
     let tool_calls = application.session.complete_response(
         prompt_tokens,
         completion_tokens,

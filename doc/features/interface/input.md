@@ -12,10 +12,10 @@
 * If the user aborts the response or the provider fails, the queued message returns to the input, before any existing draft and separated from it by a newline.
 * Shift+Enter inserts a newline at the input cursor.
 * Ctrl+L clears the input while preserving any queued message.
-* Ctrl+E opens the current input in the editor named by the `EDITOR` environment variable.
-* `EDITOR` names a single executable or executable path.
+* Ctrl+E opens the current input in the configured editor. The `editor` setting takes precedence over the `EDITOR` environment variable.
+* The editor setting and `EDITOR` name a single executable or executable path.
 * After the editor exits successfully, the input contains the text saved in the editor, with trailing newlines removed.
-* If `EDITOR` is unset or empty, or the editor cannot be started, the user sees an error and the input remains unchanged.
+* If no editor is configured, the configured editor is empty, or the editor cannot be started, the user sees an error and the input remains unchanged.
 * If the editor exits unsuccessfully or its saved text cannot be read, the user sees an error and the input remains unchanged.
 * Editing the input in the editor preserves any queued message.
 * Left and Right move the input cursor by one character.
@@ -143,7 +143,7 @@
 
 ### 15. User edits input in external editor
 
-* User sets `EDITOR` to an editor executable and types `first` in the input.
+* User configures an editor executable and types `first` in the input.
 * User presses Ctrl+E and sees `first` in the editor.
 * User adds `second` on a new line, saves, and exits the editor.
 * User sees the saved text in the input, with trailing newlines removed.
@@ -151,15 +151,15 @@
 
 ### 16. User opens editor without configuring it
 
-* User starts Shodan without `EDITOR` set and types `draft`.
+* User starts Shodan with an empty editor setting and types `first`.
 * User presses Ctrl+E.
-* User sees an error and `draft` remains in the input.
+* User sees an error and `first` remains in the input.
 
 ### 17. User encounters editor failure
 
-* User sets `EDITOR` to an editor executable and types `draft`.
+* User configures an editor executable and types `first`.
 * User presses Ctrl+E and the editor exits unsuccessfully.
-* User sees an error and `draft` remains in the input.
+* User sees an error and `first` remains in the input.
 
 ### 18. User edits input while message is queued
 

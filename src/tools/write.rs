@@ -6,7 +6,7 @@ use std::{
 
 use serde::Deserialize;
 
-use super::{expand_home, replace_file_atomically, run_file_mutation};
+use super::{replace_file_atomically, resolve_path, run_file_mutation};
 
 pub(super) fn describe() -> serde_json::Value {
     serde_json::json!({"type":"function","function":{"name":"write","description":"Create or overwrite a text file, creating missing parent directories. Prefer over bash.","parameters":{"type":"object","properties":{"path":{"type":"string","description":"File path"},"content":{"type":"string","description":"File contents"}},"required":["path","content"]}}})
@@ -18,15 +18,20 @@ pub(super) struct WriteArguments {
     content: String,
 }
 
-pub(super) async fn write_file(arguments: WriteArguments) -> Result<(String, String), String> {
-    run_file_mutation(move |cancelled| write_contents(arguments, cancelled)).await
+pub(super) async fn write_file(
+    arguments: WriteArguments,
+    working_directory: std::path::PathBuf,
+) -> Result<(String, String), String> {
+    run_file_mutation(move |cancelled| write_contents(arguments, &working_directory, cancelled))
+        .await
 }
 
 fn write_contents(
     arguments: WriteArguments,
+    working_directory: &Path,
     cancelled: &AtomicBool,
 ) -> Result<(String, String), String> {
-    let path = expand_home(Path::new(&arguments.path))?;
+    let path = resolve_path(working_directory, Path::new(&arguments.path))?;
     let parent = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())

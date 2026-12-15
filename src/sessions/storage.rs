@@ -74,14 +74,14 @@ pub(super) enum AbortOutcome {
     Tools { interrupted_call_ids: Vec<String> },
 }
 
-pub(super) fn get_directory(state_directory: &Path) -> io::Result<PathBuf> {
+pub(super) fn get_directory(state_directory: &Path, working_directory: &Path) -> PathBuf {
     let mut directory = state_directory.join("sessions");
-    for component in std::env::current_dir()?.components() {
+    for component in working_directory.components() {
         if let Component::Normal(part) = component {
             directory.push(part);
         }
     }
-    Ok(directory)
+    directory
 }
 
 pub(super) fn select_session(directory: &Path, number: usize) -> io::Result<PathBuf> {

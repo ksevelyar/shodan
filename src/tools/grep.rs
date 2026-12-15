@@ -12,7 +12,7 @@ use regex::RegexBuilder;
 use serde::Deserialize;
 
 use super::{
-    Cancellation, expand_home,
+    Cancellation, resolve_path,
     search::{compile_glob, create_walker, matches_glob},
 };
 
@@ -31,10 +31,13 @@ pub(super) fn describe() -> serde_json::Value {
     serde_json::json!({"type":"function","function":{"name":"grep","description":"Search file contents for a pattern. Returns matching lines with paths and line numbers. Respects .gitignore. Defaults to 50 matches and limits output to 20 KiB. Long matching lines are limited to 500 characters.","parameters":{"type":"object","properties":{"pattern":{"type":"string","description":"Regular expression or literal text"},"path":{"type":"string","description":"File or directory to search, defaults to current directory"},"glob":{"type":"string","description":"Glob pattern to filter files"},"ignoreCase":{"type":"boolean","description":"Ignore case"},"literal":{"type":"boolean","description":"Search for literal text"},"limit":{"type":"integer","minimum":1,"description":"Maximum number of matching lines, defaults to 50"}},"required":["pattern"]}}})
 }
 
-pub(super) async fn search(arguments: SearchArguments) -> Result<String, String> {
+pub(super) async fn search(
+    arguments: SearchArguments,
+    working_directory: PathBuf,
+) -> Result<String, String> {
     let cancelled = Arc::new(AtomicBool::new(false));
     let _cancellation = Cancellation(cancelled.clone());
-    tokio::task::spawn_blocking(move || search_files(arguments, &cancelled))
+    tokio::task::spawn_blocking(move || search_files(arguments, &working_directory, &cancelled))
         .await
         .map_err(|error| error.to_string())?
 }
@@ -69,8 +72,15 @@ fn format_matching_line(line: &str, matching_range: std::ops::Range<usize>) -> S
     excerpt
 }
 
-fn search_files(arguments: SearchArguments, cancelled: &AtomicBool) -> Result<String, String> {
-    let path = expand_home(&arguments.path.unwrap_or_else(|| PathBuf::from(".")))?;
+fn search_files(
+    arguments: SearchArguments,
+    working_directory: &Path,
+    cancelled: &AtomicBool,
+) -> Result<String, String> {
+    let path = resolve_path(
+        working_directory,
+        &arguments.path.unwrap_or_else(|| PathBuf::from(".")),
+    )?;
     let metadata =
         std::fs::metadata(&path).map_err(|error| format!("{}: {error}", path.display()))?;
     let pattern = if arguments.literal.unwrap_or(false) {

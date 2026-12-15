@@ -5,6 +5,40 @@ use super::support::{RecordedProvider, read_bottom_line, read_screen, receive_re
 use crossterm::event::KeyCode;
 
 #[tokio::test]
+async fn user_resumes_session_in_selected_working_directory() {
+    let (address, _provider) = RecordedProvider::build_llama().start().await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    let project = tempfile::tempdir().expect("the project directory can be created");
+    let session_path = std::path::Path::new(".shodan/sessions")
+        .join(
+            project
+                .path()
+                .strip_prefix("/")
+                .expect("the project path is absolute"),
+        )
+        .join("26-01-01_00-00-00-000.jsonl");
+    build_app_snapshot(home.path())
+        .build_llama(&address)
+        .build_file(
+            session_path,
+            include_str!("fixtures/llama/session-resume.jsonl"),
+        )
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&[
+            "--working-directory",
+            project.path().to_str().expect("the project path is UTF-8"),
+            "--session",
+            "0",
+        ])
+        .run();
+    application
+        .wait_for_screen(|screen| read_screen(screen).contains("User collects debris"))
+        .await;
+}
+
+#[tokio::test]
 async fn user_resumes_session_with_mcp_image_result() {
     use super::support::{
         BLENDER_TOOLS_TRANSCRIPT, MockedMcp, configure_blender_server, read_history,

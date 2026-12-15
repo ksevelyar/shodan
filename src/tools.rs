@@ -26,7 +26,7 @@ use serde_json::Value;
 
 #[doc = "# Errors\nReturns an error if the command cannot be spawned."]
 pub async fn run_bash_command(command: &str) -> Result<String, ApplicationError> {
-    bash::run_command(command)
+    bash::run_command(command, None)
         .await
         .map(|(output, _)| output)
         .map_err(|error| ApplicationError::Tool(format!("Failed to run bash command: {error}")))
@@ -228,11 +228,15 @@ struct FileArguments {
 #[derive(Clone)]
 pub(crate) struct Tools {
     proxy: Option<reqwest::Url>,
+    working_directory: PathBuf,
 }
 
 impl Tools {
-    pub(crate) fn new(proxy: Option<reqwest::Url>) -> Self {
-        Self { proxy }
+    pub(crate) fn new(proxy: Option<reqwest::Url>, working_directory: PathBuf) -> Self {
+        Self {
+            proxy,
+            working_directory,
+        }
     }
 
     pub(crate) async fn execute(&self, name: &str, arguments: &str) -> Result<ToolOutput, String> {
@@ -240,9 +244,10 @@ impl Tools {
             match name {
                 "bash" => {
                     let arguments: CommandArguments = parse_arguments(arguments)?;
-                    let (content, successful) = bash::run_command(&arguments.command)
-                        .await
-                        .map_err(|error| format!("Failed to run bash command: {error}"))?;
+                    let (content, successful) =
+                        bash::run_command(&arguments.command, Some(&self.working_directory))
+                            .await
+                            .map_err(|error| format!("Failed to run bash command: {error}"))?;
                     let (plain, ansi) = if content.contains('\u{1b}') {
                         (bash::strip_ansi_styles(&content), Some(content))
                     } else {
@@ -258,14 +263,25 @@ impl Tools {
                     content: fetch::fetch(parse_arguments(arguments)?, self.proxy.as_ref()).await?,
                 }),
                 "grep" => Ok(ToolOutput::Text {
-                    content: grep::search(parse_arguments(arguments)?).await?,
+                    content: grep::search(
+                        parse_arguments(arguments)?,
+                        self.working_directory.clone(),
+                    )
+                    .await?,
                 }),
                 "find" => Ok(ToolOutput::Text {
-                    content: find::find(parse_arguments(arguments)?).await?,
+                    content: find::find(
+                        parse_arguments(arguments)?,
+                        self.working_directory.clone(),
+                    )
+                    .await?,
                 }),
                 "write" => {
-                    let (path, file_content) =
-                        write::write_file(parse_arguments(arguments)?).await?;
+                    let (path, file_content) = write::write_file(
+                        parse_arguments(arguments)?,
+                        self.working_directory.clone(),
+                    )
+                    .await?;
                     Ok(ToolOutput::Write {
                         content: format!("Successfully wrote {path}"),
                         path,
@@ -273,8 +289,11 @@ impl Tools {
                     })
                 }
                 "edit" => {
-                    let (path, original, updated) =
-                        edit::edit_file(parse_arguments(arguments)?).await?;
+                    let (path, original, updated) = edit::edit_file(
+                        parse_arguments(arguments)?,
+                        self.working_directory.clone(),
+                    )
+                    .await?;
                     let diff = similar::TextDiff::from_lines(&original, &updated)
                         .unified_diff()
                         .header(&path, &path)
@@ -286,42 +305,13 @@ impl Tools {
                         updated,
                     })
                 }
-                "read" => {
-                    let arguments: FileArguments = parse_arguments(arguments)?;
-                    let path = expand_home(Path::new(&arguments.path))?;
-                    let image = read::read_image(&path).await.map_err(|error| {
-                        format!("tool: Failed to read file {}: {error}", arguments.path)
-                    })?;
-                    if let Some((content, image)) = image {
-                        Ok(ToolOutput::ReadImage {
-                            path: arguments.path,
-                            content,
-                            image,
-                        })
-                    } else {
-                        let (content, preceding_content, line_count) =
-                            read::read_file_with_context(
-                                &path,
-                                arguments.offset,
-                                arguments.limit,
-                                arguments.byte_offset,
-                            )
-                            .await
-                            .map_err(|error| {
-                                format!("tool: Failed to read file {}: {error}", arguments.path)
-                            })?;
-                        Ok(ToolOutput::ReadText {
-                            path: arguments.path,
-                            content,
-                            offset: arguments.offset.unwrap_or(1),
-                            line_count,
-                            preceding_content,
-                        })
-                    }
-                }
+                "read" => self.execute_read(parse_arguments(arguments)?).await,
                 "ls" => {
                     let arguments: DirectoryArguments = parse_arguments(arguments)?;
-                    let path = expand_home(Path::new(arguments.path.as_deref().unwrap_or(".")))?;
+                    let path = resolve_path(
+                        &self.working_directory,
+                        Path::new(arguments.path.as_deref().unwrap_or(".")),
+                    )?;
                     let content = list_directory(&path)
                         .await
                         .map_err(|error| error.to_string())?;
@@ -332,6 +322,36 @@ impl Tools {
         }
         .await;
         result.map_err(|error: String| format!("Error: {error}"))
+    }
+
+    async fn execute_read(&self, arguments: FileArguments) -> Result<ToolOutput, String> {
+        let path = resolve_path(&self.working_directory, Path::new(&arguments.path))?;
+        let image = read::read_image(&path)
+            .await
+            .map_err(|error| format!("tool: Failed to read file {}: {error}", arguments.path))?;
+        if let Some((content, image)) = image {
+            Ok(ToolOutput::ReadImage {
+                path: arguments.path,
+                content,
+                image,
+            })
+        } else {
+            let (content, preceding_content, line_count) = read::read_file_with_context(
+                &path,
+                arguments.offset,
+                arguments.limit,
+                arguments.byte_offset,
+            )
+            .await
+            .map_err(|error| format!("tool: Failed to read file {}: {error}", arguments.path))?;
+            Ok(ToolOutput::ReadText {
+                path: arguments.path,
+                content,
+                offset: arguments.offset.unwrap_or(1),
+                line_count,
+                preceding_content,
+            })
+        }
     }
 }
 
@@ -367,6 +387,10 @@ pub(crate) fn describe_tools(selected: &[String]) -> Vec<Value> {
             .cmp(&right["function"]["name"].as_str())
     });
     tools
+}
+
+fn resolve_path(working_directory: &Path, path: &Path) -> Result<PathBuf, String> {
+    Ok(working_directory.join(expand_home(path)?))
 }
 
 fn expand_home(path: &Path) -> Result<PathBuf, String> {
