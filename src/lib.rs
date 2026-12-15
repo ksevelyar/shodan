@@ -1,5 +1,4 @@
 pub mod application;
-mod chats;
 pub mod interface;
 mod mcp;
 mod providers;

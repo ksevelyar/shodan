@@ -6,6 +6,7 @@
 
 ## Style
 * Prefer a functional style.
+* Prefer guard clauses over nested ifs.
 * Begin function names with verbs, except for tests and trait methods.
 * Prefer expect over unwrap to document the invariant.
 * Use Rust edition 2024. Do not use mod.rs.

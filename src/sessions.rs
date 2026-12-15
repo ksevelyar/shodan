@@ -191,7 +191,6 @@ pub(crate) struct Session {
     pub selection: ModelSelection,
     pub messages: Vec<Message>,
     pub statistics: Statistics,
-    pub turn: u64,
     request_start: usize,
     prompt: SystemPrompt,
     system_prompts: SystemPrompts,
@@ -248,7 +247,6 @@ impl Session {
             selection,
             messages: Vec::new(),
             statistics: Statistics::default(),
-            turn: 0,
             request_start: 0,
             prompt,
             system_prompts,
@@ -355,7 +353,6 @@ impl Session {
         &mut self,
         content: String,
     ) -> Result<Vec<Message>, ApplicationError> {
-        self.turn = self.turn.wrapping_add(1);
         if !self.saved {
             let Some(Message::System(content)) = self.messages.first() else {
                 unreachable!("a new session has a system message");
@@ -403,6 +400,27 @@ impl Session {
         self.save(&record)?;
         self.replay(record);
         Ok(())
+    }
+
+    pub(crate) fn append_response_text(&mut self, content: &str) {
+        if let Some(Message::ModelResponse {
+            content: response, ..
+        }) = self.messages.last_mut()
+        {
+            response.push_str(content);
+        }
+    }
+
+    pub(crate) fn append_response_thinking(&mut self, content: &str) {
+        if let Some(Message::ModelResponse { thinking, .. }) = self.messages.last_mut() {
+            thinking.push_str(content);
+        }
+    }
+
+    pub(crate) fn add_tool_request(&mut self, call: ToolCall) {
+        if let Some(Message::ModelResponse { tool_calls, .. }) = self.messages.last_mut() {
+            tool_calls.push(call);
+        }
     }
 
     pub(crate) fn set_provider_items(&mut self, items: Vec<serde_json::Value>) {
@@ -472,7 +490,7 @@ impl Session {
         Ok(())
     }
 
-    pub(crate) fn schedule_retry(
+    pub(crate) fn record_retry(
         &mut self,
         explanation: &str,
         delay: std::time::Duration,

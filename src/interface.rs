@@ -21,7 +21,7 @@ use ratatui::backend::Backend;
 use crate::{
     application::ApplicationError,
     sessions::{Message, Session},
-    settings::{ApplicationAction, CONFIGURED_HOTKEY_DESCRIPTION, Hotkeys},
+    settings::{CONFIGURED_HOTKEY_DESCRIPTION, Hotkeys},
 };
 
 pub(crate) use clipboard::copy_to_clipboard;
@@ -123,22 +123,23 @@ where
     Ok(())
 }
 
-pub(crate) fn take_input<BackendType: Backend, EventSource>(
+pub(crate) fn finish_turn<BackendType: Backend, EventSource>(
     interface: &mut Interface<BackendType, EventSource>,
-) -> Option<String> {
-    (!interface.screen.input.is_empty()).then(|| interface.screen.input.take())
-}
-
-pub(crate) fn queue_input<BackendType: Backend, EventSource>(
-    interface: &mut Interface<BackendType, EventSource>,
+    ready: bool,
+    event_sender: &crate::application::ApplicationEventSender,
 ) {
-    interface.screen.input.queue_message();
-}
-
-pub(crate) fn take_queued_input<BackendType: Backend, EventSource>(
-    interface: &mut Interface<BackendType, EventSource>,
-) -> Option<String> {
-    interface.screen.input.take_queued_message()
+    if !ready {
+        interface.screen.input.restore_queued_message();
+        return;
+    }
+    if let Some(message) = interface.screen.input.take_queued_message() {
+        event_sender
+            .send(crate::application::ApplicationEvent::UxMessageSubmitted(
+                message,
+            ))
+            .expect("the application event receiver is available");
+        interface.screen.scroll_to_bottom();
+    }
 }
 
 pub(crate) fn restore_queued_input<BackendType: Backend, EventSource>(
@@ -265,13 +266,21 @@ where
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum SubmissionStatus {
+    Unavailable,
+    Responding,
+    Ready,
+}
+
 pub(crate) fn handle_input<BackendType: Backend, EventSource>(
     interface: &mut Interface<BackendType, EventSource>,
     input: InterfaceInput,
     messages: &[Message],
     hotkeys: &crate::settings::Hotkeys,
-) -> Option<ApplicationAction> {
-    controls::handle_input(&mut interface.screen, input, messages, hotkeys)
+    status: SubmissionStatus,
+) -> Option<crate::application::ApplicationEvent> {
+    controls::handle_input(&mut interface.screen, input, messages, hotkeys, status)
 }
 
 pub(crate) fn is_selection_dragging<BackendType: Backend, EventSource>(

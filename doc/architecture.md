@@ -15,13 +15,8 @@ First level modules should make their flow flat, semantic and visible, tell a st
 * Assemble application state.
 * Coordinate MCP server connections.
 * Run interactive chat, single-prompt execution, or OpenAI login.
-* Interpret actions and application events.
-* Define background events and drive interactive and single-prompt event loops.
-
-### `chats.rs`
-* Submit and abort responses.
-* Apply chat events.
-* Sequence tool calls.
+* Interpret application events and sequence turns, including model requests, tools, retries, and aborts.
+* Define application events and drive interactive and single-prompt event loops.
 
 ### `interface.rs`
 * Manage and restore the terminal.
@@ -43,7 +38,7 @@ Each provider is an adapter behind that boundary. It translates the common input
 The providers module owns provider login operations, including their input and cancellation.
 
 ### `sessions.rs`
-* Store and restore conversations, including messages, tool results, and errors.
+* Mutate, store, and restore conversations, including messages, tool results, and errors.
 * Track the selected provider, model, system prompt, and tools.
 * Track token usage, response time, and cost.
 

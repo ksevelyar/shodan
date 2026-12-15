@@ -116,8 +116,6 @@ pub(crate) enum ApplicationAction {
     Exit,
     Submit,
     Abort,
-    SubmitLogin(String),
-    CancelLogin,
     EditInput,
     PrepareHandoff,
     StartSession,
@@ -160,8 +158,6 @@ impl fmt::Display for Command {
             Self::Application(App::Exit) => formatter.write_str("Exit"),
             Self::Application(App::Submit) => formatter.write_str("Send or queue the input"),
             Self::Application(App::Abort) => formatter.write_str("Abort the response"),
-            Self::Application(App::SubmitLogin(_)) => formatter.write_str("Submit login redirect"),
-            Self::Application(App::CancelLogin) => formatter.write_str("Cancel login"),
             Self::Application(App::EditInput) => formatter.write_str("Edit the input with $EDITOR"),
             Self::Application(App::PrepareHandoff) => {
                 formatter.write_str("Insert handoff template")

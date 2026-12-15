@@ -35,10 +35,7 @@ async fn user_views_llama_context_usage_as_responses_replace_it() {
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("↑116 ↓287 CH25% CX1%/65k"))
         .await;
-    application.send_message(&format!(
-        "Review this chat implementation against the architecture:\n{}",
-        include_str!("../../src/chats.rs")
-    ));
+    application.send_message("Review the chat implementation against the architecture.");
     receive_request(&mut requests).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("↑468 ↓726 CH14% CX1%/65k"))
