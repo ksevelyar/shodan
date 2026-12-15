@@ -96,9 +96,16 @@ environment.systemPackages = [
 ];
 ```
 
+## Roadmap
+* [x] tui version
+* [ ] tui: images support with kitty protocol
+* [ ] library for agent loop
+* [ ] gui version (gpui?)
+* [ ] stable-diffusion.cpp mode
+
 ## Documentation
 * [Configuration](doc/configuration.md)
-* [Interface](doc/interface.md)
+* [TUI](doc/tui.md)
 * [Command line](doc/command-line.md)
 * [Hotkeys](doc/hotkeys.md)
 * [Contributing](doc/contributing.md)

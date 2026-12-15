@@ -172,3 +172,9 @@
 * While the model is responding, user queues `follow up` and writes a multiline draft.
 * User presses Ctrl+L and sees an empty input while `follow up` remains queued.
 * User types a new draft and submits it.
+
+### 20. User queues input immediately after submitting
+
+* User sends `initial` and immediately sends `follow up` before the response arrives.
+* User sees `follow up` after the response content.
+* The response finishes, and the model receives `follow up` as the next message.

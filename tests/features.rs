@@ -1,7 +1,6 @@
 pub mod features {
     mod chat;
     mod handoff;
-    mod interface;
     mod llama;
     mod mcp;
     mod providers;
@@ -15,4 +14,5 @@ pub mod features {
     mod system_prompts;
     mod theme;
     mod tools;
+    mod tui;
 }

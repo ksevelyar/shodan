@@ -1,4 +1,4 @@
-# Interface
+# TUI
 
 ## Help screen
 Press Ctrl+H to toggle the help screen, which lists fixed and configured hotkeys. See the [hotkey reference](hotkeys.md) for details.

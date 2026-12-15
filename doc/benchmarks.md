@@ -26,7 +26,16 @@ cargo bench --bench conversation -- scroll_history
 cargo bench --bench conversation -- drag_selection
 ```
 
-## 4. User asks model to read an image with large dimensions
+## 4. User resizes a long restored conversation
+* User resumes a long conversation containing source reads and edit results.
+* User scrolls to syntax-highlighted source code.
+* User resizes the terminal and sees the highlighted code.
+
+```sh
+cargo bench --bench conversation -- resize_history
+```
+
+## 5. User asks model to read an image with large dimensions
 * User asks Shodan to describe a 2560 by 1600 pixel image.
 * Model calls `read` for the image.
 * Model receives the image as a 2000 by 1250 JPEG.

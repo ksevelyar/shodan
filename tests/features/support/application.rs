@@ -1,10 +1,11 @@
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
+use futures_util::StreamExt;
 use ratatui::{
     backend::{Backend, ClearType, TestBackend, WindowSize},
     buffer::{Buffer, Cell},
     layout::{Position, Size},
 };
-use shdn::{application::run, interface::TerminalMode};
+use shdn::{application::run, tui::TerminalMode};
 use std::{convert::Infallible, io, time::Duration};
 use tokio::{
     sync::{mpsc, watch},
@@ -16,6 +17,7 @@ use tokio_stream::wrappers::UnboundedReceiverStream;
 struct SharedTerminal {
     backend: TestBackend,
     frames: watch::Sender<Buffer>,
+    size: watch::Receiver<Size>,
 }
 
 impl Backend for SharedTerminal {
@@ -52,11 +54,15 @@ impl Backend for SharedTerminal {
     }
 
     fn clear_region(&mut self, clear_type: ClearType) -> Result<(), Self::Error> {
+        let size = *self.size.borrow();
+        if self.backend.size()? != size {
+            self.backend.resize(size.width, size.height);
+        }
         self.backend.clear_region(clear_type)
     }
 
     fn size(&self) -> Result<Size, Self::Error> {
-        self.backend.size()
+        Ok(*self.size.borrow())
     }
 
     fn window_size(&mut self) -> Result<WindowSize, Self::Error> {
@@ -148,17 +154,21 @@ impl TestApplicationBuilder {
         arguments.extend(self.arguments);
         let backend = TestBackend::new(self.width, self.height);
         let (frames, receiver) = watch::channel(backend.buffer().clone());
-        let backend = SharedTerminal { backend, frames };
+        let (size_sender, size) = watch::channel(Size::new(self.width, self.height));
+        let backend = SharedTerminal {
+            backend,
+            frames,
+            size,
+        };
         let (events, event_receiver) = mpsc::unbounded_channel();
+        let terminal_events = UnboundedReceiverStream::new(event_receiver).inspect(move |event| {
+            if let Ok(Event::Resize(width, height)) = event {
+                size_sender.send_replace(Size::new(*width, *height));
+            }
+        });
         let task = tokio::spawn(run(
             arguments,
-            || {
-                (
-                    backend,
-                    UnboundedReceiverStream::new(event_receiver),
-                    TerminalMode::Unmanaged,
-                )
-            },
+            || (backend, terminal_events, TerminalMode::Unmanaged),
             io::sink(),
         ));
         TestApplication {
@@ -241,6 +251,12 @@ impl TestApplication {
         let key = KeyEvent::new(code, KeyModifiers::NONE);
         self.events
             .send(Ok(Event::Key(key)))
+            .expect("the application receives terminal input");
+    }
+
+    pub fn resize_terminal(&self, width: u16, height: u16) {
+        self.events
+            .send(Ok(Event::Resize(width, height)))
             .expect("the application receives terminal input");
     }
 

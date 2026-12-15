@@ -174,7 +174,10 @@ impl ResponseError {
         {
             message = format!("{message} Provider requested a {delay}-second delay.");
         }
-        if self.code.as_ref().and_then(Value::as_str) == Some("server_is_overloaded") {
+        if matches!(
+            self.code.as_ref().and_then(Value::as_str),
+            Some("server_is_overloaded" | "subscription_sharing_user_unavailable")
+        ) {
             ProviderError::RecoverableRequest { message, cost }
         } else {
             ProviderError::NonRecoverableRequest { message, cost }

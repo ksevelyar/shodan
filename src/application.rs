@@ -5,37 +5,15 @@ use ratatui::backend::Backend;
 use tokio::{sync::mpsc, time::Instant};
 
 use crate::{
-    interface::{self, build_interface},
+    cli::{self, CommandLine},
     providers,
     sessions::{Message, Session, SessionStart},
-    settings::{self, ApplicationSettings, CommandLine, Mode},
+    settings::{self, ApplicationSettings, Mode},
     tools::{self, ToolCall, ToolOutput},
+    tui::{self, build_tui},
 };
 
-pub use crate::interface::{Interface, TerminalMode};
-
-const HELP: &str = "
-Usage: shdn [OPTIONS]
-       shdn login openai [OPTIONS]
-
-Options:
-  -h, --help                  Show help
-  -v, --version               Show version
-      --state <PATH>          Select the state directory (default: ~/.shodan)
-      --working-directory <PATH>  Select the working directory
-      --provider <PROVIDER>   Select a configured provider
-      --model <MODEL>         Select a configured model
-      --prompt <PROMPT>       Submit a single prompt
-      --system-prompt <NAME>  Select a system prompt
-      --tools <NAMES>         Override built-in tools with comma-separated names
-      --mcp <NAMES>           Override MCP servers with comma-separated names
-      --session <NUMBER>      Resume a saved session, starting with 0 for the latest
-      --record                Record provider and MCP interactions
-
-Pass an empty value to --tools or --mcp to select none.
---session cannot be combined with --system-prompt, --tools, or --mcp:
-changing these selections would cause a cache miss. To change them, resume
-the session, ask the model to summarize it, and start a new session.";
+pub use crate::tui::{TerminalMode, Tui};
 
 pub enum ApplicationEvent {
     UxMessageSubmitted(String),
@@ -184,11 +162,11 @@ impl Application {
         self.mcp.get_servers()
     }
 
-    pub(crate) fn get_mcp_status(&self) -> interface::McpStatus {
+    pub(crate) fn get_mcp_status(&self) -> tui::McpStatus {
         match self.mcp.get_status() {
-            crate::mcp::Status::Ready => interface::McpStatus::Ready,
-            crate::mcp::Status::Connecting(started) => interface::McpStatus::Connecting(started),
-            crate::mcp::Status::Failed => interface::McpStatus::Failed,
+            crate::mcp::Status::Ready => tui::McpStatus::Ready,
+            crate::mcp::Status::Connecting(started) => tui::McpStatus::Connecting(started),
+            crate::mcp::Status::Failed => tui::McpStatus::Failed,
         }
     }
 }
@@ -273,14 +251,10 @@ where
     BackendType::Error: Send + Sync + 'static,
     EventSource: Stream<Item = io::Result<crossterm::event::Event>> + Unpin,
 {
-    let arguments = match settings::parse_command_line(arguments)? {
+    let arguments = match cli::parse_command_line(arguments)? {
         CommandLine::Help => {
-            writeln!(
-                output,
-                "{HELP}\n\n{}",
-                interface::format_command_line_hotkeys()
-            )
-            .map_err(|error| ApplicationError::Output(error.to_string()))?;
+            writeln!(output, "{}", cli::format_help())
+                .map_err(|error| ApplicationError::Output(error.to_string()))?;
             return Ok(());
         }
         CommandLine::Version => {
@@ -383,18 +357,18 @@ where
     EventSource: Stream<Item = io::Result<crossterm::event::Event>> + Unpin,
 {
     let (backend, events, terminal_mode) = create_terminal_resources();
-    let mut interface = build_interface(
+    let mut tui = build_tui(
         backend,
         events,
         terminal_mode,
         application.clipboard_command.clone(),
     )?;
     if application.resumed_session {
-        interface::scroll_to_bottom(&mut interface);
+        tui::scroll_to_bottom(&mut tui);
     }
     let result = async {
         if login {
-            interface::start_login(&mut interface);
+            tui::start_login(&mut tui);
             application.login = Some(providers::start_openai_login(
                 application
                     .providers
@@ -404,7 +378,7 @@ where
                 application.clipboard_command.as_deref(),
             ));
         }
-        run_interactive_loop(application, &mut interface, application_events).await
+        run_interactive_loop(application, &mut tui, application_events).await
     }
     .await;
     if let Some(request) = application
@@ -415,13 +389,13 @@ where
         request.abort();
     }
     application.login = None;
-    let restoration = interface::restore_terminal(&mut interface);
+    let restoration = tui::restore_terminal(&mut tui);
     result.and(restoration)
 }
 
 async fn start_session<BackendType: Backend, EventSource>(
     application: &mut Application,
-    interface: &mut Interface<BackendType, EventSource>,
+    tui: &mut Tui<BackendType, EventSource>,
     prompt_name: Option<&str>,
 ) -> Result<(), ApplicationError>
 where
@@ -454,40 +428,22 @@ where
                 last_response
             }
         };
-        interface::reset_view(interface, true);
+        tui::reset_view(tui, true);
         if let Some(response) = last_response {
-            interface::prepend_text(interface, &response);
+            tui::prepend_text(tui, &response);
         }
     }
     Ok(())
 }
 
-fn prepare_handoff<BackendType: Backend, EventSource>(
-    application: &Application,
-    interface: &mut Interface<BackendType, EventSource>,
-) {
-    match settings::read_handoff(&application.state_directory) {
-        Ok(request) => {
-            let request = request.trim_end();
-            if !request.is_empty() {
-                interface::prepend_text(interface, request);
-            }
-        }
-        Err(error) => interface::show_error(
-            interface,
-            format!("Failed to read handoff request: {error}"),
-        ),
-    }
-}
-
 fn complete_turn<BackendType: Backend, EventSource>(
     application: &mut Application,
-    interface: Option<&mut Interface<BackendType, EventSource>>,
+    tui: Option<&mut Tui<BackendType, EventSource>>,
 ) {
     application.active_turn = None;
-    if let Some(interface) = interface {
-        interface::finish_turn(
-            interface,
+    if let Some(tui) = tui {
+        tui::finish_turn(
+            tui,
             application.get_mcp_servers().is_some(),
             &application.event_sender,
         );
@@ -568,7 +524,7 @@ fn start_response(application: &mut Application, messages: Vec<Message>) {
 
 fn abort_response<BackendType: Backend, EventSource>(
     application: &mut Application,
-    interface: Option<&mut Interface<BackendType, EventSource>>,
+    tui: Option<&mut Tui<BackendType, EventSource>>,
 ) -> Result<(), ApplicationError> {
     let Some(turn) = application.active_turn.take() else {
         return Ok(());
@@ -577,8 +533,8 @@ fn abort_response<BackendType: Backend, EventSource>(
         request.abort();
     }
     application.session.mark_response_aborted()?;
-    if let Some(interface) = interface {
-        interface::restore_queued_input(interface);
+    if let Some(tui) = tui {
+        tui::restore_queued_input(tui);
     }
     Ok(())
 }
@@ -633,7 +589,7 @@ fn start_next_tool(application: &mut Application) {
 
 fn fail_turn<BackendType: Backend, EventSource>(
     application: &mut Application,
-    interface: Option<&mut Interface<BackendType, EventSource>>,
+    tui: Option<&mut Tui<BackendType, EventSource>>,
     error: ApplicationError,
     cost: Option<f64>,
 ) -> Result<(), ApplicationError> {
@@ -645,15 +601,15 @@ fn fail_turn<BackendType: Backend, EventSource>(
     application
         .session
         .fail_response(Some(format!("Request failed: {error}")), cost)?;
-    if let Some(interface) = interface {
-        interface::restore_queued_input(interface);
+    if let Some(tui) = tui {
+        tui::restore_queued_input(tui);
     }
     Ok(())
 }
 
 fn fail_model_request<BackendType: Backend, EventSource>(
     application: &mut Application,
-    interface: Option<&mut Interface<BackendType, EventSource>>,
+    tui: Option<&mut Tui<BackendType, EventSource>>,
     error: providers::ProviderError,
 ) -> Result<(), ApplicationError> {
     let (error, cost) = match error {
@@ -665,12 +621,12 @@ fn fail_model_request<BackendType: Backend, EventSource>(
             (ApplicationError::Recording(message), None)
         }
     };
-    fail_turn(application, interface, error, cost)
+    fail_turn(application, tui, error, cost)
 }
 
 fn finish_model_retries<BackendType: Backend, EventSource>(
     application: &mut Application,
-    interface: Option<&mut Interface<BackendType, EventSource>>,
+    tui: Option<&mut Tui<BackendType, EventSource>>,
     explanation: &str,
     retries: usize,
     cost: Option<f64>,
@@ -682,15 +638,15 @@ fn finish_model_retries<BackendType: Backend, EventSource>(
     if matches!(application.mode, Mode::Cli(_)) {
         return Err(ApplicationError::Provider(message));
     }
-    if let Some(interface) = interface {
-        interface::restore_queued_input(interface);
+    if let Some(tui) = tui {
+        tui::restore_queued_input(tui);
     }
     Ok(())
 }
 
 fn complete_model_response<BackendType: Backend, EventSource>(
     application: &mut Application,
-    interface: Option<&mut Interface<BackendType, EventSource>>,
+    tui: Option<&mut Tui<BackendType, EventSource>>,
     prompt_tokens: u64,
     completion_tokens: u64,
     cached_tokens: u64,
@@ -715,7 +671,7 @@ fn complete_model_response<BackendType: Backend, EventSource>(
         return Ok(());
     };
     if calls.is_empty() {
-        complete_turn(application, interface);
+        complete_turn(application, tui);
         return Ok(());
     }
     application
@@ -794,25 +750,25 @@ fn submit_login_input(application: &Application, input: String) {
 
 fn finish_provider_login<BackendType: Backend, EventSource>(
     application: &mut Application,
-    interface: &mut Interface<BackendType, EventSource>,
+    tui: &mut Tui<BackendType, EventSource>,
 ) {
     application.login = None;
-    interface::finish_login(interface);
+    tui::finish_login(tui);
     connect_mcp_servers(application);
 }
 
 fn fail_login<BackendType: Backend, EventSource>(
     application: &mut Application,
-    interface: &mut Interface<BackendType, EventSource>,
+    tui: &mut Tui<BackendType, EventSource>,
     error: String,
 ) {
     application.login = None;
-    interface::show_login_error(interface, error);
+    tui::show_login_error(tui, error);
 }
 
 async fn apply_event<BackendType, EventSource>(
     application: &mut Application,
-    interface: Option<&mut Interface<BackendType, EventSource>>,
+    tui: Option<&mut Tui<BackendType, EventSource>>,
     event: ApplicationEvent,
 ) -> Result<bool, ApplicationError>
 where
@@ -824,33 +780,20 @@ where
             submit_message(application, message)?;
         }
         ApplicationEvent::UxResponseAbortRequested => {
-            abort_response(application, interface)?;
+            abort_response(application, tui)?;
         }
         ApplicationEvent::UxExitRequested => return Ok(true),
-        ApplicationEvent::UxInputEditRequested => {
-            let interface = interface.expect("editing input requires an interface");
-            interface::edit_input(
-                interface,
-                &application.working_directory,
-                application.editor.as_deref(),
-            )
-            .await?;
-        }
-        ApplicationEvent::UxHandoffRequested => {
-            let interface = interface.expect("preparing a handoff requires an interface");
-            prepare_handoff(application, interface);
-        }
         ApplicationEvent::UxSessionStartRequested if application.active_turn.is_none() => {
-            let interface = interface.expect("selecting a session requires an interface");
-            start_session(application, interface, None).await?;
+            let tui = tui.expect("selecting a session requires an interface");
+            start_session(application, tui, None).await?;
         }
         ApplicationEvent::UxPromptSelected { name } if application.active_turn.is_none() => {
-            let interface = interface.expect("selecting a prompt requires an interface");
-            start_session(application, interface, Some(&name)).await?;
+            let tui = tui.expect("selecting a prompt requires an interface");
+            start_session(application, tui, Some(&name)).await?;
         }
         ApplicationEvent::UxLoginCancelRequested => {
-            let interface = interface.expect("login requires an interface");
-            finish_provider_login(application, interface);
+            let tui = tui.expect("login requires an interface");
+            finish_provider_login(application, tui);
         }
         ApplicationEvent::UxLoginInputSubmitted(input) => {
             submit_login_input(application, input);
@@ -862,16 +805,16 @@ where
             select_model(application, providers::ModelSelection { provider, model });
         }
         ApplicationEvent::ProviderLoginMessage(message) if application.login.is_some() => {
-            let interface = interface.expect("login requires an interface");
-            interface::show_login_message(interface, message);
+            let tui = tui.expect("login requires an interface");
+            tui::show_login_message(tui, message);
         }
         ApplicationEvent::ProviderLoginSucceeded if application.login.is_some() => {
-            let interface = interface.expect("login requires an interface");
-            finish_provider_login(application, interface);
+            let tui = tui.expect("login requires an interface");
+            finish_provider_login(application, tui);
         }
         ApplicationEvent::ProviderLoginFailed(error) if application.login.is_some() => {
-            let interface = interface.expect("login requires an interface");
-            fail_login(application, interface, error);
+            let tui = tui.expect("login requires an interface");
+            fail_login(application, tui, error);
         }
         ApplicationEvent::ModelContextResolved { generation, budget } => {
             application
@@ -911,7 +854,7 @@ where
         } if is_active_turn(application, turn) => {
             complete_model_response(
                 application,
-                interface,
+                tui,
                 prompt_tokens,
                 completion_tokens,
                 cached_tokens,
@@ -948,17 +891,17 @@ where
             retries,
             cost,
         } if is_active_turn(application, turn) => {
-            finish_model_retries(application, interface, &explanation, retries, cost)?;
+            finish_model_retries(application, tui, &explanation, retries, cost)?;
         }
         ApplicationEvent::ModelRequestFailed { turn, error }
             if is_active_turn(application, turn) =>
         {
-            fail_model_request(application, interface, error)?;
+            fail_model_request(application, tui, error)?;
         }
         ApplicationEvent::McpToolRecordingFailed { turn, error }
             if is_active_turn(application, turn) =>
         {
-            fail_turn(application, interface, error, None)?;
+            fail_turn(application, tui, error, None)?;
         }
         _ => {}
     }
@@ -1015,7 +958,7 @@ where
 
 async fn run_interactive_loop<BackendType, EventSource>(
     application: &mut Application,
-    interface: &mut Interface<BackendType, EventSource>,
+    tui: &mut Tui<BackendType, EventSource>,
     events: &mut ApplicationEvents,
 ) -> Result<(), ApplicationError>
 where
@@ -1024,8 +967,8 @@ where
     EventSource: Stream<Item = io::Result<crossterm::event::Event>> + Unpin,
 {
     loop {
-        interface::draw(
-            interface,
+        tui::draw(
+            tui,
             &application.session,
             &application.providers,
             application
@@ -1039,23 +982,27 @@ where
             biased;
             event = events.recv() => {
                 let event = event.expect("the application holds an event sender");
-                if apply_event(application, Some(interface), event).await? {
+                if apply_event(application, Some(tui), event).await? {
                     return Ok(());
                 }
             }
-            input = interface::wait_for_input(interface) => {
-                if let Some(event) = interface::handle_input(interface, input?, &application.session.messages, &application.hotkeys, if application.get_mcp_servers().is_none() {
-                    interface::SubmissionStatus::Unavailable
+            input = tui::wait_for_input(tui) => {
+                if let Some(event) = tui::handle_input(tui, input?, &application.session.messages, &application.hotkeys, if application.get_mcp_servers().is_none() {
+                    tui::SubmissionStatus::Unavailable
                 } else if application.active_turn.is_some() {
-                    interface::SubmissionStatus::Responding
+                    tui::SubmissionStatus::Responding
                 } else {
-                    interface::SubmissionStatus::Ready
-                }) {
+                    tui::SubmissionStatus::Ready
+                }, &tui::InputSettings {
+                    working_directory: &application.working_directory,
+                    state_directory: &application.state_directory,
+                    editor: application.editor.as_deref(),
+                }).await? {
                     application.event_sender.send(event).expect("the application event receiver is available");
                 }
             }
-            () = tokio::time::sleep(Duration::from_millis(80)), if application.active_turn.is_some() || matches!(application.get_mcp_status(), interface::McpStatus::Connecting(_)) || interface::is_selection_dragging(interface) => {
-                interface::advance_selection_scroll(interface);
+            () = tokio::time::sleep(Duration::from_millis(80)), if application.active_turn.is_some() || matches!(application.get_mcp_status(), tui::McpStatus::Connecting(_)) || tui::is_selection_dragging(tui) => {
+                tui::advance_selection_scroll(tui);
             }
         }
     }

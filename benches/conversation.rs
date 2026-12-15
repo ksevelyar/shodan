@@ -7,7 +7,8 @@ use std::{
 };
 
 use criterion::Criterion;
-use crossterm::event::{MouseButton, MouseEventKind};
+use crossterm::event::{KeyCode, MouseButton, MouseEventKind};
+use ratatui::{buffer::Buffer, style::Color};
 use support::{
     BLENDER_TOOLS_TRANSCRIPT, MockedMcp, TestApplication, build_app_snapshot, build_test_app,
     configure_blender_server, get_project_session_path, read_screen,
@@ -102,6 +103,96 @@ fn benchmark_drag_selection(criterion: &mut Criterion) {
     });
 }
 
+fn contains_highlighted_code(screen: &Buffer) -> bool {
+    screen
+        .content()
+        .chunks(usize::from(screen.area.width))
+        .any(|row| {
+            row.windows(3).any(|cells| {
+                cells[0].symbol() == "f"
+                    && cells[1].symbol() == "n"
+                    && cells[2].symbol() == " "
+                    && cells[0].fg == Color::Rgb(200, 78, 78)
+                    && cells[1].fg == Color::Rgb(200, 78, 78)
+                    && matches!(
+                        cells[0].bg,
+                        Color::Rgb(38, 34, 41) | Color::Rgb(30, 52, 39) | Color::Rgb(73, 30, 39)
+                    )
+            })
+        })
+}
+
+fn benchmark_resize_history(criterion: &mut Criterion) {
+    let runtime = tokio::runtime::Runtime::new().expect("the benchmark runtime starts");
+    let mut home = None;
+    let mut application = None;
+    let mut width = 100;
+    criterion.bench_function("resize_history", |benchmark| {
+        let application = application.get_or_insert_with(|| {
+            let home = home.get_or_insert_with(|| {
+                let home = tempfile::tempdir().expect("the benchmark home can be created");
+                build_app_snapshot(home.path())
+                    .build_openai("http://127.0.0.1:1")
+                    .build_file(
+                        get_project_session_path("26-12-15_19-07-55-903.jsonl"),
+                        include_str!("../tests/features/fixtures/tui/resize/session.jsonl"),
+                    )
+                    .write()
+                    .expect("the benchmark snapshot can be written");
+                home
+            });
+            runtime.block_on(async {
+                let mut application = build_test_app(home.path())
+                    .with_arguments(&["--session", "0"])
+                    .with_terminal_size(120, 24)
+                    .run();
+                application
+                    .wait_for_screen(|screen| {
+                        screen.area.width == 120
+                            && read_screen(screen).contains("history-navigation")
+                    })
+                    .await;
+                let mut highlighted = false;
+                for _ in 0..400 {
+                    application.press_key(KeyCode::PageUp);
+                    let screen = tokio::time::timeout(
+                        Duration::from_secs(5),
+                        application.wait_for_next_frame(),
+                    )
+                    .await
+                    .expect("scrolling produces a frame");
+                    if contains_highlighted_code(&screen) {
+                        highlighted = true;
+                        break;
+                    }
+                }
+                assert!(
+                    highlighted,
+                    "the restored conversation contains highlighted code"
+                );
+                application
+            })
+        });
+        benchmark.iter_custom(|iterations| {
+            let started = Instant::now();
+            runtime.block_on(async {
+                for _ in 0..iterations {
+                    application.resize_terminal(width, 24);
+                    application
+                        .wait_for_screen(|screen| {
+                            screen.area.width == width
+                                && screen.area.height == 24
+                                && contains_highlighted_code(screen)
+                        })
+                        .await;
+                    width = if width == 100 { 120 } else { 100 };
+                }
+            });
+            started.elapsed()
+        });
+    });
+}
+
 fn benchmark_restore_history(criterion: &mut Criterion) {
     let mut history = None;
     criterion.bench_function("restore_history", |benchmark| {
@@ -146,6 +237,7 @@ fn main() {
         let mut criterion = Criterion::default().configure_from_args();
         benchmark_scroll_history(&mut criterion);
         benchmark_drag_selection(&mut criterion);
+        benchmark_resize_history(&mut criterion);
         benchmark_restore_history(&mut criterion);
         criterion.final_summary();
     }

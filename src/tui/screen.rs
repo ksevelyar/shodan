@@ -47,6 +47,7 @@ pub(super) struct Screen {
     raw_responses: bool,
     area: Rect,
     formatted_messages: FormattedMessages,
+    raw_formatted_messages: FormattedMessages,
 }
 
 impl Default for Screen {
@@ -66,6 +67,7 @@ impl Default for Screen {
             raw_responses: false,
             area: Rect::default(),
             formatted_messages: FormattedMessages::default(),
+            raw_formatted_messages: FormattedMessages::default(),
         }
     }
 }
@@ -102,6 +104,7 @@ impl Screen {
         if new_session {
             self.expanded_reads.clear();
             self.formatted_messages.clear();
+            self.raw_formatted_messages.clear();
             self.scroll_from_bottom = usize::MAX;
         }
     }
@@ -111,6 +114,7 @@ impl Screen {
         self.login_active = true;
         self.login_messages.clear();
         self.formatted_messages.clear();
+        self.raw_formatted_messages.clear();
     }
 
     pub(super) fn finish_login(&mut self) {
@@ -118,6 +122,7 @@ impl Screen {
         self.login_active = false;
         self.login_messages.clear();
         self.formatted_messages.clear();
+        self.raw_formatted_messages.clear();
         self.input.clear();
         self.selection = None;
         self.scroll_to_bottom();
@@ -126,7 +131,6 @@ impl Screen {
     pub(super) fn toggle_raw_responses(&mut self) {
         self.raw_responses = !self.raw_responses;
         self.selection = None;
-        self.formatted_messages.clear();
     }
 
     pub(super) fn begin_selection(&mut self, mouse: MouseEvent) {
@@ -146,13 +150,19 @@ impl Screen {
             .as_ref()
             .and_then(|selection| get_clicked_row(selection, &viewport, mouse));
         update_selection(&mut self.selection, &viewport, mouse, false);
+        let formatted = if self.raw_responses {
+            &self.raw_formatted_messages
+        } else {
+            &self.formatted_messages
+        };
         if let Some(row) = clicked_row
-            && let Some(call_id) = self.formatted_messages.read_call_at(row)
+            && let Some(call_id) = formatted.read_call_at(row)
         {
+            self.formatted_messages.invalidate_read(&call_id);
+            self.raw_formatted_messages.invalidate_read(&call_id);
             if !self.expanded_reads.remove(&call_id) {
                 self.expanded_reads.insert(call_id);
             }
-            self.formatted_messages.clear();
             self.selection = None;
         }
     }
@@ -298,7 +308,11 @@ fn draw_conversation(
     response_started: Option<tokio::time::Instant>,
     mcp_status: super::McpStatus,
 ) {
-    let formatted_messages = &mut screen.formatted_messages;
+    let formatted_messages = if screen.raw_responses {
+        &mut screen.raw_formatted_messages
+    } else {
+        &mut screen.formatted_messages
+    };
     let input_height = screen
         .input
         .get_height(frame.area().width, frame.area().height);

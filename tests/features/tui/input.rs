@@ -74,6 +74,40 @@ async fn user_queues_multiple_messages_during_response() {
 }
 
 #[tokio::test]
+async fn user_queues_input_immediately_after_submitting() {
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!(
+            "../fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
+        ))
+        .start_paused()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_llama(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
+    application.send_message("initial");
+    application.send_message("follow up");
+    let mut request = receive_request(&mut requests).await;
+    application
+        .wait_for_screen(|screen| super::super::support::read_history(screen).contains("follow up"))
+        .await;
+    crate::features::support::send_response(&mut request).await;
+    let request = receive_request(&mut requests).await;
+    let messages = request.body["input"]
+        .as_array()
+        .expect("messages are an array");
+    assert_eq!(
+        messages.last().expect("queued message exists")["content"],
+        "follow up"
+    );
+}
+
+#[tokio::test]
 async fn user_clears_input_while_message_is_queued() {
     let (server_address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(

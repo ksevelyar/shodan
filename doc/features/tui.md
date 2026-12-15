@@ -1,4 +1,4 @@
-# Interface
+# TUI
 
 ## Requirements
 

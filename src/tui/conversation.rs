@@ -30,6 +30,7 @@ struct FormattedMessage {
     tool_results: Vec<Message>,
     lines: Vec<Line<'static>>,
     read_calls: Vec<(Range<usize>, String)>,
+    dirty: bool,
 }
 
 fn format_model_message(content: &str, thinking: &str) -> Vec<(String, Style)> {
@@ -705,6 +706,16 @@ impl FormattedMessages {
         None
     }
 
+    pub(super) fn invalidate_read(&mut self, call_id: &str) {
+        if let Some(message) = self
+            .messages
+            .iter_mut()
+            .find(|message| message.read_calls.iter().any(|(_, id)| id == call_id))
+        {
+            message.dirty = true;
+        }
+    }
+
     pub(super) fn update(
         &mut self,
         messages: &[Message],
@@ -720,16 +731,21 @@ impl FormattedMessages {
         self.messages
             .truncate(messages.len() + usize::from(queued_message.is_some()));
         for (position, message) in messages.iter().chain(queued_message).enumerate() {
-            let tool_results = match message {
-                Message::ModelResponse { tool_calls, .. } => messages
-                    .iter()
-                    .filter(|candidate| matches!(candidate, Message::ToolResult { call_id, .. } if tool_calls.iter().any(|call| &call.id == call_id)))
-                    .cloned()
-                    .collect(),
-                _ => Vec::new(),
+            let tool_results = || {
+                messages.iter().filter(|candidate| {
+                    matches!((message, candidate),
+                        (Message::ModelResponse { tool_calls, .. }, Message::ToolResult { call_id, .. })
+                        if tool_calls.iter().any(|call| &call.id == call_id))
+                })
             };
             if self.messages.get(position).is_some_and(|formatted| {
-                formatted.message == *message && formatted.tool_results == tool_results
+                !formatted.dirty
+                    && formatted.message == *message
+                    && if matches!(message, Message::ModelResponse { .. }) {
+                        formatted.tool_results.iter().eq(tool_results())
+                    } else {
+                        formatted.tool_results.is_empty()
+                    }
             }) {
                 continue;
             }
@@ -744,9 +760,14 @@ impl FormattedMessages {
             );
             let formatted = FormattedMessage {
                 message: message.clone(),
-                tool_results,
+                tool_results: if matches!(message, Message::ModelResponse { .. }) {
+                    tool_results().cloned().collect()
+                } else {
+                    Vec::new()
+                },
                 lines,
                 read_calls,
+                dirty: false,
             };
             if position == self.messages.len() {
                 self.messages.push(formatted);

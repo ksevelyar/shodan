@@ -1,7 +1,7 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
 
 use super::{
-    InterfaceInput, SubmissionStatus,
+    SubmissionStatus, TerminalInput,
     screen::{Screen, View, scroll_down, scroll_up},
 };
 use crate::{
@@ -12,7 +12,7 @@ use crate::{
 
 pub(super) fn handle_input(
     screen: &mut Screen,
-    input: InterfaceInput,
+    input: TerminalInput,
     messages: &[Message],
     hotkeys: &Hotkeys,
     status: SubmissionStatus,
@@ -20,17 +20,17 @@ pub(super) fn handle_input(
     if matches!(screen.view, View::Help) {
         return handle_help_input(screen, &input, messages, hotkeys, status);
     }
-    if matches!(input, InterfaceInput::Key(_) | InterfaceInput::Paste(_)) {
+    if matches!(input, TerminalInput::Key(_) | TerminalInput::Paste(_)) {
         screen.clear_error();
     }
     match input {
-        InterfaceInput::Exit => Some(ApplicationEvent::UxExitRequested),
-        InterfaceInput::Key(key) => handle_key(screen, key, messages, hotkeys, status),
-        InterfaceInput::Paste(text) => {
+        TerminalInput::Exit => Some(ApplicationEvent::UxExitRequested),
+        TerminalInput::Key(key) => handle_key(screen, key, messages, hotkeys, status),
+        TerminalInput::Paste(text) => {
             screen.input.insert(&text);
             None
         }
-        InterfaceInput::Mouse(mouse) => {
+        TerminalInput::Mouse(mouse) => {
             match mouse.kind {
                 MouseEventKind::ScrollUp => scroll_up(screen, 3),
                 MouseEventKind::ScrollDown => scroll_down(screen, 3),
@@ -41,19 +41,19 @@ pub(super) fn handle_input(
             }
             None
         }
-        InterfaceInput::Redraw => None,
+        TerminalInput::Redraw => None,
     }
 }
 
 fn handle_help_input(
     screen: &mut Screen,
-    input: &InterfaceInput,
+    input: &TerminalInput,
     messages: &[Message],
     hotkeys: &Hotkeys,
     status: SubmissionStatus,
 ) -> Option<ApplicationEvent> {
     match input {
-        InterfaceInput::Key(key) => match key.code {
+        TerminalInput::Key(key) => match key.code {
             KeyCode::Esc => None,
             KeyCode::PageUp => {
                 screen.help_scroll = screen.help_scroll.saturating_sub(8);
@@ -71,7 +71,7 @@ fn handle_help_input(
                 handle_command(screen, command, messages, status)
             }
         },
-        InterfaceInput::Exit => Some(ApplicationEvent::UxExitRequested),
+        TerminalInput::Exit => Some(ApplicationEvent::UxExitRequested),
         _ => None,
     }
 }

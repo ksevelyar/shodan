@@ -8,6 +8,42 @@ use super::super::super::support::{
     receive_request, send_response,
 };
 
+#[tokio::test(start_paused = true)]
+async fn user_recovers_from_temporary_chatgpt_user_unavailability() {
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_error_response(
+            axum::http::StatusCode::BAD_REQUEST,
+            include_str!("../../fixtures/openai/user-unavailable.json"),
+        )
+        .with_response(include_str!("../../fixtures/openai/chat.txt"))
+        .start_paused()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
+    application.send_message("Greet me");
+    let mut request = receive_request(&mut requests).await;
+    let original_input = request.body.clone();
+    send_response(&mut request).await;
+    application
+        .wait_for_screen(|screen| {
+            let history = read_history(screen);
+            history.contains("The ChatGPT user is temporarily unavailable")
+                && history.contains("Retrying in 4 seconds")
+        })
+        .await;
+    tokio::time::advance(Duration::from_secs(4)).await;
+    let mut request = receive_request(&mut requests).await;
+    assert_eq!(request.body, original_input);
+    send_response(&mut request).await;
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("Hello, world!"))
+        .await;
+}
+
 #[tokio::test]
 async fn user_sees_openai_bad_request_explanation() {
     let (address, _requests) = RecordedProvider::build_openai()

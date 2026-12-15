@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 
 use crate::{
     application::ApplicationError,
+    cli::Arguments,
     providers::{self, ModelSelection, ProviderSelection as ProviderChoice, ProviderSettings},
     sessions::Session,
 };
@@ -214,27 +215,6 @@ impl ProviderSelection {
     }
 }
 
-pub enum CommandLine {
-    Help,
-    Version,
-    Run(Box<Arguments>),
-}
-
-#[derive(Default)]
-pub struct Arguments {
-    state: Option<PathBuf>,
-    working_directory: Option<PathBuf>,
-    provider: Option<String>,
-    model: Option<String>,
-    record: bool,
-    login: bool,
-    prompt: Option<String>,
-    session_number: Option<usize>,
-    system_prompt: Option<String>,
-    tools: Option<Vec<String>>,
-    mcp: Option<Vec<String>>,
-}
-
 fn resolve_state_directory(arguments: &Arguments) -> Result<PathBuf, ApplicationError> {
     match &arguments.state {
         Some(directory) => Ok(directory.clone()),
@@ -262,49 +242,6 @@ fn resolve_working_directory(arguments: &Arguments) -> Result<PathBuf, Applicati
         )));
     }
     Ok(directory)
-}
-
-fn parse_working_directory(arguments: &mut impl Iterator<Item = String>) -> io::Result<PathBuf> {
-    let value = arguments
-        .next()
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "--working-directory requires a nonempty path",
-            )
-        })?;
-    Ok(PathBuf::from(value))
-}
-
-fn validate_arguments(arguments: &Arguments) -> Result<(), ApplicationError> {
-    if arguments.session_number.is_some() {
-        let conflict = if arguments.system_prompt.is_some() {
-            Some(("--system-prompt", "the system prompt"))
-        } else if arguments.tools.is_some() {
-            Some(("--tools", "tools"))
-        } else if arguments.mcp.is_some() {
-            Some(("--mcp", "MCP servers"))
-        } else {
-            None
-        };
-        if let Some((option, selection)) = conflict {
-            return Err(ApplicationError::Arguments(format!(
-                "{option} cannot be combined with --session because changing {selection} would cause a cache miss. Resume the session, ask the model to summarize it, and start a new session."
-            )));
-        }
-    }
-    if arguments.login && arguments.session_number.is_some() {
-        return Err(ApplicationError::Arguments(
-            "login cannot be combined with --session".to_owned(),
-        ));
-    }
-    if arguments.login && arguments.prompt.is_some() {
-        return Err(ApplicationError::Arguments(
-            "login cannot be combined with --prompt".to_owned(),
-        ));
-    }
-    Ok(())
 }
 
 fn validate_tool_selections(
@@ -414,7 +351,6 @@ fn validate_prompt(name: Option<&str>, prompts: &SystemPrompts) -> Result<(), Ap
 pub(crate) fn load_application_settings(
     arguments: Arguments,
 ) -> Result<ApplicationSettings, ApplicationError> {
-    validate_arguments(&arguments)?;
     let state_directory = resolve_state_directory(&arguments)?;
     let working_directory = resolve_working_directory(&arguments)?;
     let settings = load_settings(&state_directory).map_err(|error| {
@@ -511,112 +447,6 @@ pub(crate) fn load_application_settings(
         webpage_proxy: settings.proxy.and_then(ProxySettings::get_for_fetch),
         retry_delays: providers::default_retry_delays(),
     })
-}
-
-#[doc = "# Errors\nReturns an error if arguments are invalid."]
-pub fn parse_command_line(
-    arguments: impl IntoIterator<Item = String>,
-) -> Result<CommandLine, ApplicationError> {
-    parse_arguments(arguments)
-        .map_err(|error| ApplicationError::Arguments(format!("Invalid arguments: {error}")))
-}
-
-fn parse_arguments(arguments: impl IntoIterator<Item = String>) -> io::Result<CommandLine> {
-    let mut parsed = Arguments::default();
-    let mut arguments = arguments.into_iter();
-    while let Some(argument) = arguments.next() {
-        match argument.as_str() {
-            "-h" | "--help" => return Ok(CommandLine::Help),
-            "-v" | "--version" => return Ok(CommandLine::Version),
-            "login" => {
-                let provider = arguments.next().ok_or_else(|| {
-                    io::Error::new(io::ErrorKind::InvalidInput, "login requires a provider")
-                })?;
-                if provider != "openai" {
-                    return Err(io::Error::new(
-                        io::ErrorKind::InvalidInput,
-                        format!("unknown login provider: {provider}"),
-                    ));
-                }
-                parsed.login = true;
-            }
-            "--state" => {
-                let value = arguments.next().ok_or_else(|| {
-                    io::Error::new(io::ErrorKind::InvalidInput, "--state requires a path")
-                })?;
-                if value.is_empty() {
-                    return Err(io::Error::new(
-                        io::ErrorKind::InvalidInput,
-                        "--state requires a nonempty path",
-                    ));
-                }
-                parsed.state = Some(PathBuf::from(value));
-            }
-            "--working-directory" => {
-                parsed.working_directory = Some(parse_working_directory(&mut arguments)?);
-            }
-            "--provider" => {
-                parsed.provider = Some(arguments.next().ok_or_else(|| {
-                    io::Error::new(io::ErrorKind::InvalidInput, "--provider requires a value")
-                })?);
-            }
-            "--model" => {
-                parsed.model = Some(arguments.next().ok_or_else(|| {
-                    io::Error::new(io::ErrorKind::InvalidInput, "--model requires a value")
-                })?);
-            }
-            "--prompt" => {
-                parsed.prompt = Some(arguments.next().ok_or_else(|| {
-                    io::Error::new(io::ErrorKind::InvalidInput, "--prompt requires a value")
-                })?);
-            }
-            "--system-prompt" => {
-                parsed.system_prompt = Some(arguments.next().ok_or_else(|| {
-                    io::Error::new(
-                        io::ErrorKind::InvalidInput,
-                        "--system-prompt requires a value",
-                    )
-                })?);
-            }
-            "--tools" | "--mcp" => {
-                let value = arguments.next().ok_or_else(|| {
-                    io::Error::new(
-                        io::ErrorKind::InvalidInput,
-                        format!("{argument} requires a value"),
-                    )
-                })?;
-                let names = if value.is_empty() {
-                    Vec::new()
-                } else {
-                    value.split(',').map(str::to_owned).collect()
-                };
-                if argument == "--tools" {
-                    parsed.tools = Some(names);
-                } else {
-                    parsed.mcp = Some(names);
-                }
-            }
-            "--session" => {
-                let value = arguments.next().ok_or_else(|| {
-                    io::Error::new(io::ErrorKind::InvalidInput, "--session requires a number")
-                })?;
-                parsed.session_number = Some(value.parse().map_err(|_| {
-                    io::Error::new(
-                        io::ErrorKind::InvalidInput,
-                        format!("invalid session number: {value}"),
-                    )
-                })?);
-            }
-            "--record" => parsed.record = true,
-            _ => {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    format!("unknown argument: {argument}"),
-                ));
-            }
-        }
-    }
-    Ok(CommandLine::Run(Box::new(parsed)))
 }
 
 impl Settings {
