@@ -25,8 +25,8 @@ First level modules should make their flow flat, semantic and visible, tell a st
 
 ### `interface.rs`
 * Manage and restore the terminal.
-* Render the top panel, conversation, input, bottom panel, and help screen.
-* Interpret input and selection.
+* Render the top panel, conversation, input, bottom panel, help screen, and provider login view.
+* Interpret input and selection according to the current view.
 * Copy text to the clipboard.
 
 ### `mcp.rs`
@@ -39,6 +39,8 @@ First level modules should make their flow flat, semantic and visible, tell a st
 Given a conversation and a provider selection, request a response and emit provider-independent events.
 
 Each provider is an adapter behind that boundary. It translates the common input into its provider’s requests and translates the provider’s responses into common events.
+
+The providers module owns provider login operations, including their input and cancellation.
 
 ### `sessions.rs`
 * Store and restore conversations, including messages, tool results, and errors.

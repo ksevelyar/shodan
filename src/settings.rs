@@ -161,9 +161,8 @@ pub(crate) struct Settings {
 }
 
 pub(crate) enum Mode {
-    Interactive,
-    OpenaiLogin,
-    SinglePrompt(String),
+    Tui,
+    Cli(String),
 }
 
 pub struct ApplicationSettings {
@@ -174,6 +173,7 @@ pub struct ApplicationSettings {
     pub(crate) initial_selection: ModelSelection,
     pub(crate) record: bool,
     pub(crate) mode: Mode,
+    pub(crate) login: bool,
     pub(crate) clipboard_command: Option<Vec<String>>,
     pub(crate) editor: Option<String>,
     pub(crate) selected_session: Option<crate::sessions::SelectedSession>,
@@ -444,12 +444,10 @@ pub(crate) fn load_application_settings(
         .map_err(|error| {
             ApplicationError::Configuration(format!("Invalid provider or model selection: {error}"))
         })?;
-    let mode = if arguments.login {
-        Mode::OpenaiLogin
-    } else if let Some(prompt) = arguments.prompt {
-        Mode::SinglePrompt(prompt)
+    let mode = if let Some(prompt) = arguments.prompt {
+        Mode::Cli(prompt)
     } else {
-        Mode::Interactive
+        Mode::Tui
     };
     let mut other_providers = Vec::new();
     for provider_name in ["llama", "openai", "openrouter"] {
@@ -502,6 +500,7 @@ pub(crate) fn load_application_settings(
         initial_selection,
         record: arguments.record,
         mode,
+        login: arguments.login,
         clipboard_command: settings.clipboard_command,
         editor: settings.editor,
         selected_session,

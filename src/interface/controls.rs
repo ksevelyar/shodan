@@ -14,17 +14,16 @@ pub(super) fn handle_input(
     input: InterfaceInput,
     messages: &[Message],
     hotkeys: &Hotkeys,
-    conversation: bool,
 ) -> Option<ApplicationAction> {
     if matches!(screen.view, View::Help) {
-        return handle_help_input(screen, &input, messages, hotkeys, conversation);
+        return handle_help_input(screen, &input, messages, hotkeys);
     }
     if matches!(input, InterfaceInput::Key(_) | InterfaceInput::Paste(_)) {
         screen.clear_error();
     }
     match input {
         InterfaceInput::Exit => Some(ApplicationAction::Exit),
-        InterfaceInput::Key(key) => handle_key(screen, key, messages, hotkeys, conversation),
+        InterfaceInput::Key(key) => handle_key(screen, key, messages, hotkeys),
         InterfaceInput::Paste(text) => {
             screen.input.insert(&text);
             None
@@ -49,7 +48,6 @@ fn handle_help_input(
     input: &InterfaceInput,
     messages: &[Message],
     hotkeys: &Hotkeys,
-    conversation: bool,
 ) -> Option<ApplicationAction> {
     match input {
         InterfaceInput::Key(key) => match key.code {
@@ -67,7 +65,7 @@ fn handle_help_input(
             }
             _ => {
                 let command = hotkeys.get(key.code, key.modifiers)?;
-                handle_command(screen, command, messages, conversation)
+                handle_command(screen, command, messages)
             }
         },
         InterfaceInput::Exit => Some(ApplicationAction::Exit),
@@ -80,10 +78,9 @@ fn handle_key(
     key: KeyEvent,
     messages: &[Message],
     hotkeys: &Hotkeys,
-    conversation: bool,
 ) -> Option<ApplicationAction> {
     if let Some(command) = hotkeys.get(key.code, key.modifiers) {
-        return handle_command(screen, command, messages, conversation);
+        return handle_command(screen, command, messages);
     }
 
     if let KeyCode::Char(character) = key.code
@@ -98,7 +95,6 @@ fn handle_command(
     screen: &mut Screen,
     command: &Command,
     messages: &[Message],
-    conversation: bool,
 ) -> Option<ApplicationAction> {
     if matches!(screen.view, View::Help)
         && !matches!(command, Command::Interface(InterfaceAction::ToggleHelp))
@@ -107,32 +103,36 @@ fn handle_command(
     }
 
     match command {
+        Command::Application(action) if matches!(screen.view, View::ProviderLogin) => {
+            match action {
+                ApplicationAction::Abort => Some(ApplicationAction::CancelLogin),
+                ApplicationAction::Submit if screen.login_active && !screen.input.is_empty() => {
+                    Some(ApplicationAction::SubmitLogin(screen.input.take()))
+                }
+                ApplicationAction::Exit
+                | ApplicationAction::EditInput
+                | ApplicationAction::PrepareHandoff => Some(action.clone()),
+                _ => None,
+            }
+        }
         Command::Application(action) => Some(action.clone()),
         Command::Interface(action) => {
-            handle_interface_action(screen, *action, messages, conversation);
+            handle_interface_action(screen, *action, messages);
             None
         }
     }
 }
 
-fn handle_interface_action(
-    screen: &mut Screen,
-    action: InterfaceAction,
-    messages: &[Message],
-    conversation: bool,
-) {
+fn handle_interface_action(screen: &mut Screen, action: InterfaceAction, messages: &[Message]) {
     match action {
-        InterfaceAction::ToggleHelp => {
-            if conversation {
-                screen.view = match screen.view {
-                    View::Conversation => {
-                        screen.help_scroll = 0;
-                        View::Help
-                    }
-                    View::Help => View::Conversation,
-                };
+        InterfaceAction::ToggleHelp => match screen.view {
+            View::Conversation => {
+                screen.help_scroll = 0;
+                screen.view = View::Help;
             }
-        }
+            View::Help => screen.view = View::Conversation,
+            View::ProviderLogin => {}
+        },
         InterfaceAction::ClearInput => screen.input.replace_text(String::new()),
         InterfaceAction::ToggleRawResponses => screen.toggle_raw_responses(),
         InterfaceAction::DeletePrevious => screen.input.delete_previous(),

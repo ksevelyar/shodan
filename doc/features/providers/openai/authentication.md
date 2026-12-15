@@ -10,6 +10,7 @@
 * User sees login errors in the conversation area.
 * After a recoverable login error, user can continue the same login attempt.
 * After successful login, user sees the normal chat view.
+* User can cancel login with Escape and return to the normal chat view.
 * OpenAI credentials are stored in `~/.shodan/openai/authentication.json` with restricted permissions and reused in later sessions.
 * Shodan refreshes expired credentials when possible.
 * User sees an actionable error when authentication fails.
@@ -135,3 +136,10 @@
 
 * User runs `shdn login openai --session 0`.
 * User sees an error that login cannot be combined with `--session`.
+
+### 17. User cancels login
+
+* User runs `shdn login openai` and sees the authorization URL.
+* User presses Escape.
+* Shodan stops the login callback and opens the normal chat view.
+* The OpenAI provider and model remain selected.

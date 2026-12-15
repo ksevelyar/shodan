@@ -238,6 +238,44 @@ async fn user_starts_openai_login_again() {
 }
 
 #[tokio::test]
+async fn user_cancels_login() {
+    let _login_port = LOGIN_PORT.lock().await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["login", "openai"])
+        .build_clipboard_command(vec!["true".to_owned()])
+        .run();
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("auth.openai.com"))
+        .await;
+    application.press_key(crossterm::event::KeyCode::Esc);
+    application
+        .wait_for_screen(|screen| {
+            !read_history(screen).contains("auth.openai.com")
+                && read_bottom_line(screen).contains("openai gpt-6.1-terra")
+        })
+        .await;
+    let listener = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            if let Ok(listener) = tokio::net::TcpListener::bind("127.0.0.1:1455").await {
+                break listener;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the login callback stops");
+    assert!(
+        !home
+            .path()
+            .join(".shodan/openai/authentication.json")
+            .exists()
+    );
+    drop(listener);
+    application.stop().await;
+}
+
+#[tokio::test]
 async fn user_sees_login_error() {
     let _login_port = LOGIN_PORT.lock().await;
     let home_directory = std::env::temp_dir().join(format!("shodan-home-{}", uuid::Uuid::new_v4()));

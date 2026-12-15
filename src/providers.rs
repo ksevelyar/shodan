@@ -35,7 +35,61 @@ impl std::fmt::Display for ProviderError {
 
 impl std::error::Error for ProviderError {}
 
-pub(crate) async fn perform_openai_login(
+pub(crate) struct Login {
+    input: tokio::sync::mpsc::UnboundedSender<String>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Login {
+    pub(crate) fn submit_input(&self, input: String) {
+        let _ = self.input.send(input);
+    }
+}
+
+impl Drop for Login {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+pub(crate) fn start_openai_login(
+    provider: &Provider,
+    state_directory: &Path,
+    event_sender: &ApplicationEventSender,
+    clipboard_command: Option<&[String]>,
+) -> Login {
+    let (sender, input) = tokio::sync::mpsc::unbounded_channel();
+    let state_directory = state_directory.to_owned();
+    let event_sender = event_sender.clone();
+    let connection = provider.connection.clone();
+    let authentication_address = provider
+        .get_openai_authentication_address()
+        .expect("OpenAI login selects the OpenAI provider")
+        .to_owned();
+    let clipboard_command = clipboard_command.map(<[String]>::to_vec);
+    let task = tokio::spawn(async move {
+        let result = perform_openai_login(
+            &state_directory,
+            input,
+            &event_sender,
+            &connection,
+            &authentication_address,
+            clipboard_command.as_deref(),
+        )
+        .await;
+        let event = match result {
+            Ok(()) => ApplicationEvent::ProviderLoginSucceeded,
+            Err(error) => ApplicationEvent::ProviderLoginFailed(error.to_string()),
+        };
+        let _ = event_sender.send(event);
+    });
+    Login {
+        input: sender,
+        task,
+    }
+}
+
+async fn perform_openai_login(
     state_directory: &Path,
     input: tokio::sync::mpsc::UnboundedReceiver<String>,
     events: &ApplicationEventSender,

@@ -189,6 +189,33 @@ pub(crate) fn reset_view<BackendType: Backend, EventSource>(
     interface.screen.reset_view(new_session);
 }
 
+pub(crate) fn start_login<BackendType: Backend, EventSource>(
+    interface: &mut Interface<BackendType, EventSource>,
+) {
+    interface.screen.start_login();
+}
+
+pub(crate) fn show_login_message<BackendType: Backend, EventSource>(
+    interface: &mut Interface<BackendType, EventSource>,
+    message: String,
+) {
+    interface
+        .screen
+        .login_messages
+        .push(Message::FailedResponse(message));
+}
+
+pub(crate) fn show_login_error<BackendType: Backend, EventSource>(
+    interface: &mut Interface<BackendType, EventSource>,
+    error: String,
+) {
+    interface.screen.login_active = false;
+    interface
+        .screen
+        .login_messages
+        .push(Message::ApplicationError(error));
+}
+
 pub(crate) fn finish_login<BackendType: Backend, EventSource>(
     interface: &mut Interface<BackendType, EventSource>,
 ) {
@@ -243,15 +270,8 @@ pub(crate) fn handle_input<BackendType: Backend, EventSource>(
     input: InterfaceInput,
     messages: &[Message],
     hotkeys: &crate::settings::Hotkeys,
-    conversation: bool,
 ) -> Option<ApplicationAction> {
-    controls::handle_input(
-        &mut interface.screen,
-        input,
-        messages,
-        hotkeys,
-        conversation,
-    )
+    controls::handle_input(&mut interface.screen, input, messages, hotkeys)
 }
 
 pub(crate) fn is_selection_dragging<BackendType: Backend, EventSource>(

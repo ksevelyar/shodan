@@ -29,6 +29,7 @@ pub(super) enum View {
     #[default]
     Conversation,
     Help,
+    ProviderLogin,
 }
 
 pub(super) struct Screen {
@@ -36,6 +37,8 @@ pub(super) struct Screen {
     pub(super) view: View,
     pub(super) help_scroll: usize,
     pub(super) maximum_help_scroll: usize,
+    pub(super) login_messages: Vec<Message>,
+    pub(super) login_active: bool,
     error: Option<String>,
     scroll_from_bottom: usize,
     maximum_scroll: usize,
@@ -53,6 +56,8 @@ impl Default for Screen {
             view: View::default(),
             help_scroll: 0,
             maximum_help_scroll: 0,
+            login_messages: Vec::new(),
+            login_active: false,
             error: None,
             scroll_from_bottom: usize::MAX,
             maximum_scroll: 0,
@@ -101,7 +106,18 @@ impl Screen {
         }
     }
 
+    pub(super) fn start_login(&mut self) {
+        self.view = View::ProviderLogin;
+        self.login_active = true;
+        self.login_messages.clear();
+        self.formatted_messages.clear();
+    }
+
     pub(super) fn finish_login(&mut self) {
+        self.view = View::Conversation;
+        self.login_active = false;
+        self.login_messages.clear();
+        self.formatted_messages.clear();
         self.input.clear();
         self.selection = None;
         self.scroll_to_bottom();
@@ -161,7 +177,7 @@ pub(super) fn scroll_down(screen: &mut Screen, lines: usize) {
 }
 
 pub(super) fn is_selection_dragging(screen: &Screen) -> bool {
-    matches!(screen.view, View::Conversation)
+    !matches!(screen.view, View::Help)
         && screen
             .selection
             .as_ref()
@@ -258,7 +274,7 @@ pub(super) fn draw_screen(
         frame.area(),
     );
     match screen.view {
-        View::Conversation => {
+        View::Conversation | View::ProviderLogin => {
             draw_conversation(
                 frame,
                 screen,
@@ -309,8 +325,13 @@ fn draw_conversation(
         .input
         .queued_message()
         .map(|message| Message::User(message.to_owned()));
+    let messages = if matches!(screen.view, View::ProviderLogin) {
+        &screen.login_messages
+    } else {
+        &session.messages
+    };
     formatted_messages.update(
-        &session.messages,
+        messages,
         queued_message.as_ref(),
         width,
         &screen.expanded_reads,

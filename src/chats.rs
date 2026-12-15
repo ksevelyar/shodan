@@ -124,9 +124,7 @@ fn handle_failed_request(
 ) -> Result<(), ApplicationError> {
     application.active_request = None;
     application.response_started = None;
-    if matches!(error, ApplicationError::Recording(_))
-        || matches!(application.mode, Mode::SinglePrompt(_))
-    {
+    if matches!(error, ApplicationError::Recording(_)) || matches!(application.mode, Mode::Cli(_)) {
         application.session.fail_response(None, cost)?;
         return Err(error);
     }
@@ -173,7 +171,7 @@ fn handle_exhausted_retries(
     let message = application
         .session
         .finish_exhausted_request(explanation, retries, cost)?;
-    if matches!(application.mode, Mode::SinglePrompt(_)) {
+    if matches!(application.mode, Mode::Cli(_)) {
         return Err(ApplicationError::Provider(message));
     }
     Ok(())

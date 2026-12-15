@@ -148,7 +148,7 @@ pub struct Application {
     state_directory: std::path::PathBuf,
     working_directory: std::path::PathBuf,
     pub(crate) mode: Mode,
-    pub(crate) pending_authorization: Option<mpsc::UnboundedSender<String>>,
+    login: Option<providers::Login>,
     pub(crate) clipboard_command: Option<Vec<String>>,
     editor: Option<String>,
     mcp: crate::mcp::Mcp,
@@ -186,7 +186,7 @@ pub async fn build(
     let record = settings.record;
     let resumed_session = settings.selected_session.is_some();
     let mut providers = providers::Providers::build(settings.provider, settings.other_providers)?;
-    let mut session = Session::build(
+    let session = Session::build(
         &settings.state_directory,
         &settings.working_directory,
         settings.selected_session,
@@ -198,10 +198,7 @@ pub async fn build(
     if record {
         providers.set_recording_directory(session.get_recording_directory());
     }
-    if matches!(settings.mode, Mode::OpenaiLogin) {
-        session.messages.clear();
-    }
-    let (event_sender, background_events) = mpsc::unbounded_channel();
+    let (event_sender, application_events) = mpsc::unbounded_channel();
     let mut application = Application {
         session,
         hotkeys: settings.hotkeys,
@@ -221,12 +218,12 @@ pub async fn build(
         record,
         resumed_session,
         mode: settings.mode,
-        pending_authorization: None,
+        login: None,
     };
     application
         .providers
         .refresh_context_budget(&application.session.selection, &application.event_sender);
-    Ok((application, background_events))
+    Ok((application, application_events))
 }
 
 pub(crate) fn connect_mcp_servers(application: &mut Application) {
@@ -270,26 +267,28 @@ where
         CommandLine::Run(arguments) => *arguments,
     };
     let settings = settings::load_application_settings(arguments)?;
-    let (mut application, mut background_events) = build(settings).await?;
-    if !matches!(application.mode, Mode::OpenaiLogin) {
+    let login = settings.login;
+    let (mut application, mut application_events) = build(settings).await?;
+    if !login {
         connect_mcp_servers(&mut application);
     }
     match &application.mode {
-        Mode::SinglePrompt(prompt) => {
+        Mode::Cli(prompt) => {
             let prompt = prompt.clone();
             run_single_prompt(
                 &mut application,
-                &mut background_events,
+                &mut application_events,
                 prompt,
                 &mut output,
             )
             .await
         }
-        Mode::Interactive | Mode::OpenaiLogin => {
+        Mode::Tui => {
             run_interactive(
                 &mut application,
-                &mut background_events,
+                &mut application_events,
                 create_terminal_resources,
+                login,
             )
             .await
         }
@@ -298,7 +297,7 @@ where
 
 async fn run_single_prompt(
     application: &mut Application,
-    background_events: &mut ApplicationEvents,
+    application_events: &mut ApplicationEvents,
     prompt: String,
     output: &mut impl Write,
 ) -> Result<(), ApplicationError> {
@@ -306,14 +305,14 @@ async fn run_single_prompt(
         application.mcp.get_status(),
         crate::mcp::Status::Connecting(_)
     ) {
-        let event = background_events
+        let event = application_events
             .recv()
             .await
             .expect("the application holds an event sender");
         apply_event(application, event)?;
     }
     chats::send_message(application, prompt)?;
-    let result = run_single_prompt_loop(application, background_events).await;
+    let result = run_single_prompt_loop(application, application_events).await;
     if let Some(request) = application.active_request.take() {
         request.abort();
     }
@@ -331,8 +330,9 @@ async fn run_single_prompt(
 
 async fn run_interactive<BackendType, EventSource>(
     application: &mut Application,
-    background_events: &mut ApplicationEvents,
+    application_events: &mut ApplicationEvents,
     create_terminal_resources: impl FnOnce() -> (BackendType, EventSource, TerminalMode),
+    login: bool,
 ) -> Result<(), ApplicationError>
 where
     BackendType: Backend,
@@ -346,50 +346,28 @@ where
         terminal_mode,
         application.clipboard_command.clone(),
     )?;
-    if application.resumed_session && !matches!(application.mode, Mode::OpenaiLogin) {
+    if application.resumed_session {
         interface::scroll_to_bottom(&mut interface);
     }
     let result = async {
-        if matches!(application.mode, Mode::OpenaiLogin) {
-            let (sender, input) = mpsc::unbounded_channel();
-            application.pending_authorization = Some(sender);
-            let state_directory = application.state_directory.clone();
-            let clipboard_command = application.clipboard_command.clone();
-            let event_sender = application.event_sender.clone();
-            let connection = application
-                .providers
-                .provider(&application.session.selection)
-                .connection
-                .clone();
-            let authentication_address = application
-                .providers
-                .provider(&application.session.selection)
-                .get_openai_authentication_address()
-                .expect("OpenAI login selects the OpenAI provider")
-                .to_owned();
-            application.active_request = Some(tokio::spawn(async move {
-                let result = providers::perform_openai_login(
-                    &state_directory,
-                    input,
-                    &event_sender,
-                    &connection,
-                    &authentication_address,
-                    clipboard_command.as_deref(),
-                )
-                .await;
-                let event = match result {
-                    Ok(()) => ApplicationEvent::ProviderLoginSucceeded,
-                    Err(error) => ApplicationEvent::ProviderLoginFailed(error.to_string()),
-                };
-                let _ = event_sender.send(event);
-            }));
+        if login {
+            interface::start_login(&mut interface);
+            application.login = Some(providers::start_openai_login(
+                application
+                    .providers
+                    .provider(&application.session.selection),
+                &application.state_directory,
+                &application.event_sender,
+                application.clipboard_command.as_deref(),
+            ));
         }
-        run_interactive_loop(application, &mut interface, background_events).await
+        run_interactive_loop(application, &mut interface, application_events).await
     }
     .await;
     if let Some(request) = application.active_request.take() {
         request.abort();
     }
+    application.login = None;
     let restoration = interface::restore_terminal(&mut interface);
     result.and(restoration)
 }
@@ -426,20 +404,22 @@ where
                 ),
             }
         }
+        Some(ApplicationAction::CancelLogin) => {
+            application.login = None;
+            interface::finish_login(interface);
+            connect_mcp_servers(application);
+        }
+        Some(ApplicationAction::SubmitLogin(input)) => {
+            if let Some(login) = &application.login {
+                login.submit_input(input);
+            }
+        }
         Some(ApplicationAction::Abort) => {
             chats::abort_response(application)?;
             interface::restore_queued_input(interface);
         }
         Some(ApplicationAction::Submit) => {
-            if application.pending_authorization.is_some() {
-                if let Some(input) = interface::take_input(interface)
-                    && let Some(sender) = &application.pending_authorization
-                {
-                    let _ = sender.send(input);
-                }
-            } else if !matches!(application.mode, Mode::OpenaiLogin)
-                && application.get_mcp_servers().is_some()
-            {
+            if application.get_mcp_servers().is_some() {
                 if application.response_started.is_some() {
                     interface::queue_input(interface);
                     interface::scroll_to_bottom(interface);
@@ -451,12 +431,10 @@ where
         }
         Some(
             action @ (ApplicationAction::StartSession | ApplicationAction::SelectPrompt { .. }),
-        ) if !matches!(application.mode, Mode::OpenaiLogin)
-            && application.response_started.is_none() =>
-        {
+        ) if application.response_started.is_none() => {
             handle_session_selection(application, interface, action).await?;
         }
-        Some(ApplicationAction::SwitchModel) if !matches!(application.mode, Mode::OpenaiLogin) => {
+        Some(ApplicationAction::SwitchModel) => {
             application.session.selection = application
                 .providers
                 .next_model(&application.session.selection);
@@ -464,9 +442,7 @@ where
                 .providers
                 .refresh_context_budget(&application.session.selection, &application.event_sender);
         }
-        Some(ApplicationAction::SelectModel { provider, model })
-            if !matches!(application.mode, Mode::OpenaiLogin) =>
-        {
+        Some(ApplicationAction::SelectModel { provider, model }) => {
             application.session.selection = providers::ModelSelection { provider, model };
             application
                 .providers
@@ -544,7 +520,7 @@ pub(crate) fn apply_event(
                 directory.as_deref(),
                 &application.event_sender,
             )? {
-                if matches!(application.mode, Mode::SinglePrompt(_)) {
+                if matches!(application.mode, Mode::Cli(_)) {
                     return Err(error);
                 }
                 application
@@ -555,14 +531,6 @@ pub(crate) fn apply_event(
         ApplicationEvent::McpRecordingFailed(message) => {
             return Err(ApplicationError::Recording(message));
         }
-        ApplicationEvent::ProviderLoginMessage(message) => {
-            application
-                .session
-                .messages
-                .push(crate::sessions::Message::FailedResponse(message));
-        }
-        ApplicationEvent::ProviderLoginSucceeded => finish_login(application),
-        ApplicationEvent::ProviderLoginFailed(error) => fail_login(application, error),
         event => chats::apply_event(application, event)?,
     }
     if application.response_started.is_none() {
@@ -571,25 +539,9 @@ pub(crate) fn apply_event(
     Ok(())
 }
 
-fn finish_login(application: &mut Application) {
-    application.active_request = None;
-    application.pending_authorization = None;
-    application.session.clear_messages();
-    application.mode = Mode::Interactive;
-}
-
-fn fail_login(application: &mut Application, error: String) {
-    application.active_request = None;
-    application.pending_authorization = None;
-    application
-        .session
-        .messages
-        .push(crate::sessions::Message::ApplicationError(error));
-}
-
 async fn run_single_prompt_loop(
     application: &mut Application,
-    background_events: &mut ApplicationEvents,
+    application_events: &mut ApplicationEvents,
 ) -> Result<String, ApplicationError> {
     while application.response_started.is_some() {
         let request = application
@@ -603,7 +555,7 @@ async fn run_single_prompt_loop(
             }
             panic!("active request was cancelled unexpectedly: {error}");
         }
-        while let Ok(event) = background_events.try_recv() {
+        while let Ok(event) = application_events.try_recv() {
             apply_event(application, event)?;
             if application
                 .active_request
@@ -652,28 +604,39 @@ where
         )?;
         tokio::select! {
             input = interface::wait_for_input(interface) => {
-                let action = interface::handle_input(interface, input?, &application.session.messages, &application.hotkeys, matches!(application.mode, Mode::Interactive));
+                let action = interface::handle_input(interface, input?, &application.session.messages, &application.hotkeys);
                 if handle_action(application, interface, action).await? {
                     return Ok(());
                 }
             }
             event = events.recv() => {
                 let event = event.expect("the application holds an event sender");
-                let login_succeeded = matches!(event, ApplicationEvent::ProviderLoginSucceeded);
-                let response_failed = matches!(event, ApplicationEvent::ModelRequestFailed { .. } | ApplicationEvent::ModelRetriesExhausted { .. } | ApplicationEvent::McpToolRecordingFailed { .. });
-                let response_was_active = application.response_started.is_some();
-                apply_event(application, event)?;
-                if response_was_active && application.response_started.is_none() {
-                    if response_failed || application.get_mcp_servers().is_none() {
-                        interface::restore_queued_input(interface);
-                    } else if let Some(message) = interface::take_queued_input(interface) {
-                        chats::send_message(application, message)?;
-                        interface::scroll_to_bottom(interface);
+                match event {
+                    ApplicationEvent::ProviderLoginMessage(message) if application.login.is_some() => {
+                        interface::show_login_message(interface, message);
                     }
-                }
-                if login_succeeded {
-                    interface::finish_login(interface);
-                    connect_mcp_servers(application);
+                    ApplicationEvent::ProviderLoginSucceeded if application.login.is_some() => {
+                        application.login = None;
+                        interface::finish_login(interface);
+                        connect_mcp_servers(application);
+                    }
+                    ApplicationEvent::ProviderLoginFailed(error) if application.login.is_some() => {
+                        application.login = None;
+                        interface::show_login_error(interface, error);
+                    }
+                    event => {
+                        let response_failed = matches!(event, ApplicationEvent::ModelRequestFailed { .. } | ApplicationEvent::ModelRetriesExhausted { .. } | ApplicationEvent::McpToolRecordingFailed { .. });
+                        let response_was_active = application.response_started.is_some();
+                        apply_event(application, event)?;
+                        if response_was_active && application.response_started.is_none() {
+                            if response_failed || application.get_mcp_servers().is_none() {
+                                interface::restore_queued_input(interface);
+                            } else if let Some(message) = interface::take_queued_input(interface) {
+                                chats::send_message(application, message)?;
+                                interface::scroll_to_bottom(interface);
+                            }
+                        }
+                    }
                 }
             }
             () = tokio::time::sleep(Duration::from_millis(80)), if application.response_started.is_some() || matches!(application.get_mcp_status(), interface::McpStatus::Connecting(_)) || interface::is_selection_dragging(interface) => {
