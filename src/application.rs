@@ -38,36 +38,36 @@ Pass an empty value to --tools or --mcp to select none.
 changing these selections would cause a cache miss. To change them, resume
 the session, ask the model to summarize it, and start a new session.";
 
-pub enum Event {
-    ContextBudgetReceived {
+pub enum ApplicationEvent {
+    ModelContextResolved {
         generation: u64,
-        budget: Option<u64>,
+        budget: u64,
     },
-    McpConnected {
+    McpConnectionFinished {
         attempt: uuid::Uuid,
         result: Result<crate::mcp::Servers, ApplicationError>,
     },
     McpRecordingFailed(String),
-    LoginMessage(String),
-    LoginSucceeded,
-    LoginFailed(String),
-    MessageDelta {
+    ProviderLoginMessage(String),
+    ProviderLoginSucceeded,
+    ProviderLoginFailed(String),
+    ModelTextDelta {
         turn: u64,
         content: String,
     },
-    ThinkingDelta {
+    ModelThinkingDelta {
         turn: u64,
         content: String,
     },
-    ToolCallReceived {
+    ModelToolRequest {
         turn: u64,
         call: ToolCall,
     },
-    ProviderItemsReceived {
+    ModelItemsReceived {
         turn: u64,
         items: Vec<serde_json::Value>,
     },
-    ResponseEnded {
+    ModelResponseCompleted {
         turn: u64,
         prompt_tokens: u64,
         completion_tokens: u64,
@@ -75,16 +75,16 @@ pub enum Event {
         usage_available: bool,
         cost: Option<f64>,
     },
-    ToolCompleted {
+    ToolResult {
         turn: u64,
         call_id: String,
         result: Result<ToolOutput, String>,
     },
-    ProviderFailed {
+    ModelRequestFailed {
         turn: u64,
         error: crate::providers::ProviderError,
     },
-    RetryScheduled {
+    ModelRetryScheduled {
         turn: u64,
         explanation: String,
         delay: Duration,
@@ -92,20 +92,20 @@ pub enum Event {
         retry_limit: usize,
         cost: Option<f64>,
     },
-    RetryExhausted {
+    ModelRetriesExhausted {
         turn: u64,
         explanation: String,
         retries: usize,
         cost: Option<f64>,
     },
-    RequestFailed {
+    McpToolRecordingFailed {
         turn: u64,
         error: ApplicationError,
     },
 }
 
-pub type Events = mpsc::UnboundedReceiver<Event>;
-pub(crate) type EventSender = mpsc::UnboundedSender<Event>;
+pub type ApplicationEvents = mpsc::UnboundedReceiver<ApplicationEvent>;
+pub(crate) type ApplicationEventSender = mpsc::UnboundedSender<ApplicationEvent>;
 
 #[derive(Debug)]
 pub enum ApplicationError {
@@ -140,7 +140,7 @@ pub struct Application {
     pub(crate) hotkeys: crate::settings::Hotkeys,
     pub(crate) providers: providers::Providers,
     pub(crate) turn_provider_and_model: Option<(providers::Provider, crate::settings::Model)>,
-    pub(crate) event_sender: EventSender,
+    pub(crate) event_sender: ApplicationEventSender,
     pub(crate) active_request: Option<tokio::task::JoinHandle<()>>,
     pub(crate) response_started: Option<Instant>,
     pub(crate) retry_delays: Vec<std::time::Duration>,
@@ -182,7 +182,7 @@ impl Drop for Application {
 #[doc = "# Errors\nReturns an error if the application cannot be initialized."]
 pub async fn build(
     settings: ApplicationSettings,
-) -> Result<(Application, Events), ApplicationError> {
+) -> Result<(Application, ApplicationEvents), ApplicationError> {
     let record = settings.record;
     let resumed_session = settings.selected_session.is_some();
     let mut providers = providers::Providers::build(settings.provider, settings.other_providers)?;
@@ -298,7 +298,7 @@ where
 
 async fn run_single_prompt(
     application: &mut Application,
-    background_events: &mut Events,
+    background_events: &mut ApplicationEvents,
     prompt: String,
     output: &mut impl Write,
 ) -> Result<(), ApplicationError> {
@@ -331,7 +331,7 @@ async fn run_single_prompt(
 
 async fn run_interactive<BackendType, EventSource>(
     application: &mut Application,
-    background_events: &mut Events,
+    background_events: &mut ApplicationEvents,
     create_terminal_resources: impl FnOnce() -> (BackendType, EventSource, TerminalMode),
 ) -> Result<(), ApplicationError>
 where
@@ -378,8 +378,8 @@ where
                 )
                 .await;
                 let event = match result {
-                    Ok(()) => Event::LoginSucceeded,
-                    Err(error) => Event::LoginFailed(error.to_string()),
+                    Ok(()) => ApplicationEvent::ProviderLoginSucceeded,
+                    Err(error) => ApplicationEvent::ProviderLoginFailed(error.to_string()),
                 };
                 let _ = event_sender.send(event);
             }));
@@ -526,15 +526,15 @@ where
 
 pub(crate) fn apply_event(
     application: &mut Application,
-    event: Event,
+    event: ApplicationEvent,
 ) -> Result<(), ApplicationError> {
     match event {
-        Event::ContextBudgetReceived { generation, budget } => {
+        ApplicationEvent::ModelContextResolved { generation, budget } => {
             application
                 .providers
                 .update_context_budget(generation, budget);
         }
-        Event::McpConnected { attempt, result } => {
+        ApplicationEvent::McpConnectionFinished { attempt, result } => {
             let directory = application
                 .record
                 .then(|| application.session.get_recording_directory());
@@ -552,17 +552,17 @@ pub(crate) fn apply_event(
                     .record_application_error(error.to_string())?;
             }
         }
-        Event::McpRecordingFailed(message) => {
+        ApplicationEvent::McpRecordingFailed(message) => {
             return Err(ApplicationError::Recording(message));
         }
-        Event::LoginMessage(message) => {
+        ApplicationEvent::ProviderLoginMessage(message) => {
             application
                 .session
                 .messages
                 .push(crate::sessions::Message::FailedResponse(message));
         }
-        Event::LoginSucceeded => finish_login(application),
-        Event::LoginFailed(error) => fail_login(application, error),
+        ApplicationEvent::ProviderLoginSucceeded => finish_login(application),
+        ApplicationEvent::ProviderLoginFailed(error) => fail_login(application, error),
         event => chats::apply_event(application, event)?,
     }
     if application.response_started.is_none() {
@@ -589,7 +589,7 @@ fn fail_login(application: &mut Application, error: String) {
 
 async fn run_single_prompt_loop(
     application: &mut Application,
-    background_events: &mut Events,
+    background_events: &mut ApplicationEvents,
 ) -> Result<String, ApplicationError> {
     while application.response_started.is_some() {
         let request = application
@@ -631,7 +631,7 @@ async fn run_single_prompt_loop(
 async fn run_interactive_loop<BackendType, EventSource>(
     application: &mut Application,
     interface: &mut Interface<BackendType, EventSource>,
-    events: &mut Events,
+    events: &mut ApplicationEvents,
 ) -> Result<(), ApplicationError>
 where
     BackendType: Backend,
@@ -659,8 +659,8 @@ where
             }
             event = events.recv() => {
                 let event = event.expect("the application holds an event sender");
-                let login_succeeded = matches!(event, Event::LoginSucceeded);
-                let response_failed = matches!(event, Event::ProviderFailed { .. } | Event::RetryExhausted { .. } | Event::RequestFailed { .. });
+                let login_succeeded = matches!(event, ApplicationEvent::ProviderLoginSucceeded);
+                let response_failed = matches!(event, ApplicationEvent::ModelRequestFailed { .. } | ApplicationEvent::ModelRetriesExhausted { .. } | ApplicationEvent::McpToolRecordingFailed { .. });
                 let response_was_active = application.response_started.is_some();
                 apply_event(application, event)?;
                 if response_was_active && application.response_started.is_none() {

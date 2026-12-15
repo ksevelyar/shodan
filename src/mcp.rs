@@ -62,7 +62,7 @@ impl Mcp {
         names: &[String],
         builtin_tools: &[String],
         recording_directory: Option<std::path::PathBuf>,
-        event_sender: &crate::application::EventSender,
+        event_sender: &crate::application::ApplicationEventSender,
     ) {
         if let State::Connecting { task, .. } = &self.state {
             task.abort();
@@ -89,7 +89,9 @@ impl Mcp {
                 sender.clone(),
             )
             .await;
-            let _ = sender.send(crate::application::Event::McpConnected { attempt, result });
+            let _ = sender.send(
+                crate::application::ApplicationEvent::McpConnectionFinished { attempt, result },
+            );
         });
         self.state = State::Connecting {
             attempt,
@@ -104,7 +106,7 @@ impl Mcp {
         attempt: uuid::Uuid,
         result: Result<Servers, ApplicationError>,
         recording_directory: Option<&std::path::Path>,
-        event_sender: &crate::application::EventSender,
+        event_sender: &crate::application::ApplicationEventSender,
     ) -> Result<Option<ApplicationError>, ApplicationError> {
         let State::Connecting {
             attempt: current,
@@ -138,7 +140,7 @@ impl Mcp {
     pub(crate) fn set_recording_directory(
         &self,
         directory: &std::path::Path,
-        event_sender: &crate::application::EventSender,
+        event_sender: &crate::application::ApplicationEventSender,
     ) -> Result<(), ApplicationError> {
         if let State::Ready(servers) = &self.state {
             servers.set_recording_directory(directory, event_sender)?;
@@ -224,7 +226,7 @@ impl Servers {
     pub(crate) fn set_recording_directory(
         &self,
         directory: &std::path::Path,
-        event_sender: &crate::application::EventSender,
+        event_sender: &crate::application::ApplicationEventSender,
     ) -> Result<(), ApplicationError> {
         let recordings = self
             .connections
@@ -249,7 +251,7 @@ impl Servers {
         builtin_tools: &[String],
         working_directory: &std::path::Path,
         recording_directory: Option<&std::path::Path>,
-        event_sender: crate::application::EventSender,
+        event_sender: crate::application::ApplicationEventSender,
     ) -> Result<Self, ApplicationError> {
         let mut servers = Self::default();
         for name in names {
@@ -367,7 +369,7 @@ impl Connection {
         server_name: &str,
         working_directory: &std::path::Path,
         recording_directory: Option<&std::path::Path>,
-        event_sender: crate::application::EventSender,
+        event_sender: crate::application::ApplicationEventSender,
     ) -> Result<Arc<Self>, ApplicationError> {
         let recording = Arc::new(Mutex::new(if let Some(directory) = recording_directory {
             Some(Recording::create(directory, server_name, event_sender)?)

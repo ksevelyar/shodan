@@ -11,14 +11,14 @@ use rmcp::{
 
 use crate::{
     application::ApplicationError,
-    application::{Event, EventSender},
+    application::{ApplicationEvent, ApplicationEventSender},
 };
 
 pub(super) struct Recording {
     file: std::fs::File,
     path: PathBuf,
     failure: Option<String>,
-    event_sender: EventSender,
+    event_sender: ApplicationEventSender,
 }
 
 pub(super) type SharedRecording = Arc<Mutex<Option<Recording>>>;
@@ -27,7 +27,7 @@ impl Recording {
     pub(super) fn create(
         session_directory: &std::path::Path,
         server_name: &str,
-        event_sender: EventSender,
+        event_sender: ApplicationEventSender,
     ) -> Result<Self, ApplicationError> {
         let directory = session_directory.join("mcp").join(server_name);
         std::fs::create_dir_all(&directory).map_err(|error| {
@@ -66,7 +66,9 @@ impl Recording {
         if let Err(error) = &result {
             let message = format!("Failed to write recording {}: {error}", self.path.display());
             self.failure = Some(message.clone());
-            let _ = self.event_sender.send(Event::McpRecordingFailed(message));
+            let _ = self
+                .event_sender
+                .send(ApplicationEvent::McpRecordingFailed(message));
         }
         result
     }

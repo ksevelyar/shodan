@@ -6,7 +6,7 @@ use tokio::time::{Duration, Instant, timeout_at};
 
 use super::ProviderError;
 use crate::{
-    application::{Event, EventSender},
+    application::{ApplicationEvent, ApplicationEventSender},
     sessions::Message,
     tools::{ResultPart, ToolCall},
 };
@@ -341,7 +341,7 @@ pub(super) async fn stream_events(
     http_response: super::HttpResponse,
     provider: &impl ResponsesProvider,
     turn: u64,
-    event_sender: &EventSender,
+    event_sender: &ApplicationEventSender,
 ) -> Result<(), ProviderError> {
     let super::HttpResponse {
         response,
@@ -381,7 +381,7 @@ pub(super) async fn stream_events(
         }
         match event {
             ResponseEvent::OutputTextDelta { delta } => {
-                let _ = event_sender.send(Event::MessageDelta {
+                let _ = event_sender.send(ApplicationEvent::ModelTextDelta {
                     turn,
                     content: delta,
                 });
@@ -399,7 +399,8 @@ pub(super) async fn stream_events(
                     };
                     has_thinking = true;
                     new_thinking_part = false;
-                    let _ = event_sender.send(Event::ThinkingDelta { turn, content });
+                    let _ =
+                        event_sender.send(ApplicationEvent::ModelThinkingDelta { turn, content });
                 }
             }
             ResponseEvent::Completed { response } => {
@@ -430,7 +431,7 @@ pub(super) async fn stream_events(
 fn finish_response(
     response: CompletedResponse,
     turn: u64,
-    event_sender: &EventSender,
+    event_sender: &ApplicationEventSender,
     provider: &impl ResponsesProvider,
 ) -> Result<(), ProviderError> {
     let calls = response
@@ -456,17 +457,17 @@ fn finish_response(
         })
         .collect::<Result<Vec<_>, ProviderError>>()?;
     for call in calls {
-        let _ = event_sender.send(Event::ToolCallReceived { turn, call });
+        let _ = event_sender.send(ApplicationEvent::ModelToolRequest { turn, call });
     }
     if provider.retains_provider_items() {
-        let _ = event_sender.send(Event::ProviderItemsReceived {
+        let _ = event_sender.send(ApplicationEvent::ModelItemsReceived {
             turn,
             items: response.output,
         });
     }
     let usage_available = response.usage.is_some();
     let usage = response.usage.unwrap_or_default();
-    let _ = event_sender.send(Event::ResponseEnded {
+    let _ = event_sender.send(ApplicationEvent::ModelResponseCompleted {
         turn,
         usage_available,
         cost: provider.get_cost(usage.cost),

@@ -14,7 +14,7 @@ use std::{
 
 use futures_util::{Stream, StreamExt};
 
-use crate::application::{Event, EventSender};
+use crate::application::{ApplicationEvent, ApplicationEventSender};
 
 #[derive(Debug)]
 pub enum ProviderError {
@@ -38,7 +38,7 @@ impl std::error::Error for ProviderError {}
 pub(crate) async fn perform_openai_login(
     state_directory: &Path,
     input: tokio::sync::mpsc::UnboundedReceiver<String>,
-    events: &EventSender,
+    events: &ApplicationEventSender,
     connection: &ProviderConnection,
     authentication_address: &str,
     clipboard_command: Option<&[String]>,
@@ -76,7 +76,7 @@ pub(crate) struct ResponseRequest<'a> {
 pub(crate) async fn stream_response(
     provider: &Provider,
     request: &ResponseRequest<'_>,
-    event_sender: &EventSender,
+    event_sender: &ApplicationEventSender,
     retry_delays: &[std::time::Duration],
 ) {
     let turn = request.turn;
@@ -90,7 +90,7 @@ pub(crate) async fn stream_response(
                 cost,
             }) => {
                 let Some(&delay) = retry_delays.get(retries) else {
-                    let _ = event_sender.send(Event::RetryExhausted {
+                    let _ = event_sender.send(ApplicationEvent::ModelRetriesExhausted {
                         turn,
                         explanation,
                         retries,
@@ -100,7 +100,7 @@ pub(crate) async fn stream_response(
                 };
                 retries += 1;
                 let deadline = tokio::time::Instant::now() + delay;
-                let event = Event::RetryScheduled {
+                let event = ApplicationEvent::ModelRetryScheduled {
                     turn,
                     explanation,
                     delay,
@@ -116,7 +116,7 @@ pub(crate) async fn stream_response(
             Err(
                 error @ (ProviderError::NonRecoverableRequest { .. } | ProviderError::Recording(_)),
             ) => {
-                let _ = event_sender.send(Event::ProviderFailed { turn, error });
+                let _ = event_sender.send(ApplicationEvent::ModelRequestFailed { turn, error });
                 return;
             }
         }
@@ -126,7 +126,7 @@ pub(crate) async fn stream_response(
 async fn request_response(
     provider: &Provider,
     request: &ResponseRequest<'_>,
-    event_sender: &EventSender,
+    event_sender: &ApplicationEventSender,
 ) -> Result<(), ProviderError> {
     let http_request = provider.prepare_request(request).await?;
     let http_response = provider.connection.send_request(http_request).await?;
@@ -263,7 +263,7 @@ impl Providers {
     pub(crate) fn refresh_context_budget(
         &mut self,
         selection: &ModelSelection,
-        event_sender: &EventSender,
+        event_sender: &ApplicationEventSender,
     ) {
         self.context_budget_generation = self.context_budget_generation.wrapping_add(1);
         self.context_budget = None;
@@ -272,14 +272,16 @@ impl Providers {
         let model = selection.model.clone();
         let event_sender = event_sender.clone();
         tokio::spawn(async move {
-            let budget = fetch_model_context_budget(&provider, &model).await;
-            let _ = event_sender.send(Event::ContextBudgetReceived { generation, budget });
+            if let Some(budget) = fetch_model_context_budget(&provider, &model).await {
+                let _ = event_sender
+                    .send(ApplicationEvent::ModelContextResolved { generation, budget });
+            }
         });
     }
 
-    pub(crate) fn update_context_budget(&mut self, generation: u64, budget: Option<u64>) {
+    pub(crate) fn update_context_budget(&mut self, generation: u64, budget: u64) {
         if generation == self.context_budget_generation {
-            self.context_budget = budget;
+            self.context_budget = Some(budget);
         }
     }
 }
@@ -336,7 +338,7 @@ impl Provider {
         &self,
         response: HttpResponse,
         turn: u64,
-        event_sender: &EventSender,
+        event_sender: &ApplicationEventSender,
     ) -> Result<(), ProviderError> {
         match &self.kind {
             ProviderKind::Llama(provider) => {

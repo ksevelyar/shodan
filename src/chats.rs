@@ -3,7 +3,7 @@ use std::collections::VecDeque;
 use tokio::time::Instant;
 
 use crate::{
-    application::Event,
+    application::ApplicationEvent,
     application::{Application, ApplicationError},
     providers,
     sessions::Message,
@@ -99,7 +99,8 @@ fn start_next_tool(application: &mut Application) {
             match tool.call(&call.arguments).await {
                 Ok(result) => result,
                 Err(error) => {
-                    let _ = event_sender.send(Event::RequestFailed { turn, error });
+                    let _ =
+                        event_sender.send(ApplicationEvent::McpToolRecordingFailed { turn, error });
                     return;
                 }
             }
@@ -108,7 +109,7 @@ fn start_next_tool(application: &mut Application) {
         } else {
             Err("Error: tool unavailable for selected system prompt".to_owned())
         };
-        let _ = event_sender.send(Event::ToolCompleted {
+        let _ = event_sender.send(ApplicationEvent::ToolResult {
             turn,
             call_id: call.id,
             result,
@@ -225,10 +226,10 @@ fn schedule_retry(
 
 pub(crate) fn apply_event(
     application: &mut Application,
-    event: Event,
+    event: ApplicationEvent,
 ) -> Result<(), ApplicationError> {
     match event {
-        Event::MessageDelta { turn, content }
+        ApplicationEvent::ModelTextDelta { turn, content }
             if turn == application.session.turn && application.response_started.is_some() =>
         {
             if let Some(Message::ModelResponse {
@@ -238,7 +239,7 @@ pub(crate) fn apply_event(
                 message.push_str(&content);
             }
         }
-        Event::ThinkingDelta { turn, content }
+        ApplicationEvent::ModelThinkingDelta { turn, content }
             if turn == application.session.turn && application.response_started.is_some() =>
         {
             let Some(Message::ModelResponse { thinking, .. }) =
@@ -248,7 +249,7 @@ pub(crate) fn apply_event(
             };
             thinking.push_str(&content);
         }
-        Event::ToolCallReceived { turn, call }
+        ApplicationEvent::ModelToolRequest { turn, call }
             if turn == application.session.turn && application.response_started.is_some() =>
         {
             let Some(Message::ModelResponse { tool_calls, .. }) =
@@ -258,12 +259,12 @@ pub(crate) fn apply_event(
             };
             tool_calls.push(call);
         }
-        Event::ProviderItemsReceived { turn, items }
+        ApplicationEvent::ModelItemsReceived { turn, items }
             if turn == application.session.turn && application.response_started.is_some() =>
         {
             application.session.set_provider_items(items);
         }
-        Event::ResponseEnded {
+        ApplicationEvent::ModelResponseCompleted {
             turn,
             prompt_tokens,
             completion_tokens,
@@ -280,14 +281,14 @@ pub(crate) fn apply_event(
                 cost,
             )?;
         }
-        Event::ToolCompleted {
+        ApplicationEvent::ToolResult {
             turn,
             call_id,
             result,
         } if turn == application.session.turn && application.response_started.is_some() => {
             complete_tool(application, call_id, result)?;
         }
-        Event::RetryScheduled {
+        ApplicationEvent::ModelRetryScheduled {
             turn,
             explanation,
             delay,
@@ -304,7 +305,7 @@ pub(crate) fn apply_event(
                 cost,
             )?;
         }
-        Event::RetryExhausted {
+        ApplicationEvent::ModelRetriesExhausted {
             turn,
             explanation,
             retries,
@@ -312,12 +313,12 @@ pub(crate) fn apply_event(
         } if turn == application.session.turn && application.response_started.is_some() => {
             handle_exhausted_retries(application, &explanation, retries, cost)?;
         }
-        Event::ProviderFailed { turn, error }
+        ApplicationEvent::ModelRequestFailed { turn, error }
             if turn == application.session.turn && application.response_started.is_some() =>
         {
             handle_provider_failure(application, error)?;
         }
-        Event::RequestFailed { turn, error }
+        ApplicationEvent::McpToolRecordingFailed { turn, error }
             if turn == application.session.turn && application.response_started.is_some() =>
         {
             handle_failed_request(application, error, None)?;

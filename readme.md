@@ -1,10 +1,10 @@
 # shdn [![CI](https://github.com/ksevelyar/shodan/actions/workflows/ci.yml/badge.svg)](https://github.com/ksevelyar/shodan/actions/workflows/ci.yml) [![crates.io](https://img.shields.io/crates/v/shdn.svg)](https://crates.io/crates/shdn)
 
+A console agent built around switchable system prompts.
+
 ![](doc/shodan-1.png)
 ![](doc/shodan-2.png)
 ![](doc/shodan-3.png)
-
-A console agent built around switchable system prompts.
 
 ## System prompts
 Each system prompt is a Markdown file in `~/.shodan/system-prompts`. For example, `code.md`:
