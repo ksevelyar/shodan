@@ -1,4 +1,6 @@
-use crate::features::support::{build_app_snapshot, build_test_app, read_bottom_line};
+use crate::features::support::{
+    build_app_snapshot, build_test_app, read_bottom_line, read_history,
+};
 use std::{path::Path, process::Stdio, time::Duration};
 
 use serde_json::{Value, json};
@@ -286,6 +288,49 @@ async fn user_sees_openrouter_authentication_error() {
         .expect("Shodan exits");
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("Missing Authentication header"));
+}
+
+#[tokio::test]
+async fn user_continues_after_openrouter_thinking() {
+    let (address, mut requests) = RecordedProvider::build_openrouter()
+        .with_response(include_str!("../fixtures/openrouter/greeting.txt"))
+        .with_response(include_str!("../fixtures/openrouter/greeting.txt"))
+        .start_paused()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_configuration(json!({
+            "default_provider": "openrouter",
+            "providers": {"openrouter": {
+                "address": address,
+                "api_key": "test-key",
+                "default_model": "z-ai/glm-5.3-flash",
+                "models": [{"name": "z-ai/glm-5.3-flash"}]
+            }}
+        }))
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path()).run();
+    application
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("z-ai/glm-5.3-flash"))
+        .await;
+    application.send_message("Say hello.");
+    let mut request = receive_request(&mut requests).await;
+    send_response(&mut request).await;
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("Hello!"))
+        .await;
+    application.send_message("Again");
+    let mut request = receive_request(&mut requests).await;
+    assert!(
+        request.body["input"]
+            .as_array()
+            .expect("the input is an array")
+            .iter()
+            .any(|item| item["type"] == "reasoning"
+                && item["content"][0]["type"] == "reasoning_text")
+    );
+    send_response(&mut request).await;
 }
 
 #[tokio::test]

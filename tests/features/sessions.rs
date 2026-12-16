@@ -155,8 +155,12 @@ async fn user_resumes_session() {
         messages[0]["content"],
         super::support::ASTEROIDS_PLAN_PROMPT
     );
+    let assistant_message = messages
+        .iter()
+        .find(|item| item["type"] == "message" && item["role"] == "assistant")
+        .expect("the assistant message is present");
     assert_eq!(
-        messages[1]["content"],
+        assistant_message["content"][0]["text"],
         saved_response["response"]["content"]
     );
     assert_eq!(

@@ -58,7 +58,7 @@ pub(super) struct PartialResponse {
 }
 
 #[derive(Serialize, Deserialize)]
-pub(super) struct ResponseStatistics {
+pub(crate) struct ResponseStatistics {
     pub prompt_tokens: u64,
     pub cached_tokens: u64,
     pub completion_tokens: u64,

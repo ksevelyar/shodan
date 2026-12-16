@@ -25,9 +25,6 @@ pub(super) trait ResponsesProvider {
         error: ProviderError,
     ) -> ProviderError;
     fn get_cost(&self, cost: Option<f64>) -> Option<f64>;
-    fn retains_provider_items(&self) -> bool {
-        true
-    }
     fn classify_incomplete_stream(&self) -> ProviderError {
         ProviderError::RecoverableRequest {
             message: format!("{} response stream ended before completion", self.name()),
@@ -36,20 +33,36 @@ pub(super) trait ResponsesProvider {
     }
 }
 
-fn build_input(messages: &[Message], provider: &impl ResponsesProvider) -> (String, Vec<Value>) {
+fn build_input(
+    messages: &[Message],
+    provider_name: &str,
+    model_name: &str,
+) -> (String, Vec<Value>) {
     let mut instructions = String::new();
     let mut input = Vec::new();
+    let mut turn_provider = "";
+    let mut turn_model = "";
     for message in messages {
         match message {
             Message::System(content) => instructions.push_str(content),
-            Message::User(content) => input.push(json!({"role": "user", "content": content})),
+            Message::User {
+                content,
+                provider,
+                model,
+            } => {
+                turn_provider = provider;
+                turn_model = model;
+                input.push(json!({"role": "user", "content": content}));
+            }
             Message::ModelResponse {
                 provider_items,
                 content,
                 tool_calls,
                 ..
             } => {
-                if provider_items.is_empty() || !provider.retains_provider_items() {
+                if turn_provider == provider_name && turn_model == model_name {
+                    input.extend(provider_items.iter().cloned());
+                } else {
                     if !content.is_empty() {
                         input.push(
                             json!({"type": "message", "role": "assistant", "content": content}),
@@ -58,8 +71,6 @@ fn build_input(messages: &[Message], provider: &impl ResponsesProvider) -> (Stri
                     for call in tool_calls {
                         input.push(json!({"type": "function_call", "call_id": call.id, "name": call.name, "arguments": call.arguments}));
                     }
-                } else {
-                    input.extend(provider_items.iter().cloned());
                 }
             }
             Message::ToolResult { call_id, result } => {
@@ -307,7 +318,7 @@ async fn classify_error_response(
 }
 
 fn build_request(request: &super::ResponseRequest<'_>, provider: &impl ResponsesProvider) -> Value {
-    let (instructions, input) = build_input(request.messages, provider);
+    let (instructions, input) = build_input(request.messages, request.provider, request.model);
     let mut body = json!({"model": request.model, "instructions": instructions, "input": input,
             "tools": describe_response_tools(request.tools), "store": false, "stream": true});
     provider.configure_request(&mut body, request.thinking_level);
@@ -460,23 +471,13 @@ fn finish_response(
             })
         })
         .collect::<Result<Vec<_>, ProviderError>>()?;
-    for call in calls {
-        let _ = event_sender.send(ApplicationEvent::Provider(ProviderEvent::ToolRequest {
-            turn,
-            call,
-        }));
-    }
-    if provider.retains_provider_items() {
-        let _ = event_sender.send(ApplicationEvent::Provider(ProviderEvent::ItemsReceived {
-            turn,
-            items: response.output,
-        }));
-    }
     let usage_available = response.usage.is_some();
     let usage = response.usage.unwrap_or_default();
     let _ = event_sender.send(ApplicationEvent::Provider(
         ProviderEvent::ResponseCompleted {
             turn,
+            calls,
+            items: response.output,
             usage_available,
             cost: provider.get_cost(usage.cost),
             prompt_tokens: usage.input_tokens,

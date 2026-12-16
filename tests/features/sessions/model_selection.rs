@@ -199,7 +199,8 @@ async fn user_selects_model_from_another_provider() {
             .as_array()
             .expect("input is an array")
             .iter()
-            .all(|item| item["type"] != "reasoning")
+            .all(|item| item["type"] != "reasoning"
+                || item["encrypted_content"].as_str().is_none_or(str::is_empty))
     );
     crate::features::support::send_response(&mut request).await;
 }

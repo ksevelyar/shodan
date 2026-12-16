@@ -44,6 +44,47 @@ async fn user_connects_to_configured_server() {
 }
 
 #[tokio::test]
+async fn user_continues_after_llama_thinking() {
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!(
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
+        ))
+        .start_paused()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_llama(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--provider", "llama"])
+        .run();
+    application
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("inkling2-code"))
+        .await;
+    application.send_message("Say hello.");
+    let mut request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("Hello! How can I help you today?"))
+        .await;
+    application.send_message("Again");
+    let mut request = receive_request(&mut requests).await;
+    assert!(
+        request.body["input"]
+            .as_array()
+            .expect("the input is an array")
+            .iter()
+            .any(|item| item["type"] == "reasoning"
+                && item["content"][0]["type"] == "reasoning_text")
+    );
+    crate::features::support::send_response(&mut request).await;
+}
+
+#[tokio::test]
 async fn user_resumes_conversation_with_tool_result() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!("fixtures/llama/read_file/0001.response.txt"))

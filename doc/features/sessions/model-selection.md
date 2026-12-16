@@ -11,6 +11,7 @@
 * Model selection affects the next user message without changing a response in progress, including its tool calls.
 * User sees a new model selection while a response is in progress.
 * User retains the conversation when selecting another model or provider.
+* Selecting another model or provider retains the conversation but not earlier reasoning.
 * Resuming a session selects the last-used provider and model.
 * User sees an actionable error when the selected provider or model cannot be used.
 
@@ -50,7 +51,7 @@
 * User presses ctrl+3.
 * User sees llama and inkling2-code in the status panel.
 * User sends a follow-up message.
-* Inkling receives the previous conversation and the follow-up message.
+* Inkling receives the previous conversation without the earlier reasoning.
 
 ### 6. User selects a model while a response is in progress
 

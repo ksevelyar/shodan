@@ -7,6 +7,7 @@
 * User sees OpenRouter errors with the provider's explanation when available.
 * Responses that end before completion or stop making progress for two minutes are retried. Keepalives do not count as response progress.
 * OpenRouter billing statistics show the actual charge returned by OpenRouter, not an estimate.
+* OpenRouter retains the context of earlier reasoning when the user continues a conversation with the same model.
 
 ## User scenarios
 
@@ -92,3 +93,9 @@
 * OpenRouter's response ends before it is complete.
 * User sees the failure and the scheduled retry.
 * Shodan retries the same request, and the user sees the successful response.
+
+### 13. User continues after OpenRouter thinking
+
+* User receives an OpenRouter response with thinking.
+* User sends a follow-up message to the same model.
+* OpenRouter receives the earlier reasoning context and responds to the follow-up.

@@ -1,6 +1,8 @@
 mod storage;
 
-use storage::{AbortOutcome, PartialResponse, ResponseStatistics, SessionRecord};
+use storage::{AbortOutcome, PartialResponse, SessionRecord};
+
+pub(crate) use storage::ResponseStatistics;
 
 use crate::{
     application::ApplicationError,
@@ -12,7 +14,11 @@ use crate::{
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Message {
     System(String),
-    User(String),
+    User {
+        content: String,
+        provider: String,
+        model: String,
+    },
     ModelResponse {
         content: String,
         thinking: String,
@@ -427,18 +433,6 @@ impl Session {
         }
     }
 
-    pub(crate) fn add_tool_request(&mut self, call: ToolCall) {
-        if let Some(Message::ModelResponse { tool_calls, .. }) = self.messages.last_mut() {
-            tool_calls.push(call);
-        }
-    }
-
-    pub(crate) fn set_provider_items(&mut self, items: Vec<serde_json::Value>) {
-        if let Some(Message::ModelResponse { provider_items, .. }) = self.messages.last_mut() {
-            *provider_items = items;
-        }
-    }
-
     fn append_model_message(&mut self) {
         self.messages.push(Message::ModelResponse {
             content: String::new(),
@@ -535,39 +529,25 @@ impl Session {
 
     pub(crate) fn complete_response(
         &mut self,
-        prompt_tokens: u64,
-        completion_tokens: u64,
-        cached_tokens: u64,
-        usage_available: bool,
-        response_time: Option<std::time::Duration>,
-        cost: Option<f64>,
+        calls: Vec<ToolCall>,
+        items: Vec<serde_json::Value>,
+        statistics: ResponseStatistics,
     ) -> Result<Option<Vec<ToolCall>>, ApplicationError> {
         if !matches!(self.messages.last(), Some(Message::ModelResponse { .. })) {
             return Ok(None);
         }
         let Some(Message::ModelResponse {
-            content,
-            thinking,
-            tool_calls,
-            provider_items,
+            content, thinking, ..
         }) = self.messages.pop()
         else {
             return Ok(None);
         };
-        let calls = tool_calls.clone();
         let record = SessionRecord::Response {
             content,
             thinking,
-            tool_calls,
-            provider_items,
-            statistics: ResponseStatistics {
-                prompt_tokens,
-                completion_tokens,
-                cached_tokens,
-                usage_available,
-                response_time,
-                cost: cost.filter(|value| value.is_finite() && *value >= 0.0),
-            },
+            tool_calls: calls.clone(),
+            provider_items: items,
+            statistics,
         };
         self.save(&record)?;
         self.replay(record);
@@ -591,8 +571,16 @@ impl Session {
                 self.prompt.mcp_servers = mcp_servers;
                 self.messages.push(Message::System(content));
             }
-            SessionRecord::UserMessage { content, .. } => {
-                self.messages.push(Message::User(content));
+            SessionRecord::UserMessage {
+                content,
+                provider,
+                model,
+            } => {
+                self.messages.push(Message::User {
+                    content,
+                    provider,
+                    model,
+                });
                 self.request_start = self.messages.len();
             }
             SessionRecord::Response {
@@ -602,22 +590,7 @@ impl Session {
                 provider_items,
                 statistics,
             } => {
-                let current_request = self.messages.split_off(self.request_start);
-                self.messages
-                    .extend(current_request.into_iter().filter(|message| {
-                        !matches!(message, Message::InterruptedModelResponse { .. })
-                    }));
-                let has_tools = !tool_calls.is_empty();
-                self.record_response_statistics(&statistics, has_tools);
-                self.messages.push(Message::ModelResponse {
-                    content,
-                    thinking,
-                    tool_calls,
-                    provider_items,
-                });
-                if has_tools {
-                    self.request_start = self.messages.len();
-                }
+                self.replay_response(content, thinking, tool_calls, provider_items, &statistics);
             }
             SessionRecord::Retry {
                 partial_response,
@@ -671,6 +644,33 @@ impl Session {
             SessionRecord::ApplicationError { message } => {
                 self.messages.push(Message::ApplicationError(message));
             }
+        }
+    }
+
+    fn replay_response(
+        &mut self,
+        content: String,
+        thinking: String,
+        tool_calls: Vec<ToolCall>,
+        provider_items: Vec<serde_json::Value>,
+        statistics: &ResponseStatistics,
+    ) {
+        let current_request = self.messages.split_off(self.request_start);
+        self.messages.extend(
+            current_request
+                .into_iter()
+                .filter(|message| !matches!(message, Message::InterruptedModelResponse { .. })),
+        );
+        let has_tools = !tool_calls.is_empty();
+        self.record_response_statistics(statistics, has_tools);
+        self.messages.push(Message::ModelResponse {
+            content,
+            thinking,
+            tool_calls,
+            provider_items,
+        });
+        if has_tools {
+            self.request_start = self.messages.len();
         }
     }
 

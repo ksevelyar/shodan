@@ -7,7 +7,7 @@ use tokio::{sync::mpsc, time::Instant};
 use crate::{
     cli::{self, CommandLine},
     providers,
-    sessions::{Message, Session, SessionStart},
+    sessions::{Message, ResponseStatistics, Session, SessionStart},
     settings::{self, ApplicationSettings, Mode},
     tools::{self, ToolCall, ToolOutput},
     tui::{self, build_tui},
@@ -51,16 +51,10 @@ pub enum ProviderEvent {
         turn: u64,
         content: String,
     },
-    ToolRequest {
-        turn: u64,
-        call: ToolCall,
-    },
-    ItemsReceived {
-        turn: u64,
-        items: Vec<serde_json::Value>,
-    },
     ResponseCompleted {
         turn: u64,
+        calls: Vec<ToolCall>,
+        items: Vec<serde_json::Value>,
         prompt_tokens: u64,
         completion_tokens: u64,
         cached_tokens: u64,
@@ -109,8 +103,6 @@ impl ProviderEvent {
         match self {
             Self::TextDelta { turn, .. }
             | Self::ThinkingDelta { turn, .. }
-            | Self::ToolRequest { turn, .. }
-            | Self::ItemsReceived { turn, .. }
             | Self::ResponseCompleted { turn, .. }
             | Self::ToolResult { turn, .. }
             | Self::RequestFailed { turn, .. }
@@ -504,6 +496,7 @@ fn start_response(application: &mut Application, messages: Vec<Message>) {
         .as_ref()
         .expect("a response has an active turn");
     let provider = turn.provider.clone();
+    let provider_name = turn.provider.get_name();
     let selected_model = &turn.model;
     let session_identifier = application.session.get_identifier().to_owned();
     let mut available_tools = tools::describe_tools(&application.session.get_prompt().tools);
@@ -520,6 +513,7 @@ fn start_response(application: &mut Application, messages: Vec<Message>) {
     let retry_delays = application.retry_delays.clone();
     let request = tokio::spawn(async move {
         let request = providers::ResponseRequest {
+            provider: provider_name,
             model: &model,
             thinking_level,
             messages: &messages,
@@ -663,26 +657,18 @@ fn finish_model_retries<BackendType: Backend, EventSource>(
 fn complete_model_response<BackendType: Backend, EventSource>(
     application: &mut Application,
     tui: Option<&mut Tui<BackendType, EventSource>>,
-    prompt_tokens: u64,
-    completion_tokens: u64,
-    cached_tokens: u64,
-    usage_available: bool,
-    cost: Option<f64>,
+    calls: Vec<ToolCall>,
+    items: Vec<serde_json::Value>,
+    statistics: ResponseStatistics,
 ) -> Result<(), ApplicationError> {
     let active_turn = application
         .active_turn
         .as_mut()
         .expect("the response belongs to an active turn");
     active_turn.request = None;
-    let response_time = Some(active_turn.started.elapsed());
-    let Some(calls) = application.session.complete_response(
-        prompt_tokens,
-        completion_tokens,
-        cached_tokens,
-        usage_available,
-        response_time,
-        cost,
-    )?
+    let Some(calls) = application
+        .session
+        .complete_response(calls, items, statistics)?
     else {
         return Ok(());
     };
@@ -888,13 +874,9 @@ where
         ProviderEvent::ThinkingDelta { content, .. } => {
             application.session.append_response_thinking(&content);
         }
-        ProviderEvent::ToolRequest { call, .. } => {
-            application.session.add_tool_request(call);
-        }
-        ProviderEvent::ItemsReceived { items, .. } => {
-            application.session.set_provider_items(items);
-        }
         ProviderEvent::ResponseCompleted {
+            calls,
+            items,
             prompt_tokens,
             completion_tokens,
             cached_tokens,
@@ -902,14 +884,25 @@ where
             cost,
             ..
         } => {
+            let response_time = application
+                .active_turn
+                .as_ref()
+                .expect("the response belongs to an active turn")
+                .started
+                .elapsed();
             complete_model_response(
                 application,
                 tui,
-                prompt_tokens,
-                completion_tokens,
-                cached_tokens,
-                usage_available,
-                cost,
+                calls,
+                items,
+                ResponseStatistics {
+                    prompt_tokens,
+                    completion_tokens,
+                    cached_tokens,
+                    usage_available,
+                    response_time: Some(response_time),
+                    cost: cost.filter(|value| value.is_finite() && *value >= 0.0),
+                },
             )?;
         }
         ProviderEvent::ToolResult {

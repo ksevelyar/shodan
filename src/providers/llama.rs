@@ -78,10 +78,6 @@ impl responses::ResponsesProvider for LlamaProvider {
         None
     }
 
-    fn retains_provider_items(&self) -> bool {
-        false
-    }
-
     fn classify_incomplete_stream(&self) -> ProviderError {
         ProviderError::NonRecoverableRequest {
             message: "response stream ended before completion".to_owned(),

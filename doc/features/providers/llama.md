@@ -10,6 +10,7 @@
 * User can select an unloaded model and send it a message when the router supports automatic loading.
 * User sees an actionable error when the selected model cannot be used.
 * User can resume a conversation after completed tool calls and continue using its results.
+* llama retains the context of earlier reasoning when the user continues a conversation with the same model.
 
 ## User scenarios
 
@@ -32,4 +33,10 @@
 * User asks the llama model to read a file and receives an answer.
 * User exits Shodan and resumes the session.
 * User asks about the file and receives an answer based on the earlier tool result.
+
+### 4. User continues after llama thinking
+
+* User receives a llama response with thinking.
+* User sends a follow-up message to the same model.
+* llama receives the earlier reasoning context and responds to the follow-up.
 
