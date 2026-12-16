@@ -6,8 +6,8 @@ use crate::settings::ThinkingLevel;
 pub(crate) fn get_default_definition() -> Value {
     json!({
         "address": "http://127.0.0.1:8080",
-        "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
-        "models": [{"name": "Inkling-2-Mini-UD-IQ3_XXS", "thinking_level": "low"}]
+        "default_model": "inkling2-code",
+        "models": [{"name": "inkling2-code", "thinking_level": "low"}]
     })
 }
 

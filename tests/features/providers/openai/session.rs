@@ -7,35 +7,6 @@ use super::super::super::support::{
 };
 
 #[tokio::test]
-async fn user_views_openai_context_usage_after_restoring_session_and_switching_model() {
-    let (address, _requests) = RecordedProvider::build_openai().start().await;
-    let home = tempfile::tempdir().expect("the test home can be created");
-    let session =
-        super::super::super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl");
-    super::super::super::support::build_app_snapshot(home.path())
-        .build_openai(&address)
-        .build_file(
-            session,
-            include_str!("../../fixtures/openai/session-openai-context-usage.jsonl"),
-        )
-        .write()
-        .expect("the application snapshot can be written");
-    let mut application = super::super::super::support::build_test_app(home.path())
-        .with_arguments(&["--session", "0"])
-        .run();
-    application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("↑46 ↓16 CH0% CX0%/272k"))
-        .await;
-    application.press_control_key(' ');
-    application
-        .wait_for_screen(|screen| {
-            let status = read_bottom_line(screen);
-            status.contains("CX0%/272k") && status.contains("gpt-6-luna")
-        })
-        .await;
-}
-
-#[tokio::test]
 async fn user_chats_with_default_openai_model() {
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(include_str!("../../fixtures/openai/chat.txt"))

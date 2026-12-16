@@ -16,51 +16,50 @@ use crate::{
 pub use crate::tui::{TerminalMode, Tui};
 
 pub enum ApplicationEvent {
-    UxMessageSubmitted(String),
-    UxResponseAbortRequested,
-    UxExitRequested,
-    UxInputEditRequested,
-    UxHandoffRequested,
-    UxLoginCancelRequested,
-    UxLoginInputSubmitted(String),
-    UxSessionStartRequested,
-    UxModelSwitchRequested,
-    UxModelSelected {
-        provider: String,
-        model: String,
-    },
-    UxPromptSelected {
-        name: String,
-    },
-    ModelContextResolved {
-        generation: u64,
+    Ux(UxEvent),
+    Provider(ProviderEvent),
+    Mcp(McpEvent),
+}
+
+pub enum UxEvent {
+    MessageSubmitted(String),
+    ResponseAbortRequested,
+    ExitRequested,
+    InputEditRequested,
+    HandoffRequested,
+    LoginCancelRequested,
+    LoginInputSubmitted(String),
+    SessionStartRequested,
+    ModelSwitchRequested,
+    ModelSelected { provider: String, model: String },
+    PromptSelected { name: String },
+}
+
+pub enum ProviderEvent {
+    ContextResolved {
+        selection: providers::ModelSelection,
         budget: u64,
     },
-    McpConnectionFinished {
-        attempt: uuid::Uuid,
-        result: Result<crate::mcp::Servers, ApplicationError>,
-    },
-    McpRecordingFailed(String),
-    ProviderLoginMessage(String),
-    ProviderLoginSucceeded,
-    ProviderLoginFailed(String),
-    ModelTextDelta {
+    LoginMessage(String),
+    LoginSucceeded,
+    LoginFailed(String),
+    TextDelta {
         turn: u64,
         content: String,
     },
-    ModelThinkingDelta {
+    ThinkingDelta {
         turn: u64,
         content: String,
     },
-    ModelToolRequest {
+    ToolRequest {
         turn: u64,
         call: ToolCall,
     },
-    ModelItemsReceived {
+    ItemsReceived {
         turn: u64,
         items: Vec<serde_json::Value>,
     },
-    ModelResponseCompleted {
+    ResponseCompleted {
         turn: u64,
         prompt_tokens: u64,
         completion_tokens: u64,
@@ -73,11 +72,11 @@ pub enum ApplicationEvent {
         call_id: String,
         result: Result<ToolOutput, String>,
     },
-    ModelRequestFailed {
+    RequestFailed {
         turn: u64,
         error: crate::providers::ProviderError,
     },
-    ModelRetryScheduled {
+    RetryScheduled {
         turn: u64,
         explanation: String,
         delay: Duration,
@@ -85,16 +84,42 @@ pub enum ApplicationEvent {
         retry_limit: usize,
         cost: Option<f64>,
     },
-    ModelRetriesExhausted {
+    RetriesExhausted {
         turn: u64,
         explanation: String,
         retries: usize,
         cost: Option<f64>,
     },
-    McpToolRecordingFailed {
+    ToolRecordingFailed {
         turn: u64,
         error: ApplicationError,
     },
+}
+
+pub enum McpEvent {
+    ConnectionFinished {
+        attempt: uuid::Uuid,
+        result: Result<crate::mcp::Servers, ApplicationError>,
+    },
+    RecordingFailed(String),
+}
+
+impl ProviderEvent {
+    fn turn(&self) -> Option<u64> {
+        match self {
+            Self::TextDelta { turn, .. }
+            | Self::ThinkingDelta { turn, .. }
+            | Self::ToolRequest { turn, .. }
+            | Self::ItemsReceived { turn, .. }
+            | Self::ResponseCompleted { turn, .. }
+            | Self::ToolResult { turn, .. }
+            | Self::RequestFailed { turn, .. }
+            | Self::RetryScheduled { turn, .. }
+            | Self::RetriesExhausted { turn, .. }
+            | Self::ToolRecordingFailed { turn, .. } => Some(*turn),
+            _ => None,
+        }
+    }
 }
 
 pub type ApplicationEvents = mpsc::UnboundedReceiver<ApplicationEvent>;
@@ -222,9 +247,7 @@ pub async fn build(
         mode: settings.mode,
         login: None,
     };
-    application
-        .providers
-        .refresh_context_budget(&application.session.selection, &application.event_sender);
+    refresh_context_budget(&mut application);
     Ok((application, application_events))
 }
 
@@ -313,17 +336,7 @@ where
             .expect("the application holds an event sender");
         apply_event::<BackendType, EventSource>(application, None, event).await?;
     }
-    application
-        .event_sender
-        .send(ApplicationEvent::UxMessageSubmitted(prompt))
-        .expect("the application event receiver is available");
-    while application.active_turn.is_none() {
-        let event = application_events
-            .recv()
-            .await
-            .expect("the application holds an event sender");
-        apply_event::<BackendType, EventSource>(application, None, event).await?;
-    }
+    submit_message(application, prompt)?;
     let result =
         run_single_prompt_loop::<BackendType, EventSource>(application, application_events).await;
     if let Some(request) = application
@@ -408,6 +421,7 @@ where
         return Ok(());
     }
     if let Some(start) = application.session.start_session(prompt_name).await? {
+        refresh_context_budget(application);
         if application.record {
             application
                 .providers
@@ -553,32 +567,34 @@ fn start_next_tool(application: &mut Application) {
         .expect("a tool has an active turn")
         .id;
     let event_sender = application.event_sender.clone();
-    let allowed = application.session.get_prompt().tools.contains(&call.name);
+    let is_allowed = application.session.get_prompt().tools.contains(&call.name);
     let selected_tool = application
         .get_mcp_servers()
         .expect("an active response has connected MCP servers")
         .select_tool(&call.name);
     let tools = application.tools.clone();
     let request = tokio::spawn(async move {
-        let result = if let Some(tool) = selected_tool {
-            match tool.call(&call.arguments).await {
-                Ok(result) => result,
-                Err(error) => {
-                    let _ =
-                        event_sender.send(ApplicationEvent::McpToolRecordingFailed { turn, error });
-                    return;
-                }
-            }
-        } else if allowed {
-            tools.execute(&call.name, &call.arguments).await
-        } else {
-            Err("Error: tool unavailable for selected system prompt".to_owned())
+        let outcome = match selected_tool {
+            Some(tool) => tool.call(&call.arguments).await,
+            None if is_allowed => Ok(tools.execute(&call.name, &call.arguments).await),
+            None => Ok(Err(
+                "Error: tool unavailable for selected system prompt".to_owned()
+            )),
         };
-        let _ = event_sender.send(ApplicationEvent::ToolResult {
+        let result = match outcome {
+            Ok(result) => result,
+            Err(error) => {
+                let _ = event_sender.send(ApplicationEvent::Provider(
+                    ProviderEvent::ToolRecordingFailed { turn, error },
+                ));
+                return;
+            }
+        };
+        let _ = event_sender.send(ApplicationEvent::Provider(ProviderEvent::ToolResult {
             turn,
             call_id: call.id,
             result,
-        });
+        }));
     });
     application
         .active_turn
@@ -670,6 +686,11 @@ fn complete_model_response<BackendType: Backend, EventSource>(
     else {
         return Ok(());
     };
+    if application.session.take_context_budget_retry() {
+        application
+            .providers
+            .request_context_budget(&application.session.selection, &application.event_sender);
+    }
     if calls.is_empty() {
         complete_turn(application, tui);
         return Ok(());
@@ -728,11 +749,16 @@ fn finish_mcp_connection(
         .record_application_error(error.to_string())
 }
 
-fn select_model(application: &mut Application, selection: providers::ModelSelection) {
-    application.session.selection = selection;
+fn refresh_context_budget(application: &mut Application) {
+    application.session.reset_context_budget();
     application
         .providers
-        .refresh_context_budget(&application.session.selection, &application.event_sender);
+        .request_context_budget(&application.session.selection, &application.event_sender);
+}
+
+fn select_model(application: &mut Application, selection: providers::ModelSelection) {
+    application.session.selection = selection;
+    refresh_context_budget(application);
 }
 
 fn switch_model(application: &mut Application) {
@@ -775,83 +801,107 @@ where
     BackendType: Backend,
     BackendType::Error: Send + Sync + 'static,
 {
+    let exit = match event {
+        ApplicationEvent::Ux(event) => apply_ux_event(application, tui, event).await?,
+        ApplicationEvent::Provider(event) => {
+            apply_provider_event(application, tui, event)?;
+            false
+        }
+        ApplicationEvent::Mcp(event) => {
+            apply_mcp_event(application, event)?;
+            false
+        }
+    };
+    Ok(exit)
+}
+
+async fn apply_ux_event<BackendType, EventSource>(
+    application: &mut Application,
+    tui: Option<&mut Tui<BackendType, EventSource>>,
+    event: UxEvent,
+) -> Result<bool, ApplicationError>
+where
+    BackendType: Backend,
+    BackendType::Error: Send + Sync + 'static,
+{
     match event {
-        ApplicationEvent::UxMessageSubmitted(message) => {
-            submit_message(application, message)?;
-        }
-        ApplicationEvent::UxResponseAbortRequested => {
-            abort_response(application, tui)?;
-        }
-        ApplicationEvent::UxExitRequested => return Ok(true),
-        ApplicationEvent::UxSessionStartRequested if application.active_turn.is_none() => {
+        UxEvent::MessageSubmitted(message) => submit_message(application, message)?,
+        UxEvent::ResponseAbortRequested => abort_response(application, tui)?,
+        UxEvent::ExitRequested => return Ok(true),
+        UxEvent::SessionStartRequested if application.active_turn.is_none() => {
             let tui = tui.expect("selecting a session requires an interface");
             start_session(application, tui, None).await?;
         }
-        ApplicationEvent::UxPromptSelected { name } if application.active_turn.is_none() => {
+        UxEvent::PromptSelected { name } if application.active_turn.is_none() => {
             let tui = tui.expect("selecting a prompt requires an interface");
             start_session(application, tui, Some(&name)).await?;
         }
-        ApplicationEvent::UxLoginCancelRequested => {
+        UxEvent::LoginCancelRequested => {
             let tui = tui.expect("login requires an interface");
             finish_provider_login(application, tui);
         }
-        ApplicationEvent::UxLoginInputSubmitted(input) => {
-            submit_login_input(application, input);
-        }
-        ApplicationEvent::UxModelSwitchRequested => {
-            switch_model(application);
-        }
-        ApplicationEvent::UxModelSelected { provider, model } => {
+        UxEvent::LoginInputSubmitted(input) => submit_login_input(application, input),
+        UxEvent::ModelSwitchRequested => switch_model(application),
+        UxEvent::ModelSelected { provider, model } => {
             select_model(application, providers::ModelSelection { provider, model });
         }
-        ApplicationEvent::ProviderLoginMessage(message) if application.login.is_some() => {
+        _ => {}
+    }
+    Ok(false)
+}
+
+fn apply_provider_event<BackendType, EventSource>(
+    application: &mut Application,
+    tui: Option<&mut Tui<BackendType, EventSource>>,
+    event: ProviderEvent,
+) -> Result<(), ApplicationError>
+where
+    BackendType: Backend,
+    BackendType::Error: Send + Sync + 'static,
+{
+    if let Some(turn) = event.turn()
+        && !is_active_turn(application, turn)
+    {
+        return Ok(());
+    }
+    match event {
+        ProviderEvent::ContextResolved { selection, budget } => {
+            application
+                .session
+                .resolve_context_budget(&selection, budget);
+        }
+        ProviderEvent::LoginMessage(message) if application.login.is_some() => {
             let tui = tui.expect("login requires an interface");
             tui::show_login_message(tui, message);
         }
-        ApplicationEvent::ProviderLoginSucceeded if application.login.is_some() => {
+        ProviderEvent::LoginSucceeded if application.login.is_some() => {
             let tui = tui.expect("login requires an interface");
             finish_provider_login(application, tui);
         }
-        ApplicationEvent::ProviderLoginFailed(error) if application.login.is_some() => {
+        ProviderEvent::LoginFailed(error) if application.login.is_some() => {
             let tui = tui.expect("login requires an interface");
             fail_login(application, tui, error);
         }
-        ApplicationEvent::ModelContextResolved { generation, budget } => {
-            application
-                .providers
-                .update_context_budget(generation, budget);
-        }
-        ApplicationEvent::McpConnectionFinished { attempt, result } => {
-            finish_mcp_connection(application, attempt, result)?;
-        }
-        ApplicationEvent::McpRecordingFailed(message) => {
-            return Err(ApplicationError::Recording(message));
-        }
-
-        ApplicationEvent::ModelTextDelta { turn, content } if is_active_turn(application, turn) => {
+        ProviderEvent::TextDelta { content, .. } => {
             application.session.append_response_text(&content);
         }
-        ApplicationEvent::ModelThinkingDelta { turn, content }
-            if is_active_turn(application, turn) =>
-        {
+        ProviderEvent::ThinkingDelta { content, .. } => {
             application.session.append_response_thinking(&content);
         }
-        ApplicationEvent::ModelToolRequest { turn, call } if is_active_turn(application, turn) => {
+        ProviderEvent::ToolRequest { call, .. } => {
             application.session.add_tool_request(call);
         }
-        ApplicationEvent::ModelItemsReceived { turn, items }
-            if is_active_turn(application, turn) =>
-        {
+        ProviderEvent::ItemsReceived { items, .. } => {
             application.session.set_provider_items(items);
         }
-        ApplicationEvent::ModelResponseCompleted {
-            turn,
+        ProviderEvent::ResponseCompleted {
             prompt_tokens,
             completion_tokens,
             cached_tokens,
             usage_available,
             cost,
-        } if is_active_turn(application, turn) => {
+            ..
+        } => {
             complete_model_response(
                 application,
                 tui,
@@ -862,21 +912,22 @@ where
                 cost,
             )?;
         }
-        ApplicationEvent::ToolResult {
-            turn,
-            call_id,
-            result,
-        } if is_active_turn(application, turn) => {
+        ProviderEvent::ToolResult {
+            call_id, result, ..
+        } => {
             complete_tool_call(application, call_id, result)?;
         }
-        ApplicationEvent::ModelRetryScheduled {
-            turn,
+        ProviderEvent::RequestFailed { error, .. } => {
+            fail_model_request(application, tui, error)?;
+        }
+        ProviderEvent::RetryScheduled {
             explanation,
             delay,
             retry_number,
             retry_limit,
             cost,
-        } if is_active_turn(application, turn) => {
+            ..
+        } => {
             application.session.record_retry(
                 &explanation,
                 delay,
@@ -885,27 +936,32 @@ where
                 cost,
             )?;
         }
-        ApplicationEvent::ModelRetriesExhausted {
-            turn,
+        ProviderEvent::RetriesExhausted {
             explanation,
             retries,
             cost,
-        } if is_active_turn(application, turn) => {
+            ..
+        } => {
             finish_model_retries(application, tui, &explanation, retries, cost)?;
         }
-        ApplicationEvent::ModelRequestFailed { turn, error }
-            if is_active_turn(application, turn) =>
-        {
-            fail_model_request(application, tui, error)?;
-        }
-        ApplicationEvent::McpToolRecordingFailed { turn, error }
-            if is_active_turn(application, turn) =>
-        {
+        ProviderEvent::ToolRecordingFailed { error, .. } => {
             fail_turn(application, tui, error, None)?;
         }
         _ => {}
     }
-    Ok(false)
+    Ok(())
+}
+
+fn apply_mcp_event(application: &mut Application, event: McpEvent) -> Result<(), ApplicationError> {
+    match event {
+        McpEvent::ConnectionFinished { attempt, result } => {
+            finish_mcp_connection(application, attempt, result)?;
+        }
+        McpEvent::RecordingFailed(message) => {
+            return Err(ApplicationError::Recording(message));
+        }
+    }
+    Ok(())
 }
 
 async fn run_single_prompt_loop<BackendType, EventSource>(
@@ -997,8 +1053,10 @@ where
                     working_directory: &application.working_directory,
                     state_directory: &application.state_directory,
                     editor: application.editor.as_deref(),
-                }).await? {
-                    application.event_sender.send(event).expect("the application event receiver is available");
+                }).await?
+                    && apply_event(application, Some(tui), event).await?
+                {
+                    return Ok(());
                 }
             }
             () = tokio::time::sleep(Duration::from_millis(80)), if application.active_turn.is_some() || matches!(application.get_mcp_status(), tui::McpStatus::Connecting(_)) || tui::is_selection_dragging(tui) => {

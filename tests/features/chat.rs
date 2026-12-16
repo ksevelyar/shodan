@@ -359,7 +359,7 @@ async fn user_toggles_raw_model_responses() {
     let session = super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl");
     let messages = [
         serde_json::json!({"system_message": {"system_prompt_name": "blank", "content": "", "tools": [], "mcp_servers": []}}),
-        serde_json::json!({"user_message": {"content": "**Show code**", "provider": "llama", "model": "Inkling-2-Mini-UD-IQ3_XXS"}}),
+        serde_json::json!({"user_message": {"content": "**Show code**", "provider": "llama", "model": "inkling2-code"}}),
         serde_json::json!({"response": {
             "content": "```rust\nfn main() {}\n```\n\n| Name | Value |\n| --- | --- |\n| answer | 42 |",
             "thinking": "", "tool_calls": [], "provider_items": [],
@@ -713,10 +713,10 @@ async fn user_aborts_tool_call_response() {
             "providers": {
                 "llama": {
                     "address": server_address,
-                    "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                    "default_model": "inkling2-code",
                     "models": [
                         {
-                            "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                            "name": "inkling2-code",
                             "thinking_level": "low"
                         },
                         {
@@ -731,7 +731,7 @@ async fn user_aborts_tool_call_response() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(application_home.path()).run();
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("inkling2-code"))
         .await;
     application.press_control_key(' ');
     application
@@ -787,10 +787,10 @@ async fn user_watches_model_thinking() {
             "providers": {
                 "llama": {
                     "address": server_address,
-                    "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                    "default_model": "inkling2-code",
                     "models": [
                         {
-                            "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                            "name": "inkling2-code",
                             "thinking_level": "low"
                         },
                         {
@@ -805,7 +805,7 @@ async fn user_watches_model_thinking() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(application_home.path()).run();
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("inkling2-code"))
         .await;
     application.press_control_key(' ');
     application

@@ -251,10 +251,10 @@ async fn user_selects_provider_and_model() {
                 },
                 "llama": {
                     "address": address,
-                    "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                    "default_model": "inkling2-code",
                     "models": [
                         {
-                            "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                            "name": "inkling2-code",
                             "thinking_level": "low"
                         },
                         {

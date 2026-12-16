@@ -518,8 +518,8 @@ async fn user_reads_nonexistent_file() {
     build_app_snapshot(application_home.path())
         .build_configuration(
             serde_json::json!({"default_provider":"llama", "providers": {"llama": {
-                "address": address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [
-                    {"name":"Inkling-2-Mini-UD-IQ3_XXS", "thinking_level":"low"},
+                "address": address, "default_model": "inkling2-code", "models": [
+                    {"name":"inkling2-code", "thinking_level":"low"},
                     {"name":"Qwen3.8-27B-UD-IQ4_XS", "thinking_level":"low"}
                 ]
             }}}),
@@ -530,7 +530,7 @@ async fn user_reads_nonexistent_file() {
         .with_arguments(&["--tools", "read"])
         .run();
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("inkling2-code"))
         .await;
     application.press_control_key(' ');
     application

@@ -14,7 +14,7 @@ async fn user_starts_with_default_proxy() {
     std::fs::create_dir_all(&home_directory).expect("the home directory can be created");
     let mut application = build_test_app(&home_directory).run();
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("inkling2-code"))
         .await;
     let configuration: serde_json::Value = serde_json::from_slice(
         &std::fs::read(home_directory.join(".shodan/settings.json"))
@@ -54,10 +54,10 @@ async fn user_connects_to_local_server_while_openai_uses_proxy() {
         "providers": {
             "llama": {
                 "address": address,
-                "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                "default_model": "inkling2-code",
                 "models": [
                     {
-                        "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                        "name": "inkling2-code",
                         "thinking_level": "low"
                     }
                 ]
@@ -71,7 +71,7 @@ async fn user_connects_to_local_server_while_openai_uses_proxy() {
     .expect("the configuration can be written");
     let mut application = build_test_app(&home_directory).run();
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("inkling2-code"))
         .await;
     application.send_message("Hello");
     application
@@ -122,10 +122,10 @@ async fn user_connects_to_llama_through_proxy() {
         "providers": {
             "llama": {
                 "address": address,
-                "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                "default_model": "inkling2-code",
                 "models": [
                     {
-                        "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                        "name": "inkling2-code",
                         "thinking_level": "low"
                     }
                 ]
@@ -139,7 +139,7 @@ async fn user_connects_to_llama_through_proxy() {
     .expect("the configuration can be written");
     let mut application = build_test_app(&home_directory).run();
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("inkling2-code"))
         .await;
     application.send_message("Hello");
     application
@@ -166,10 +166,10 @@ fn create_openai_proxy_configuration(address: std::net::SocketAddr) -> serde_jso
         "providers": {
             "llama": {
                 "address": "http://127.0.0.1:8080",
-                "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                "default_model": "inkling2-code",
                 "models": [
                     {
-                        "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                        "name": "inkling2-code",
                         "thinking_level": "low"
                     }
                 ]
@@ -294,10 +294,10 @@ async fn user_connects_with_existing_configuration() {
         "providers": {
             "llama": {
                 "address": address,
-                "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                "default_model": "inkling2-code",
                 "models": [
                     {
-                        "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                        "name": "inkling2-code",
                         "thinking_level": "low"
                     }
                 ]
@@ -309,7 +309,7 @@ async fn user_connects_with_existing_configuration() {
     std::fs::write(&path, &configuration).expect("the configuration can be written");
     let mut application = build_test_app(&home_directory).run();
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("inkling2-code"))
         .await;
     application.send_message("Hello");
     application
@@ -343,10 +343,10 @@ fn user_starts_with_invalid_proxy_settings() {
             "providers": {
                 "llama": {
                     "address": "http://127.0.0.1:8080",
-                    "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                    "default_model": "inkling2-code",
                     "models": [
                         {
-                            "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                            "name": "inkling2-code",
                             "thinking_level": "low"
                         }
                     ]

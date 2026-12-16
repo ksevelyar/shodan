@@ -30,7 +30,7 @@
 
 ### 3. User cycles through configured models
 
-* User configures Inkling-2-Mini-UD-IQ3_XXS followed by Qwen3.8-27B-UD-IQ4_XS for llama.
+* User configures inkling2-code followed by Qwen3.8-27B-UD-IQ4_XS for llama.
 * User starts Shodan with Inkling selected and presses ctrl+space.
 * User sees Qwen in the status panel.
 * User sends a message and receives a response from Qwen.
@@ -45,10 +45,10 @@
 
 ### 5. User selects a model from another provider
 
-* User assigns `ctrl+1` to `gpt-6.1-terra` in OpenAI and `ctrl+3` to Inkling-2-Mini-UD-IQ3_XXS in llama.
+* User assigns `ctrl+1` to `gpt-6.1-terra` in OpenAI and `ctrl+3` to inkling2-code in llama.
 * User starts Shodan with `gpt-6.1-terra` selected and has a conversation.
 * User presses ctrl+3.
-* User sees llama and Inkling-2-Mini-UD-IQ3_XXS in the status panel.
+* User sees llama and inkling2-code in the status panel.
 * User sends a follow-up message.
 * Inkling receives the previous conversation and the follow-up message.
 

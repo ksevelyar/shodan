@@ -21,10 +21,10 @@ async fn user_connects_to_configured_server() {
             "providers": {
                 "llama": {
                     "address": address,
-                    "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                    "default_model": "inkling2-code",
                     "models": [
                         {
-                            "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                            "name": "inkling2-code",
                             "thinking_level": "low"
                         }
                     ]
@@ -36,7 +36,7 @@ async fn user_connects_to_configured_server() {
     let mut application = build_test_app(application_home.path()).run();
     application.send_message("Hello");
     let mut request = receive_request(&mut requests).await;
-    assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
+    assert_eq!(request.body["model"], "inkling2-code");
     crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Hello!"))
@@ -137,10 +137,10 @@ async fn user_aborts_running_command() {
             "providers": {
                 "llama": {
                     "address": address,
-                    "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                    "default_model": "inkling2-code",
                     "models": [
                         {
-                            "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                            "name": "inkling2-code",
                             "thinking_level": "low"
                         },
                         {
@@ -157,11 +157,11 @@ async fn user_aborts_running_command() {
         .with_arguments(&["--tools", "bash"])
         .run();
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("inkling2-code"))
         .await;
     application.send_message("Run the command sleep 30 using the bash tool.");
     let request = receive_request_or_error(&mut requests, &mut application).await;
-    assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
+    assert_eq!(request.body["model"], "inkling2-code");
     wait_for_tool_process_start("sleep 30").await;
     application.press_key(KeyCode::Esc);
     let interruption = "The tool call was interrupted. Side effects are unknown.";

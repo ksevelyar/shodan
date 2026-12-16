@@ -123,8 +123,8 @@ pub(crate) fn finish_turn<BackendType: Backend, EventSource>(
     if let Some(message) = tui.screen.input.take_queued_message() {
         tui.waiting = true;
         event_sender
-            .send(crate::application::ApplicationEvent::UxMessageSubmitted(
-                message,
+            .send(crate::application::ApplicationEvent::Ux(
+                crate::application::UxEvent::MessageSubmitted(message),
             ))
             .expect("the application event receiver is available");
         tui.screen.scroll_to_bottom();
@@ -269,7 +269,7 @@ pub(crate) async fn handle_input<BackendType: Backend, EventSource>(
 where
     BackendType::Error: Send + Sync + 'static,
 {
-    use crate::application::ApplicationEvent;
+    use crate::application::{ApplicationEvent, UxEvent};
 
     let status = if tui.waiting {
         SubmissionStatus::Responding
@@ -277,15 +277,15 @@ where
         status
     };
     match controls::handle_input(&mut tui.screen, input, messages, hotkeys, status) {
-        Some(event @ ApplicationEvent::UxMessageSubmitted(_)) => {
+        Some(event @ UxEvent::MessageSubmitted(_)) => {
             tui.waiting = true;
-            Ok(Some(event))
+            Ok(Some(ApplicationEvent::Ux(event)))
         }
-        Some(ApplicationEvent::UxInputEditRequested) => {
+        Some(UxEvent::InputEditRequested) => {
             edit_input(tui, settings.working_directory, settings.editor).await?;
             Ok(None)
         }
-        Some(ApplicationEvent::UxHandoffRequested) => {
+        Some(UxEvent::HandoffRequested) => {
             match crate::settings::read_handoff(settings.state_directory) {
                 Ok(request) => {
                     let request = request.trim_end();
@@ -299,7 +299,7 @@ where
             }
             Ok(None)
         }
-        event => Ok(event),
+        event => Ok(event.map(ApplicationEvent::Ux)),
     }
 }
 

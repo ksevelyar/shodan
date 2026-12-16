@@ -316,7 +316,6 @@ fn draw_conversation(
     let input_height = screen
         .input
         .get_height(frame.area().width, frame.area().height);
-    let statistics = &session.statistics;
     let scroll_from_bottom = &mut screen.scroll_from_bottom;
     let maximum_scroll = &mut screen.maximum_scroll;
     let panels = Layout::vertical([
@@ -386,11 +385,10 @@ fn draw_conversation(
         status::render(
             frame,
             areas[4],
-            statistics,
+            session,
             response_started,
             mcp_status,
             providers,
-            &session.selection,
         );
     }
     let viewport = screen.get_viewport();

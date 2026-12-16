@@ -173,10 +173,10 @@ async fn user_runs_command() {
             "providers": {
                 "llama": {
                     "address": address,
-                    "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                    "default_model": "inkling2-code",
                     "models": [
                         {
-                            "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                            "name": "inkling2-code",
                             "thinking_level": "low"
                         },
                         {
@@ -193,12 +193,12 @@ async fn user_runs_command() {
         .with_arguments(&["--tools", "bash"])
         .run();
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("inkling2-code"))
         .await;
     application
         .send_message("Run the command echo hello using the bash tool. Show the exact output.");
     let mut request = receive_request_or_error(&mut requests, &mut application).await;
-    assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
+    assert_eq!(request.body["model"], "inkling2-code");
     send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("$ echo hello"))
@@ -366,10 +366,10 @@ async fn user_is_informed_when_command_fails() {
             "providers": {
                 "llama": {
                     "address": address,
-                    "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                    "default_model": "inkling2-code",
                     "models": [
                         {
-                            "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                            "name": "inkling2-code",
                             "thinking_level": "low"
                         },
                         {
@@ -386,12 +386,12 @@ async fn user_is_informed_when_command_fails() {
         .with_arguments(&["--tools", "bash"])
         .run();
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("inkling2-code"))
         .await;
     application
         .send_message("Run the command exit 3 using the bash tool and report what happened.");
     let mut request = receive_request_or_error(&mut requests, &mut application).await;
-    assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
+    assert_eq!(request.body["model"], "inkling2-code");
     send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("$ exit 3"))

@@ -6,7 +6,7 @@ use tokio::time::{Duration, Instant, timeout_at};
 
 use super::ProviderError;
 use crate::{
-    application::{ApplicationEvent, ApplicationEventSender},
+    application::{ApplicationEvent, ApplicationEventSender, ProviderEvent},
     sessions::Message,
     tools::{ResultPart, ToolCall},
 };
@@ -384,10 +384,10 @@ pub(super) async fn stream_events(
         }
         match event {
             ResponseEvent::OutputTextDelta { delta } => {
-                let _ = event_sender.send(ApplicationEvent::ModelTextDelta {
+                let _ = event_sender.send(ApplicationEvent::Provider(ProviderEvent::TextDelta {
                     turn,
                     content: delta,
-                });
+                }));
             }
             ResponseEvent::ReasoningSummaryPartAdded => {
                 new_thinking_part = has_thinking;
@@ -402,8 +402,9 @@ pub(super) async fn stream_events(
                     };
                     has_thinking = true;
                     new_thinking_part = false;
-                    let _ =
-                        event_sender.send(ApplicationEvent::ModelThinkingDelta { turn, content });
+                    let _ = event_sender.send(ApplicationEvent::Provider(
+                        ProviderEvent::ThinkingDelta { turn, content },
+                    ));
                 }
             }
             ResponseEvent::Completed { response } => {
@@ -460,23 +461,28 @@ fn finish_response(
         })
         .collect::<Result<Vec<_>, ProviderError>>()?;
     for call in calls {
-        let _ = event_sender.send(ApplicationEvent::ModelToolRequest { turn, call });
+        let _ = event_sender.send(ApplicationEvent::Provider(ProviderEvent::ToolRequest {
+            turn,
+            call,
+        }));
     }
     if provider.retains_provider_items() {
-        let _ = event_sender.send(ApplicationEvent::ModelItemsReceived {
+        let _ = event_sender.send(ApplicationEvent::Provider(ProviderEvent::ItemsReceived {
             turn,
             items: response.output,
-        });
+        }));
     }
     let usage_available = response.usage.is_some();
     let usage = response.usage.unwrap_or_default();
-    let _ = event_sender.send(ApplicationEvent::ModelResponseCompleted {
-        turn,
-        usage_available,
-        cost: provider.get_cost(usage.cost),
-        prompt_tokens: usage.input_tokens,
-        completion_tokens: usage.output_tokens,
-        cached_tokens: usage.input_tokens_details.cached_tokens,
-    });
+    let _ = event_sender.send(ApplicationEvent::Provider(
+        ProviderEvent::ResponseCompleted {
+            turn,
+            usage_available,
+            cost: provider.get_cost(usage.cost),
+            prompt_tokens: usage.input_tokens,
+            completion_tokens: usage.output_tokens,
+            cached_tokens: usage.input_tokens_details.cached_tokens,
+        },
+    ));
     Ok(())
 }

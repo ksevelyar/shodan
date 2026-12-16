@@ -48,7 +48,7 @@ Submit a single prompt and print the response:
 
 ```sh
 shdn --system-prompt blank --tools read,grep --mcp blender \
-  --provider llama --model Inkling-2-Mini-UD-IQ3_XXS \
+  --provider llama --model inkling2-code \
   --prompt "find accidental complexity that is easy to remove and propose two ways to simplify it"
 ```
 

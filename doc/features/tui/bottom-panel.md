@@ -9,14 +9,7 @@
 * The accumulated session cost is displayed in dollars, rounded to three decimal places.
 
 ## User scenarios
-### 1. User views session statistics
-* User sends a message to `LFM3-Omni-2B-Q4_K_M` through llama.
-* User receives a response with 82 prompt tokens, 0 cached tokens, and 383 completion tokens.
-* User sees `↑82 ↓383 CH0%` on the left of the bottom panel.
-* User sees `llama LFM3-Omni-2B-Q4_K_M` on the right.
-
-### 2. User views response time
-* User opens the application and sees `↑0 ↓0 CH0%` at the left of the bottom panel.
+### 1. User views response time
 * User sends a message and sees an animated spinner and `0s` in the center.
 * After 5 seconds, user sees the spinner and `5s`.
 * User receives the response after 5.2 seconds and sees `⌛5s` in the center.
@@ -24,48 +17,23 @@
 * While the session total is less than one minute, user sees no session total.
 * After 1 minute and 12 seconds, user sees `1m`, the spinner, and `1m12s`.
 * User receives the response and sees `1m ⌛1m12s`.
-* User sees `↑164 ↓766 CH0%` on the left.
 
-### 3. User scrolls the conversation
+### 2. Bottom panel stays visible while scrolling
 * User receives a response longer than the conversation area.
 * User presses Page Up and sees an earlier part of the conversation.
 * The bottom panel remains visible with the same statistics.
 
-### 4. User views the thinking level
-
+### 3. User views the thinking level
 * User starts a session with Qwen3.8-27B-UD-IQ4_XS.
 * User sees `llama Qwen3.8-27B-UD-IQ4_XS low` on the right of the bottom panel.
 
-### 5. User restores session statistics
+### 4. User restores session statistics
+* User starts Shodan with Inkling unloaded on the llama server. Inkling's context budget is 65,536 tokens.
+* User has an existing session with a response reporting 51 prompt tokens, 32 cached input tokens, and 722 completion tokens.
+* User restores the session and sees the response time and `↑19 ↓722 CH63%`.
+* User sends a message and receives a response reporting 533 prompt tokens, including 47 cached input tokens, and 788 completion tokens.
+* User sees `↑505 ↓1k CH14% CX2%/65k`.
 
-* User has an existing session with a response reporting 82 prompt tokens and 383 completion tokens.
-* User restores the session and sees the response time and `↑82 ↓383 CH0%`.
-* User receives another response with 82 prompt tokens and 383 completion tokens.
-* User sees `↑164 ↓766 CH0%`.
-* User starts a new session and sees `↑0 ↓0 CH0%`.
-
-### 6. User views rounded cache hits
-
-* User sends a message to Qwen3.8-27B-UD-IQ4_XS.
-* User receives a response with 85 prompt tokens and 81 cached tokens.
-* User sees `CH95%` in the status panel.
-
-### 7. User views context usage
-
-* User asks Inkling to summarize the architecture documentation.
-* User receives a response with 1,410 input tokens and 272 output tokens. Inkling's context budget is 65,536 tokens.
-* User sees `CX3%/65k` alongside the session statistics.
-* User asks Inkling to review the chat implementation against the architecture.
-* User receives a response with 4,646 input tokens and 512 output tokens, including 1,521 cached input tokens.
-* User sees `CX8%/65k` while the session token totals include both responses.
-
-### 8. User restores and switches models
-
-* User receives responses from an OpenAI model and sees `CX0%/272k`.
-* User restores the session and sees the same context usage.
-* User switches to another OpenAI model and sees its context budget.
-
-### 9. User chats without context metadata
-
+### 5. User chats without context metadata
 * User receives a response from a model whose context budget is unavailable.
 * User sees the session token statistics.

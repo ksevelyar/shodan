@@ -17,9 +17,9 @@ See this [example configuration](https://github.com/ksevelyar/idempotent-desktop
     },
     "llama": {
       "address": "http://127.0.0.1:8080",
-      "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+      "default_model": "inkling2-code",
       "models": [
-        { "name": "Inkling-2-Mini-UD-IQ3_XXS", "hotkey": "ctrl+3", "thinking_level": "low" }
+        { "name": "inkling2-code", "hotkey": "ctrl+3", "thinking_level": "low" }
       ]
     },
     "openrouter": {

@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 
 use super::ProviderError;
-use crate::application::{ApplicationEvent, ApplicationEventSender};
+use crate::application::{ApplicationEvent, ApplicationEventSender, ProviderEvent};
 
 #[derive(Deserialize, Serialize)]
 struct Credential {
@@ -711,7 +711,9 @@ pub(crate) async fn perform_login(
     if copied {
         message.push_str("\n│ The authorization URL was copied to your clipboard.");
     }
-    let _ = events.send(ApplicationEvent::ProviderLoginMessage(message));
+    let _ = events.send(ApplicationEvent::Provider(ProviderEvent::LoginMessage(
+        message,
+    )));
     let mut callback = callback;
     let mut server = Box::pin(std::future::IntoFuture::into_future(server));
     let authorization = loop {
@@ -724,7 +726,8 @@ pub(crate) async fn perform_login(
                 match parse_redirect(&redirect, &state, saved_client_identifier) {
                     Ok(authorization) => break authorization,
                     Err(LoginError::Recoverable(error)) => {
-                        let _ = events.send(ApplicationEvent::ProviderLoginMessage(error));
+                        let _ = events
+                            .send(ApplicationEvent::Provider(ProviderEvent::LoginMessage(error)));
                     }
                     Err(LoginError::NonRecoverable(error)) => return Err(error),
                 }

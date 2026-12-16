@@ -187,10 +187,19 @@ impl Statistics {
     }
 }
 
+#[derive(Default)]
+enum ContextBudget {
+    #[default]
+    Unresolved,
+    Resolved(u64),
+    Unavailable,
+}
+
 pub(crate) struct Session {
     pub selection: ModelSelection,
     pub messages: Vec<Message>,
     pub statistics: Statistics,
+    context_budget: ContextBudget,
     request_start: usize,
     prompt: SystemPrompt,
     system_prompts: SystemPrompts,
@@ -247,6 +256,7 @@ impl Session {
             selection,
             messages: Vec::new(),
             statistics: Statistics::default(),
+            context_budget: ContextBudget::default(),
             request_start: 0,
             prompt,
             system_prompts,
@@ -743,6 +753,33 @@ impl Session {
 
     pub(crate) fn get_prompt(&self) -> &SystemPrompt {
         &self.prompt
+    }
+
+    pub(crate) fn get_context_budget(&self) -> Option<u64> {
+        match self.context_budget {
+            ContextBudget::Resolved(budget) => Some(budget),
+            ContextBudget::Unresolved | ContextBudget::Unavailable => None,
+        }
+    }
+
+    pub(crate) fn reset_context_budget(&mut self) {
+        self.context_budget = ContextBudget::Unresolved;
+    }
+
+    pub(crate) fn resolve_context_budget(&mut self, selection: &ModelSelection, budget: u64) {
+        if &self.selection == selection {
+            self.context_budget = ContextBudget::Resolved(budget);
+        }
+    }
+
+    pub(crate) fn take_context_budget_retry(&mut self) -> bool {
+        match self.context_budget {
+            ContextBudget::Unresolved => {
+                self.context_budget = ContextBudget::Unavailable;
+                true
+            }
+            ContextBudget::Resolved(_) | ContextBudget::Unavailable => false,
+        }
     }
 
     fn get_last_response(&self) -> Option<String> {

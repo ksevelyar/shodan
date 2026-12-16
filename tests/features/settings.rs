@@ -105,10 +105,10 @@ async fn user_starts_with_existing_settings() {
         "providers": {
             "llama": {
                 "address": address,
-                "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                "default_model": "inkling2-code",
                 "models": [
                     {
-                        "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                        "name": "inkling2-code",
                         "thinking_level": "low"
                     }
                 ]
@@ -120,7 +120,7 @@ async fn user_starts_with_existing_settings() {
     std::fs::write(&path, &settings).expect("the settings can be written");
     let mut application = build_test_app(&home_directory).run();
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("inkling2-code"))
         .await;
     assert_eq!(
         std::fs::read_to_string(path).expect("the settings are readable"),
@@ -138,7 +138,7 @@ async fn user_starts_with_existing_shodan_directory() {
         .expect("the configuration directory can be created");
     let mut application = build_test_app(&home_directory).run();
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("inkling2-code"))
         .await;
     let configuration: serde_json::Value = serde_json::from_slice(
         &std::fs::read(configuration_directory.join("settings.json"))
@@ -148,7 +148,7 @@ async fn user_starts_with_existing_shodan_directory() {
     assert_eq!(configuration["default_provider"], "llama");
     assert_eq!(
         configuration["providers"]["llama"]["default_model"],
-        "Inkling-2-Mini-UD-IQ3_XXS"
+        "inkling2-code"
     );
     drop(application);
     std::fs::remove_dir_all(home_directory).expect("the home directory can be removed");
@@ -159,9 +159,7 @@ async fn user_starts_shodan_for_first_time() {
     let home = tempfile::tempdir().expect("the test home can be created");
     let mut application = build_test_app(home.path()).run();
     application
-        .wait_for_screen(|screen| {
-            read_bottom_line(screen).contains("llama Inkling-2-Mini-UD-IQ3_XXS low")
-        })
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("llama inkling2-code low"))
         .await;
     let path = application
         .get_home_directory()
@@ -176,11 +174,11 @@ async fn user_starts_shodan_for_first_time() {
     );
     assert_eq!(
         configuration["providers"]["llama"]["default_model"],
-        "Inkling-2-Mini-UD-IQ3_XXS"
+        "inkling2-code"
     );
     assert_eq!(
         configuration["providers"]["llama"]["models"],
-        serde_json::json!([{"name": "Inkling-2-Mini-UD-IQ3_XXS", "thinking_level": "low"}])
+        serde_json::json!([{"name": "inkling2-code", "thinking_level": "low"}])
     );
 }
 
@@ -199,10 +197,10 @@ async fn user_chats_with_inkling_at_its_configured_thinking_level() {
             "providers": {
                 "llama": {
                     "address": address,
-                    "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                    "default_model": "inkling2-code",
                     "models": [
                         {
-                            "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                            "name": "inkling2-code",
                             "thinking_level": "low"
                         }
                     ]
@@ -213,11 +211,11 @@ async fn user_chats_with_inkling_at_its_configured_thinking_level() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path()).run();
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("inkling2-code"))
         .await;
     application.send_message("Hello");
     let mut request = super::support::receive_request(&mut requests).await;
-    assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
+    assert_eq!(request.body["model"], "inkling2-code");
     assert_eq!(request.body["reasoning"]["effort"], "low");
     crate::features::support::send_response(&mut request).await;
     application

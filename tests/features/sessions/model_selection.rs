@@ -20,10 +20,10 @@ async fn user_cycles_through_configured_models() {
             "providers": {
                 "llama": {
                     "address": address,
-                    "default_model": "Inkling-2-Mini-UD-IQ3_XXS",
+                    "default_model": "inkling2-code",
                     "models": [
                         {
-                            "name": "Inkling-2-Mini-UD-IQ3_XXS",
+                            "name": "inkling2-code",
                             "thinking_level": "low"
                         },
                         {
@@ -38,7 +38,7 @@ async fn user_cycles_through_configured_models() {
         .expect("the application snapshot can be written");
     let mut application = build_test_app(application_home.path()).run();
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("inkling2-code"))
         .await;
     application.press_control_key(' ');
     application
@@ -53,7 +53,7 @@ async fn user_cycles_through_configured_models() {
         .await;
     application.press_control_key(' ');
     application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("Inkling-2-Mini-UD-IQ3_XXS"))
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("inkling2-code"))
         .await;
 }
 
@@ -69,8 +69,8 @@ async fn user_selects_model_by_hotkey() {
     build_app_snapshot(application_home.path())
         .build_configuration(serde_json::json!({
         "default_provider": "llama",
-        "providers": {"llama": {"address": address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [
-            {"name": "Inkling-2-Mini-UD-IQ3_XXS", "hotkey": "ctrl+1"},
+        "providers": {"llama": {"address": address, "default_model": "inkling2-code", "models": [
+            {"name": "inkling2-code", "hotkey": "ctrl+1"},
             {"name": "Qwen3.8-27B-UD-IQ4_XS", "hotkey": "ctrl+i"}
         ]}}
     }))
@@ -105,8 +105,8 @@ async fn user_cycles_models_while_response_is_in_progress() {
     build_app_snapshot(application_home.path())
         .build_configuration(serde_json::json!({
         "default_provider": "llama",
-        "providers": {"llama": {"address": address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [
-            {"name": "Inkling-2-Mini-UD-IQ3_XXS", "hotkey": "ctrl+1"},
+        "providers": {"llama": {"address": address, "default_model": "inkling2-code", "models": [
+            {"name": "inkling2-code", "hotkey": "ctrl+1"},
             {"name": "Qwen3.8-27B-UD-IQ4_XS", "hotkey": "ctrl+2"}
         ]}}
     }))
@@ -115,7 +115,7 @@ async fn user_cycles_models_while_response_is_in_progress() {
     let mut application = build_test_app(application_home.path()).run();
     application.send_message("Hello");
     let mut request = receive_request(&mut requests).await;
-    assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
+    assert_eq!(request.body["model"], "inkling2-code");
     application.press_control_key(' ');
     crate::features::support::send_response(&mut request).await;
     application
@@ -147,7 +147,7 @@ async fn user_selects_model_from_another_provider() {
         .build_configuration(serde_json::json!({
         "default_provider": "llama",
         "providers": {
-            "llama": {"address": llama_address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [{"name": "Inkling-2-Mini-UD-IQ3_XXS", "hotkey": "ctrl+3"}]},
+            "llama": {"address": llama_address, "default_model": "inkling2-code", "models": [{"name": "inkling2-code", "hotkey": "ctrl+3"}]},
             "openai": {"address": openai_address, "default_model": "gpt-6.1-terra", "models": [{"name": "gpt-6.1-terra", "hotkey": "ctrl+1"}]}
         }
     }))
@@ -180,13 +180,11 @@ async fn user_selects_model_from_another_provider() {
     crate::features::support::send_response(&mut request).await;
     application.press_control_key('3');
     application
-        .wait_for_screen(|screen| {
-            read_bottom_line(screen).contains("llama Inkling-2-Mini-UD-IQ3_XXS")
-        })
+        .wait_for_screen(|screen| read_bottom_line(screen).contains("llama inkling2-code"))
         .await;
     application.send_message("Back to llama");
     let mut request = receive_request(&mut llama_requests).await;
-    assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
+    assert_eq!(request.body["model"], "inkling2-code");
     assert!(request.body["input"].to_string().contains("Follow up"));
     assert!(request.body["input"].to_string().contains("Back to llama"));
     assert!(
@@ -224,8 +222,8 @@ async fn user_selects_model_while_response_is_in_progress() {
     build_app_snapshot(application_home.path())
         .build_configuration(serde_json::json!({
         "default_provider": "llama",
-        "providers": {"llama": {"address": address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [
-            {"name": "Inkling-2-Mini-UD-IQ3_XXS", "hotkey": "ctrl+1"},
+        "providers": {"llama": {"address": address, "default_model": "inkling2-code", "models": [
+            {"name": "inkling2-code", "hotkey": "ctrl+1"},
             {"name": "Qwen3.8-27B-UD-IQ4_XS", "hotkey": "ctrl+2"}
         ]}}
     }))
@@ -234,14 +232,14 @@ async fn user_selects_model_while_response_is_in_progress() {
     let mut application = build_test_app(application_home.path()).run();
     application.send_message("Read tests/features/fixtures/assets/workspace/project/greeting.txt using the read tool and show its exact contents.");
     let mut request = receive_request(&mut requests).await;
-    assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
+    assert_eq!(request.body["model"], "inkling2-code");
     application.press_control_key('2');
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Qwen3.8-27B-UD-IQ4_XS"))
         .await;
     crate::features::support::send_response(&mut request).await;
     let mut request = receive_request(&mut requests).await;
-    assert_eq!(request.body["model"], "Inkling-2-Mini-UD-IQ3_XXS");
+    assert_eq!(request.body["model"], "inkling2-code");
     crate::features::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
@@ -262,7 +260,7 @@ async fn user_resumes_session_after_sending_message_to_another_provider() {
         .build_configuration(json!({
             "default_provider": "llama",
             "providers": {
-                "llama": {"address": llama_address, "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [{"name": "Inkling-2-Mini-UD-IQ3_XXS", "hotkey": "ctrl+3"}]},
+                "llama": {"address": llama_address, "default_model": "inkling2-code", "models": [{"name": "inkling2-code", "hotkey": "ctrl+3"}]},
                 "openai": {"address": openai_address, "default_model": "gpt-6.1-terra", "models": [{"name": "gpt-6.1-terra", "hotkey": "ctrl+1"}]}
             }
         }))
@@ -287,7 +285,7 @@ fn create_configuration(default_provider: &str) -> (std::path::PathBuf, String) 
     let configuration = json!({
         "default_provider": default_provider,
         "providers": {
-            "llama": {"address": "http://127.0.0.1:8080", "default_model": "Inkling-2-Mini-UD-IQ3_XXS", "models": [{"name": "Inkling-2-Mini-UD-IQ3_XXS", "thinking_level": "low"}]},
+            "llama": {"address": "http://127.0.0.1:8080", "default_model": "inkling2-code", "models": [{"name": "inkling2-code", "thinking_level": "low"}]},
             "openai": {"default_model": "gpt-6.1-terra", "models": [{"name": "gpt-6.1-terra", "thinking_level": "high"}, {"name": "gpt-6-luna", "thinking_level": "max"}]}
         }
     }).to_string();

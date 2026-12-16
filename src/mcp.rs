@@ -89,9 +89,9 @@ impl Mcp {
                 sender.clone(),
             )
             .await;
-            let _ = sender.send(
-                crate::application::ApplicationEvent::McpConnectionFinished { attempt, result },
-            );
+            let _ = sender.send(crate::application::ApplicationEvent::Mcp(
+                crate::application::McpEvent::ConnectionFinished { attempt, result },
+            ));
         });
         self.state = State::Connecting {
             attempt,

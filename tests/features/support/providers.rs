@@ -9,7 +9,7 @@ use axum::{
 };
 use serde_json::{Value, json};
 use std::{
-    collections::VecDeque,
+    collections::{HashSet, VecDeque},
     ops::{Deref, DerefMut, Range},
     sync::{Arc, Mutex},
     time::Duration,
@@ -206,6 +206,7 @@ impl ProviderBuilder {
             requests: sender,
             responses: Arc::new(Mutex::new(self.responses)),
             failure: Arc::clone(&failure),
+            loaded_models: Arc::new(Mutex::new(HashSet::new())),
             paused,
         };
         let router = match self.kind {
@@ -250,6 +251,7 @@ struct ReplayState {
     requests: mpsc::Sender<CapturedRequest>,
     responses: Arc<Mutex<VecDeque<ResponsePlan>>>,
     failure: Arc<Mutex<Option<String>>>,
+    loaded_models: Arc<Mutex<HashSet<String>>>,
     paused: bool,
 }
 
@@ -291,12 +293,18 @@ impl Drop for ProviderHandle {
 }
 
 async fn replay_llama_metadata(
+    State(server): State<ReplayState>,
     axum::extract::Query(query): axum::extract::Query<std::collections::HashMap<String, String>>,
 ) -> (StatusCode, &'static str) {
-    if query
-        .get("model")
-        .is_some_and(|model| model == "Inkling-2-Mini-UD-IQ3_XXS")
-    {
+    let is_loaded = query.get("model").is_some_and(|model| {
+        model == "inkling2-code"
+            && server
+                .loaded_models
+                .lock()
+                .expect("the mock server state is not poisoned")
+                .contains(model)
+    });
+    if is_loaded {
         (
             StatusCode::OK,
             include_str!("../fixtures/llama/inkling-props.json"),
@@ -335,6 +343,13 @@ async fn replay_response(
             return reject_request(&server, format!("invalid model request JSON: {error}"));
         }
     };
+    if let Some(model) = body.get("model").and_then(Value::as_str) {
+        server
+            .loaded_models
+            .lock()
+            .expect("the mock server state is not poisoned")
+            .insert(model.to_owned());
+    }
     let plan = server
         .responses
         .lock()

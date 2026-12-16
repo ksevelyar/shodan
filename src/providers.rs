@@ -14,7 +14,7 @@ use std::{
 
 use futures_util::{Stream, StreamExt};
 
-use crate::application::{ApplicationEvent, ApplicationEventSender};
+use crate::application::{ApplicationEvent, ApplicationEventSender, ProviderEvent};
 
 #[derive(Debug)]
 pub enum ProviderError {
@@ -78,8 +78,8 @@ pub(crate) fn start_openai_login(
         )
         .await;
         let event = match result {
-            Ok(()) => ApplicationEvent::ProviderLoginSucceeded,
-            Err(error) => ApplicationEvent::ProviderLoginFailed(error.to_string()),
+            Ok(()) => ApplicationEvent::Provider(ProviderEvent::LoginSucceeded),
+            Err(error) => ApplicationEvent::Provider(ProviderEvent::LoginFailed(error.to_string())),
         };
         let _ = event_sender.send(event);
     });
@@ -144,24 +144,26 @@ pub(crate) async fn stream_response(
                 cost,
             }) => {
                 let Some(&delay) = retry_delays.get(retries) else {
-                    let _ = event_sender.send(ApplicationEvent::ModelRetriesExhausted {
-                        turn,
-                        explanation,
-                        retries,
-                        cost,
-                    });
+                    let _ = event_sender.send(ApplicationEvent::Provider(
+                        ProviderEvent::RetriesExhausted {
+                            turn,
+                            explanation,
+                            retries,
+                            cost,
+                        },
+                    ));
                     return;
                 };
                 retries += 1;
                 let deadline = tokio::time::Instant::now() + delay;
-                let event = ApplicationEvent::ModelRetryScheduled {
+                let event = ApplicationEvent::Provider(ProviderEvent::RetryScheduled {
                     turn,
                     explanation,
                     delay,
                     retry_number: retries,
                     retry_limit: retry_delays.len(),
                     cost,
-                };
+                });
                 if event_sender.send(event).is_err() {
                     return;
                 }
@@ -170,7 +172,11 @@ pub(crate) async fn stream_response(
             Err(
                 error @ (ProviderError::NonRecoverableRequest { .. } | ProviderError::Recording(_)),
             ) => {
-                let _ = event_sender.send(ApplicationEvent::ModelRequestFailed { turn, error });
+                let _ =
+                    event_sender.send(ApplicationEvent::Provider(ProviderEvent::RequestFailed {
+                        turn,
+                        error,
+                    }));
                 return;
             }
         }
@@ -248,16 +254,14 @@ pub(crate) struct ProviderConnection {
     provider_name: &'static str,
 }
 
-#[derive(Clone)]
-pub(crate) struct ModelSelection {
+#[derive(Clone, PartialEq, Eq)]
+pub struct ModelSelection {
     pub provider: String,
     pub model: String,
 }
 
 pub(crate) struct Providers {
     configured: Vec<Provider>,
-    pub context_budget: Option<u64>,
-    context_budget_generation: u64,
 }
 
 impl Providers {
@@ -272,8 +276,6 @@ impl Providers {
             .map_err(|error| crate::application::ApplicationError::Provider(error.to_string()))?;
         Ok(Self {
             configured: providers,
-            context_budget: None,
-            context_budget_generation: 0,
         })
     }
 
@@ -314,29 +316,23 @@ impl Providers {
         }
     }
 
-    pub(crate) fn refresh_context_budget(
-        &mut self,
+    pub(crate) fn request_context_budget(
+        &self,
         selection: &ModelSelection,
         event_sender: &ApplicationEventSender,
     ) {
-        self.context_budget_generation = self.context_budget_generation.wrapping_add(1);
-        self.context_budget = None;
-        let generation = self.context_budget_generation;
         let provider = self.provider(selection).clone();
-        let model = selection.model.clone();
+        let selection = selection.clone();
         let event_sender = event_sender.clone();
         tokio::spawn(async move {
-            if let Some(budget) = fetch_model_context_budget(&provider, &model).await {
-                let _ = event_sender
-                    .send(ApplicationEvent::ModelContextResolved { generation, budget });
+            if let Some(budget) = provider.fetch_context_budget(&selection.model).await {
+                let _ =
+                    event_sender.send(ApplicationEvent::Provider(ProviderEvent::ContextResolved {
+                        selection,
+                        budget,
+                    }));
             }
         });
-    }
-
-    pub(crate) fn update_context_budget(&mut self, generation: u64, budget: u64) {
-        if generation == self.context_budget_generation {
-            self.context_budget = Some(budget);
-        }
     }
 }
 
@@ -354,23 +350,19 @@ enum ProviderKind {
     Openrouter(openrouter::OpenrouterProvider),
 }
 
-pub(crate) async fn fetch_model_context_budget(provider: &Provider, model: &str) -> Option<u64> {
-    match &provider.kind {
-        ProviderKind::Openai(_) => Some(openai::CONTEXT_BUDGET),
-        ProviderKind::Openrouter(openrouter) => {
-            openrouter
-                .fetch_context_budget(&provider.connection, model)
-                .await
-        }
-        ProviderKind::Llama(llama) => {
-            llama
-                .fetch_context_budget(&provider.connection, model)
-                .await
+impl Provider {
+    pub(crate) async fn fetch_context_budget(&self, model: &str) -> Option<u64> {
+        match &self.kind {
+            ProviderKind::Openai(_) => Some(openai::CONTEXT_BUDGET),
+            ProviderKind::Openrouter(openrouter) => {
+                openrouter
+                    .fetch_context_budget(&self.connection, model)
+                    .await
+            }
+            ProviderKind::Llama(llama) => llama.fetch_context_budget(&self.connection, model).await,
         }
     }
-}
 
-impl Provider {
     async fn prepare_request(
         &self,
         request: &ResponseRequest<'_>,

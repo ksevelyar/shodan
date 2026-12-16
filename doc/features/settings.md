@@ -18,15 +18,15 @@
 ### 1. User starts Shodan for the first time
 
 * User has no `~/.shodan` directory.
-* User starts Shodan with Inkling-2-Mini-UD-IQ3_XXS available on the llama router.
-* Shodan creates `~/.shodan/settings.json` with llama as the default provider and Inkling-2-Mini-UD-IQ3_XXS as its default and only model.
-* User sees `llama Inkling-2-Mini-UD-IQ3_XXS low` in the status panel.
+* User starts Shodan with inkling2-code available on the llama router.
+* Shodan creates `~/.shodan/settings.json` with llama as the default provider and inkling2-code as its default and only model.
+* User sees `llama inkling2-code low` in the status panel.
 
 ### 2. User starts with an existing Shodan directory
 
 * User has a `~/.shodan` directory without `settings.json`.
-* User starts Shodan with Inkling-2-Mini-UD-IQ3_XXS available on the llama router.
-* Shodan creates the default provider configuration and selects Inkling-2-Mini-UD-IQ3_XXS.
+* User starts Shodan with inkling2-code available on the llama router.
+* Shodan creates the default provider configuration and selects inkling2-code.
 
 ### 3. User starts with existing settings
 
@@ -59,7 +59,7 @@
 
 ### 8. User chats with Inkling at its configured thinking level
 
-* User starts Shodan with Inkling-2-Mini-UD-IQ3_XXS configured at thinking level `low`.
+* User starts Shodan with inkling2-code configured at thinking level `low`.
 * User sends a message.
 * The model receives the request with thinking level `low` and responds.
 

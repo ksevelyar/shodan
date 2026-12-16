@@ -9,19 +9,19 @@ use unicode_width::UnicodeWidthStr;
 use super::theme::Palette;
 use crate::{
     providers::{ModelSelection, Providers},
-    sessions::Statistics,
+    sessions::{Session, Statistics},
 };
 
 pub(super) fn render(
     frame: &mut Frame<'_>,
     area: Rect,
-    statistics: &Statistics,
+    session: &Session,
     response_started: Option<tokio::time::Instant>,
     mcp_status: super::McpStatus,
     providers: &Providers,
-    selection: &ModelSelection,
 ) {
-    let token_statistics = format_token_statistics(statistics, providers.context_budget);
+    let statistics = &session.statistics;
+    let token_statistics = format_token_statistics(statistics, session.get_context_budget());
     let status = match (response_started, mcp_status) {
         (Some(started), _) => format_spinner(statistics.total_response_time, started),
         (None, super::McpStatus::Connecting(started)) => {
@@ -30,7 +30,7 @@ pub(super) fn render(
         (None, super::McpStatus::Failed) => "Tab to reconnect".to_owned(),
         (None, super::McpStatus::Ready) => format_response_time(statistics),
     };
-    let model_selection = format_model_selection(providers, selection);
+    let model_selection = format_model_selection(providers, &session.selection);
 
     let center_width = u16::try_from(status.width())
         .unwrap_or(u16::MAX)
