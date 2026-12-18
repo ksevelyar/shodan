@@ -298,7 +298,7 @@ fn format_key(key: KeyCode, modifiers: KeyModifiers) -> String {
     name
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Hotkeys {
     configured: HashMap<Hotkey, Command>,
 }

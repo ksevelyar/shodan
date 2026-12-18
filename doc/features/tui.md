@@ -7,6 +7,7 @@
 * The status panel remains visible at the bottom while the user scrolls through conversation history.
 * Long conversation text remains readable across lines.
 * The conversation stays at the user's scroll position while new content arrives.
+* Model responses and tool calls continue when the terminal display is slow.
 * Ctrl-End moves to the bottom and follows new content.
 
 ## User scenarios

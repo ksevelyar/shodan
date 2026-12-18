@@ -6,18 +6,26 @@ use ratatui::{
     layout::{Position, Size},
 };
 use shdn::{application::run, tui::TerminalMode};
-use std::{convert::Infallible, io, time::Duration};
+use std::{
+    convert::Infallible,
+    io,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 use tokio::{
-    sync::{mpsc, watch},
+    sync::{mpsc, oneshot, watch},
     task::JoinHandle,
     time::timeout,
 };
 use tokio_stream::wrappers::UnboundedReceiverStream;
 
+type PendingDraw = (oneshot::Sender<()>, std::sync::mpsc::Receiver<()>);
+
 struct SharedTerminal {
     backend: TestBackend,
     frames: watch::Sender<Buffer>,
     size: watch::Receiver<Size>,
+    pending_draw: Arc<Mutex<Option<PendingDraw>>>,
 }
 
 impl Backend for SharedTerminal {
@@ -27,6 +35,15 @@ impl Backend for SharedTerminal {
     where
         Content: Iterator<Item = (u16, u16, &'a Cell)>,
     {
+        let pending = self
+            .pending_draw
+            .lock()
+            .expect("the draw control is available")
+            .take();
+        if let Some((started, resume)) = pending {
+            let _ = started.send(());
+            let _ = resume.recv();
+        }
         self.backend.draw(content)
     }
 
@@ -82,6 +99,25 @@ pub struct TestApplication {
     frames: watch::Receiver<Buffer>,
     task: JoinHandle<Result<(), shdn::application::ApplicationError>>,
     home_directory: std::path::PathBuf,
+    pending_draw: Arc<Mutex<Option<PendingDraw>>>,
+}
+
+pub struct PausedDraw {
+    started: oneshot::Receiver<()>,
+    resume: std::sync::mpsc::Sender<()>,
+}
+
+impl PausedDraw {
+    pub async fn wait_until_started(&mut self) {
+        timeout(Duration::from_secs(5), &mut self.started)
+            .await
+            .expect("the draw starts in time")
+            .expect("the draw starts");
+    }
+
+    pub fn resume(self) {
+        self.resume.send(()).expect("the draw is waiting");
+    }
 }
 
 pub struct TestApplicationBuilder {
@@ -155,10 +191,12 @@ impl TestApplicationBuilder {
         let backend = TestBackend::new(self.width, self.height);
         let (frames, receiver) = watch::channel(backend.buffer().clone());
         let (size_sender, size) = watch::channel(Size::new(self.width, self.height));
+        let pending_draw = Arc::new(Mutex::new(None));
         let backend = SharedTerminal {
             backend,
             frames,
             size,
+            pending_draw: pending_draw.clone(),
         };
         let (events, event_receiver) = mpsc::unbounded_channel();
         let terminal_events = UnboundedReceiverStream::new(event_receiver).inspect(move |event| {
@@ -176,11 +214,27 @@ impl TestApplicationBuilder {
             frames: receiver,
             task,
             home_directory,
+            pending_draw,
         }
     }
 }
 
 impl TestApplication {
+    pub fn pause_next_draw(&self) -> PausedDraw {
+        let (started, waiting) = oneshot::channel();
+        let (resume, resumed) = std::sync::mpsc::channel();
+        let mut pending = self
+            .pending_draw
+            .lock()
+            .expect("the draw control is available");
+        assert!(pending.is_none(), "only one draw is paused");
+        *pending = Some((started, resumed));
+        PausedDraw {
+            started: waiting,
+            resume,
+        }
+    }
+
     pub fn get_home_directory(&self) -> &std::path::Path {
         &self.home_directory
     }

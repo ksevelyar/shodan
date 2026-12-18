@@ -125,7 +125,7 @@ pub(crate) struct ResponseRequest<'a> {
     pub messages: &'a [crate::sessions::Message],
     pub tools: &'a [serde_json::Value],
     pub session_identifier: &'a str,
-    pub turn: u64,
+    pub id: u64,
 }
 
 pub(crate) async fn stream_response(
@@ -134,7 +134,7 @@ pub(crate) async fn stream_response(
     event_sender: &ApplicationEventSender,
     retry_delays: &[std::time::Duration],
 ) {
-    let turn = request.turn;
+    let turn = request.id;
     let mut retries = 0;
     loop {
         let result = request_response(provider, request, event_sender).await;
@@ -147,7 +147,7 @@ pub(crate) async fn stream_response(
                 let Some(&delay) = retry_delays.get(retries) else {
                     let _ = event_sender.send(ApplicationEvent::Provider(
                         ProviderEvent::RetriesExhausted {
-                            turn,
+                            id: turn,
                             explanation,
                             retries,
                             cost,
@@ -158,7 +158,7 @@ pub(crate) async fn stream_response(
                 retries += 1;
                 let deadline = tokio::time::Instant::now() + delay;
                 let event = ApplicationEvent::Provider(ProviderEvent::RetryScheduled {
-                    turn,
+                    id: turn,
                     explanation,
                     delay,
                     retry_number: retries,
@@ -175,7 +175,7 @@ pub(crate) async fn stream_response(
             ) => {
                 let _ =
                     event_sender.send(ApplicationEvent::Provider(ProviderEvent::RequestFailed {
-                        turn,
+                        id: turn,
                         error,
                     }));
                 return;
@@ -192,7 +192,7 @@ async fn request_response(
     let http_request = provider.prepare_request(request).await?;
     let http_response = provider.connection.send_request(http_request).await?;
     provider
-        .stream_events(http_response, request.turn, event_sender)
+        .stream_events(http_response, request.id, event_sender)
         .await
 }
 
@@ -295,19 +295,16 @@ impl Providers {
             .expect("selected model is configured")
     }
 
-    pub(crate) fn next_model(&self, selection: &ModelSelection) -> ModelSelection {
-        let provider = self.provider(selection);
-        let position = provider
-            .models
+    pub(crate) fn get_models(&self) -> Vec<ModelSelection> {
+        self.configured
             .iter()
-            .position(|model| model.name == selection.model)
-            .expect("selected model is configured");
-        ModelSelection {
-            provider: selection.provider.clone(),
-            model: provider.models[(position + 1) % provider.models.len()]
-                .name
-                .clone(),
-        }
+            .flat_map(|provider| {
+                provider.models.iter().map(|model| ModelSelection {
+                    provider: provider.get_name().to_owned(),
+                    model: model.name.clone(),
+                })
+            })
+            .collect()
     }
 
     pub(crate) fn set_recording_directory(&mut self, directory: PathBuf) {

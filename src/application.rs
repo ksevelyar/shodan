@@ -1,4 +1,9 @@
-use std::{error::Error, fmt, io, io::Write, time::Duration};
+use std::{
+    error::Error,
+    fmt,
+    io::{self, Write},
+    time::Duration,
+};
 
 use futures_util::Stream;
 use ratatui::backend::Backend;
@@ -7,13 +12,64 @@ use tokio::{sync::mpsc, time::Instant};
 use crate::{
     cli::{self, CommandLine},
     providers,
-    sessions::{Message, ResponseStatistics, Session, SessionStart},
+    sessions::{Message, ResponseStatistics, Session, SessionRecord, SessionStart},
     settings::{self, ApplicationSettings, Mode},
     tools::{self, ToolCall, ToolOutput},
-    tui::{self, build_tui},
+    tui::{self, TerminalMode},
 };
 
-pub use crate::tui::{TerminalMode, Tui};
+#[doc = "# Errors\nReturns an error if the application cannot run."]
+pub async fn run<BackendType, EventSource>(
+    arguments: impl IntoIterator<Item = String>,
+    create_terminal_resources: impl FnOnce() -> (BackendType, EventSource, TerminalMode),
+    mut output: impl Write,
+) -> Result<(), ApplicationError>
+where
+    BackendType: Backend + Send + 'static,
+    BackendType::Error: Send + Sync + 'static,
+    EventSource: Stream<Item = io::Result<crossterm::event::Event>> + Unpin + Send + 'static,
+{
+    let arguments = match cli::parse_command_line(arguments)? {
+        CommandLine::Help => {
+            writeln!(output, "{}", cli::format_help())
+                .map_err(|error| ApplicationError::Output(error.to_string()))?;
+            return Ok(());
+        }
+        CommandLine::Version => {
+            writeln!(output, "shdn {}", env!("CARGO_PKG_VERSION"))
+                .map_err(|error| ApplicationError::Output(error.to_string()))?;
+            return Ok(());
+        }
+        CommandLine::Run(arguments) => *arguments,
+    };
+    let settings = settings::load_application_settings(arguments)?;
+    let login = settings.login;
+    let (mut application, mut application_events) = build(settings).await?;
+    if !login {
+        connect_mcp_servers(&mut application);
+    }
+    match &application.mode {
+        Mode::Cli(prompt) => {
+            let prompt = prompt.clone();
+            run_single_prompt(
+                &mut application,
+                &mut application_events,
+                prompt,
+                &mut output,
+            )
+            .await
+        }
+        Mode::Tui => {
+            tui::run_interactive(
+                application,
+                application_events,
+                create_terminal_resources,
+                login,
+            )
+            .await
+        }
+    }
+}
 
 pub enum ApplicationEvent {
     Ux(UxEvent),
@@ -25,12 +81,9 @@ pub enum UxEvent {
     MessageSubmitted(String),
     ResponseAbortRequested,
     ExitRequested,
-    InputEditRequested,
-    HandoffRequested,
     LoginCancelRequested,
     LoginInputSubmitted(String),
     SessionStartRequested,
-    ModelSwitchRequested,
     ModelSelected { provider: String, model: String },
     PromptSelected { name: String },
 }
@@ -44,17 +97,17 @@ pub enum ProviderEvent {
     LoginSucceeded,
     LoginFailed(String),
     TextDelta {
-        turn: u64,
+        id: u64,
         content: String,
     },
     ThinkingDelta {
-        turn: u64,
+        id: u64,
         content: String,
     },
     ResponseCompleted {
-        turn: u64,
+        id: u64,
         calls: Vec<ToolCall>,
-        items: Vec<serde_json::Value>,
+        provider_output: Vec<serde_json::Value>,
         prompt_tokens: u64,
         completion_tokens: u64,
         cached_tokens: u64,
@@ -62,16 +115,16 @@ pub enum ProviderEvent {
         cost: Option<f64>,
     },
     ToolResult {
-        turn: u64,
+        id: u64,
         call_id: String,
         result: Result<ToolOutput, String>,
     },
     RequestFailed {
-        turn: u64,
+        id: u64,
         error: crate::providers::ProviderError,
     },
     RetryScheduled {
-        turn: u64,
+        id: u64,
         explanation: String,
         delay: Duration,
         retry_number: usize,
@@ -79,13 +132,13 @@ pub enum ProviderEvent {
         cost: Option<f64>,
     },
     RetriesExhausted {
-        turn: u64,
+        id: u64,
         explanation: String,
         retries: usize,
         cost: Option<f64>,
     },
     ToolRecordingFailed {
-        turn: u64,
+        id: u64,
         error: ApplicationError,
     },
 }
@@ -99,16 +152,16 @@ pub enum McpEvent {
 }
 
 impl ProviderEvent {
-    fn turn(&self) -> Option<u64> {
+    fn get_id(&self) -> Option<u64> {
         match self {
-            Self::TextDelta { turn, .. }
-            | Self::ThinkingDelta { turn, .. }
-            | Self::ResponseCompleted { turn, .. }
-            | Self::ToolResult { turn, .. }
-            | Self::RequestFailed { turn, .. }
-            | Self::RetryScheduled { turn, .. }
-            | Self::RetriesExhausted { turn, .. }
-            | Self::ToolRecordingFailed { turn, .. } => Some(*turn),
+            Self::TextDelta { id, .. }
+            | Self::ThinkingDelta { id, .. }
+            | Self::ResponseCompleted { id, .. }
+            | Self::ToolResult { id, .. }
+            | Self::RequestFailed { id, .. }
+            | Self::RetryScheduled { id, .. }
+            | Self::RetriesExhausted { id, .. }
+            | Self::ToolRecordingFailed { id, .. } => Some(*id),
             _ => None,
         }
     }
@@ -116,6 +169,48 @@ impl ProviderEvent {
 
 pub type ApplicationEvents = mpsc::UnboundedReceiver<ApplicationEvent>;
 pub(crate) type ApplicationEventSender = mpsc::UnboundedSender<ApplicationEvent>;
+
+#[derive(Clone, Copy)]
+pub(crate) enum McpStatus {
+    Ready,
+    Connecting(Instant),
+    Failed,
+}
+
+pub(crate) struct DisplayStatus {
+    pub prompt_name: String,
+    pub session_start: String,
+    pub tool_count: usize,
+    pub model: String,
+    pub statistics: crate::sessions::Statistics,
+    pub context_budget: Option<u64>,
+    pub response_started: Option<Instant>,
+    pub mcp: McpStatus,
+}
+
+pub(crate) enum Update {
+    Status(DisplayStatus),
+    MessageAdded(Message),
+    ResponseCompleted {
+        calls: Vec<ToolCall>,
+    },
+    Retry(String),
+    ResponseFailed(Option<String>),
+    ResponseAborted,
+    ResponseStarted,
+    TextAdded(String),
+    ThinkingAdded(String),
+    SessionStarted {
+        message: Message,
+        prefill: Option<String>,
+    },
+    TurnCompleted,
+    TurnStopped,
+    SubmissionRejected(String),
+    LoginMessage(String),
+    LoginFinished,
+    LoginFailed(String),
+}
 
 #[derive(Debug)]
 pub enum ApplicationError {
@@ -152,6 +247,7 @@ struct ActiveTurn {
     request: Option<tokio::task::JoinHandle<()>>,
     started: Instant,
     pending_tools: std::collections::VecDeque<ToolCall>,
+    active_tool_id: Option<String>,
 }
 
 pub struct Application {
@@ -162,16 +258,17 @@ pub struct Application {
     active_turn: Option<ActiveTurn>,
     pub(crate) event_sender: ApplicationEventSender,
     pub(crate) retry_delays: Vec<std::time::Duration>,
-    state_directory: std::path::PathBuf,
-    working_directory: std::path::PathBuf,
+    pub(crate) state_directory: std::path::PathBuf,
+    pub(crate) working_directory: std::path::PathBuf,
     pub(crate) mode: Mode,
     login: Option<providers::Login>,
+    updates: Vec<Update>,
     pub(crate) clipboard_command: Option<Vec<String>>,
-    editor: Option<String>,
+    pub(crate) editor: Option<String>,
     mcp: crate::mcp::Mcp,
     pub(crate) tools: crate::tools::Tools,
     record: bool,
-    resumed_session: bool,
+    pub(crate) resumed_session: bool,
 }
 
 impl Application {
@@ -179,11 +276,35 @@ impl Application {
         self.mcp.get_servers()
     }
 
-    pub(crate) fn get_mcp_status(&self) -> tui::McpStatus {
+    pub(crate) fn get_mcp_status(&self) -> McpStatus {
         match self.mcp.get_status() {
-            crate::mcp::Status::Ready => tui::McpStatus::Ready,
-            crate::mcp::Status::Connecting(started) => tui::McpStatus::Connecting(started),
-            crate::mcp::Status::Failed => tui::McpStatus::Failed,
+            crate::mcp::Status::Ready => McpStatus::Ready,
+            crate::mcp::Status::Connecting(started) => McpStatus::Connecting(started),
+            crate::mcp::Status::Failed => McpStatus::Failed,
+        }
+    }
+
+    pub(crate) fn get_display_status(&self) -> DisplayStatus {
+        let model = self.providers.model(&self.session.selection);
+        let thinking = model.thinking_level.map_or_else(String::new, |level| {
+            format!(" {}", level.as_provider_value())
+        });
+        DisplayStatus {
+            prompt_name: self.session.get_prompt().name.clone(),
+            session_start: self.session.get_start(),
+            tool_count: self.session.get_prompt().tools.len()
+                + self
+                    .get_mcp_servers()
+                    .map_or(0, crate::mcp::Servers::count_tools),
+            model: format!(
+                "{} {}{thinking}",
+                self.providers.provider(&self.session.selection).get_name(),
+                model.name
+            ),
+            statistics: self.session.statistics.clone(),
+            context_budget: self.session.get_context_budget(),
+            response_started: self.active_turn.as_ref().map(|turn| turn.started),
+            mcp: self.get_mcp_status(),
         }
     }
 }
@@ -238,9 +359,32 @@ pub async fn build(
         resumed_session,
         mode: settings.mode,
         login: None,
+        updates: Vec::new(),
     };
     refresh_context_budget(&mut application);
     Ok((application, application_events))
+}
+
+pub(crate) fn start_login(application: &mut Application) {
+    application.login = Some(providers::start_openai_login(
+        application
+            .providers
+            .provider(&application.session.selection),
+        &application.state_directory,
+        &application.event_sender,
+        application.clipboard_command.as_deref(),
+    ));
+}
+
+pub(crate) fn stop_interactive(application: &mut Application) {
+    if let Some(request) = application
+        .active_turn
+        .as_mut()
+        .and_then(|turn| turn.request.take())
+    {
+        request.abort();
+    }
+    application.login = None;
 }
 
 pub(crate) fn connect_mcp_servers(application: &mut Application) {
@@ -255,69 +399,12 @@ pub(crate) fn connect_mcp_servers(application: &mut Application) {
     );
 }
 
-#[doc = "# Errors\nReturns an error if the application cannot run."]
-pub async fn run<BackendType, EventSource>(
-    arguments: impl IntoIterator<Item = String>,
-    create_terminal_resources: impl FnOnce() -> (BackendType, EventSource, TerminalMode),
-    mut output: impl Write,
-) -> Result<(), ApplicationError>
-where
-    BackendType: Backend,
-    BackendType::Error: Send + Sync + 'static,
-    EventSource: Stream<Item = io::Result<crossterm::event::Event>> + Unpin,
-{
-    let arguments = match cli::parse_command_line(arguments)? {
-        CommandLine::Help => {
-            writeln!(output, "{}", cli::format_help())
-                .map_err(|error| ApplicationError::Output(error.to_string()))?;
-            return Ok(());
-        }
-        CommandLine::Version => {
-            writeln!(output, "shdn {}", env!("CARGO_PKG_VERSION"))
-                .map_err(|error| ApplicationError::Output(error.to_string()))?;
-            return Ok(());
-        }
-        CommandLine::Run(arguments) => *arguments,
-    };
-    let settings = settings::load_application_settings(arguments)?;
-    let login = settings.login;
-    let (mut application, mut application_events) = build(settings).await?;
-    if !login {
-        connect_mcp_servers(&mut application);
-    }
-    match &application.mode {
-        Mode::Cli(prompt) => {
-            let prompt = prompt.clone();
-            run_single_prompt::<BackendType, EventSource>(
-                &mut application,
-                &mut application_events,
-                prompt,
-                &mut output,
-            )
-            .await
-        }
-        Mode::Tui => {
-            run_interactive(
-                &mut application,
-                &mut application_events,
-                create_terminal_resources,
-                login,
-            )
-            .await
-        }
-    }
-}
-
-async fn run_single_prompt<BackendType, EventSource>(
+pub(crate) async fn run_single_prompt(
     application: &mut Application,
     application_events: &mut ApplicationEvents,
     prompt: String,
     output: &mut impl Write,
-) -> Result<(), ApplicationError>
-where
-    BackendType: Backend,
-    BackendType::Error: Send + Sync + 'static,
-{
+) -> Result<(), ApplicationError> {
     while matches!(
         application.mcp.get_status(),
         crate::mcp::Status::Connecting(_)
@@ -326,11 +413,10 @@ where
             .recv()
             .await
             .expect("the application holds an event sender");
-        apply_event::<BackendType, EventSource>(application, None, event).await?;
+        apply_event(application, event).await?;
     }
     submit_message(application, prompt)?;
-    let result =
-        run_single_prompt_loop::<BackendType, EventSource>(application, application_events).await;
+    let result = run_single_prompt_loop(application, application_events).await;
     if let Some(request) = application
         .active_turn
         .as_mut()
@@ -350,62 +436,45 @@ where
     Ok(())
 }
 
-async fn run_interactive<BackendType, EventSource>(
+pub(crate) async fn run_interactive_application(
     application: &mut Application,
-    application_events: &mut ApplicationEvents,
-    create_terminal_resources: impl FnOnce() -> (BackendType, EventSource, TerminalMode),
-    login: bool,
-) -> Result<(), ApplicationError>
-where
-    BackendType: Backend,
-    BackendType::Error: Send + Sync + 'static,
-    EventSource: Stream<Item = io::Result<crossterm::event::Event>> + Unpin,
-{
-    let (backend, events, terminal_mode) = create_terminal_resources();
-    let mut tui = build_tui(
-        backend,
-        events,
-        terminal_mode,
-        application.clipboard_command.clone(),
-    )?;
-    if application.resumed_session {
-        tui::scroll_to_bottom(&mut tui);
-    }
-    let result = async {
-        if login {
-            tui::start_login(&mut tui);
-            application.login = Some(providers::start_openai_login(
-                application
-                    .providers
-                    .provider(&application.session.selection),
-                &application.state_directory,
-                &application.event_sender,
-                application.clipboard_command.as_deref(),
-            ));
+    events: &mut ApplicationEvents,
+    updates: mpsc::UnboundedSender<Update>,
+) -> Result<(), ApplicationError> {
+    loop {
+        let event = events
+            .recv()
+            .await
+            .expect("the application holds an event sender");
+        let is_delta = matches!(
+            &event,
+            ApplicationEvent::Provider(
+                ProviderEvent::TextDelta { .. } | ProviderEvent::ThinkingDelta { .. }
+            )
+        );
+        let exit = apply_event(application, event).await?;
+        if !is_delta
+            && updates
+                .send(Update::Status(application.get_display_status()))
+                .is_err()
+        {
+            return Ok(());
         }
-        run_interactive_loop(application, &mut tui, application_events).await
+        for update in application.updates.drain(..) {
+            if updates.send(update).is_err() {
+                return Ok(());
+            }
+        }
+        if exit {
+            return Ok(());
+        }
     }
-    .await;
-    if let Some(request) = application
-        .active_turn
-        .as_mut()
-        .and_then(|turn| turn.request.take())
-    {
-        request.abort();
-    }
-    application.login = None;
-    let restoration = tui::restore_terminal(&mut tui);
-    result.and(restoration)
 }
 
-async fn start_session<BackendType: Backend, EventSource>(
+async fn start_session(
     application: &mut Application,
-    tui: &mut Tui<BackendType, EventSource>,
     prompt_name: Option<&str>,
-) -> Result<(), ApplicationError>
-where
-    BackendType::Error: Send + Sync + 'static,
-{
+) -> Result<(), ApplicationError> {
     let retry = matches!(application.mcp.get_status(), crate::mcp::Status::Failed)
         && prompt_name.is_none_or(|name| name == application.session.get_prompt().name);
     if retry {
@@ -434,26 +503,56 @@ where
                 last_response
             }
         };
-        tui::reset_view(tui, true);
-        if let Some(response) = last_response {
-            tui::prepend_text(tui, &response);
-        }
+        let message = match application
+            .session
+            .history
+            .first()
+            .expect("a session has a system message")
+        {
+            SessionRecord::SystemMessage { content, .. } => Message::System(content.clone()),
+            _ => unreachable!("a session starts with a system message"),
+        };
+        queue_update(
+            application,
+            Update::SessionStarted {
+                message,
+                prefill: last_response,
+            },
+        );
     }
     Ok(())
 }
 
-fn complete_turn<BackendType: Backend, EventSource>(
-    application: &mut Application,
-    tui: Option<&mut Tui<BackendType, EventSource>>,
-) {
-    application.active_turn = None;
-    if let Some(tui) = tui {
-        tui::finish_turn(
-            tui,
-            application.get_mcp_servers().is_some(),
-            &application.event_sender,
-        );
+fn queue_update(application: &mut Application, update: Update) {
+    if !matches!(application.mode, Mode::Cli(_)) {
+        application.updates.push(update);
     }
+}
+
+fn record_tool_result(
+    application: &mut Application,
+    call_id: String,
+    result: Result<ToolOutput, String>,
+) -> Result<(), ApplicationError> {
+    let result = result.map(Into::into);
+    let update = if matches!(application.mode, Mode::Cli(_)) {
+        None
+    } else {
+        Some(Update::MessageAdded(Message::ToolResult {
+            call_id: call_id.clone(),
+            result: result.clone(),
+        }))
+    };
+    application.session.record_tool_result(call_id, result)?;
+    if let Some(update) = update {
+        application.updates.push(update);
+    }
+    Ok(())
+}
+
+fn complete_turn(application: &mut Application) {
+    application.active_turn = None;
+    queue_update(application, Update::TurnCompleted);
 }
 
 fn is_active_turn(application: &Application, id: u64) -> bool {
@@ -469,7 +568,20 @@ fn submit_message(application: &mut Application, content: String) -> Result<(), 
             "MCP servers are not ready".to_owned(),
         ));
     }
+    let update = if matches!(application.mode, Mode::Cli(_)) {
+        None
+    } else {
+        Some(Update::MessageAdded(Message::User {
+            content: content.clone(),
+            provider: application.session.selection.provider.clone(),
+            model: application.session.selection.model.clone(),
+        }))
+    };
     let messages = application.session.prepare_user_request(content)?;
+    if let Some(update) = update {
+        application.updates.push(update);
+    }
+    queue_update(application, Update::ResponseStarted);
     let id = application.next_turn_id;
     application.next_turn_id = application.next_turn_id.wrapping_add(1);
     application.active_turn = Some(ActiveTurn {
@@ -485,6 +597,7 @@ fn submit_message(application: &mut Application, content: String) -> Result<(), 
         request: None,
         started: Instant::now(),
         pending_tools: std::collections::VecDeque::new(),
+        active_tool_id: None,
     });
     start_response(application, messages);
     Ok(())
@@ -519,7 +632,7 @@ fn start_response(application: &mut Application, messages: Vec<Message>) {
             messages: &messages,
             tools: &available_tools,
             session_identifier: &session_identifier,
-            turn,
+            id: turn,
         };
         providers::stream_response(&provider, &request, &event_sender, &retry_delays).await;
     });
@@ -530,20 +643,28 @@ fn start_response(application: &mut Application, messages: Vec<Message>) {
         .request = Some(request);
 }
 
-fn abort_response<BackendType: Backend, EventSource>(
-    application: &mut Application,
-    tui: Option<&mut Tui<BackendType, EventSource>>,
-) -> Result<(), ApplicationError> {
+fn abort_response(application: &mut Application) -> Result<(), ApplicationError> {
     let Some(turn) = application.active_turn.take() else {
         return Ok(());
     };
     if let Some(request) = turn.request {
         request.abort();
     }
-    application.session.mark_response_aborted()?;
-    if let Some(tui) = tui {
-        tui::restore_queued_input(tui);
+    if let Some(call_id) = turn.active_tool_id {
+        for call_id in
+            std::iter::once(call_id).chain(turn.pending_tools.into_iter().map(|call| call.id))
+        {
+            record_tool_result(
+                application,
+                call_id,
+                Err("The tool call was interrupted. Side effects are unknown.".to_owned()),
+            )?;
+        }
+    } else {
+        application.session.mark_response_aborted()?;
+        queue_update(application, Update::ResponseAborted);
     }
+    queue_update(application, Update::TurnStopped);
     Ok(())
 }
 
@@ -555,11 +676,12 @@ fn start_next_tool(application: &mut Application) {
         .pending_tools
         .pop_front()
         .expect("a pending tool is available");
-    let turn = application
+    let active_turn = application
         .active_turn
-        .as_ref()
-        .expect("a tool has an active turn")
-        .id;
+        .as_mut()
+        .expect("a tool has an active turn");
+    active_turn.active_tool_id = Some(call.id.clone());
+    let turn = active_turn.id;
     let event_sender = application.event_sender.clone();
     let is_allowed = application.session.get_prompt().tools.contains(&call.name);
     let selected_tool = application
@@ -579,13 +701,13 @@ fn start_next_tool(application: &mut Application) {
             Ok(result) => result,
             Err(error) => {
                 let _ = event_sender.send(ApplicationEvent::Provider(
-                    ProviderEvent::ToolRecordingFailed { turn, error },
+                    ProviderEvent::ToolRecordingFailed { id: turn, error },
                 ));
                 return;
             }
         };
         let _ = event_sender.send(ApplicationEvent::Provider(ProviderEvent::ToolResult {
-            turn,
+            id: turn,
             call_id: call.id,
             result,
         }));
@@ -597,29 +719,28 @@ fn start_next_tool(application: &mut Application) {
         .request = Some(request);
 }
 
-fn fail_turn<BackendType: Backend, EventSource>(
+fn fail_turn(
     application: &mut Application,
-    tui: Option<&mut Tui<BackendType, EventSource>>,
     error: ApplicationError,
     cost: Option<f64>,
 ) -> Result<(), ApplicationError> {
     application.active_turn = None;
     if matches!(error, ApplicationError::Recording(_)) || matches!(application.mode, Mode::Cli(_)) {
         application.session.fail_response(None, cost)?;
+        queue_update(application, Update::ResponseFailed(None));
         return Err(error);
     }
+    let message = format!("Request failed: {error}");
     application
         .session
-        .fail_response(Some(format!("Request failed: {error}")), cost)?;
-    if let Some(tui) = tui {
-        tui::restore_queued_input(tui);
-    }
+        .fail_response(Some(message.clone()), cost)?;
+    queue_update(application, Update::ResponseFailed(Some(message)));
+    queue_update(application, Update::TurnStopped);
     Ok(())
 }
 
-fn fail_model_request<BackendType: Backend, EventSource>(
+fn fail_model_request(
     application: &mut Application,
-    tui: Option<&mut Tui<BackendType, EventSource>>,
     error: providers::ProviderError,
 ) -> Result<(), ApplicationError> {
     let (error, cost) = match error {
@@ -631,12 +752,11 @@ fn fail_model_request<BackendType: Backend, EventSource>(
             (ApplicationError::Recording(message), None)
         }
     };
-    fail_turn(application, tui, error, cost)
+    fail_turn(application, error, cost)
 }
 
-fn finish_model_retries<BackendType: Backend, EventSource>(
+fn finish_model_retries(
     application: &mut Application,
-    tui: Option<&mut Tui<BackendType, EventSource>>,
     explanation: &str,
     retries: usize,
     cost: Option<f64>,
@@ -648,17 +768,15 @@ fn finish_model_retries<BackendType: Backend, EventSource>(
     if matches!(application.mode, Mode::Cli(_)) {
         return Err(ApplicationError::Provider(message));
     }
-    if let Some(tui) = tui {
-        tui::restore_queued_input(tui);
-    }
+    queue_update(application, Update::ResponseFailed(Some(message)));
+    queue_update(application, Update::TurnStopped);
     Ok(())
 }
 
-fn complete_model_response<BackendType: Backend, EventSource>(
+fn complete_model_response(
     application: &mut Application,
-    tui: Option<&mut Tui<BackendType, EventSource>>,
     calls: Vec<ToolCall>,
-    items: Vec<serde_json::Value>,
+    provider_output: Vec<serde_json::Value>,
     statistics: ResponseStatistics,
 ) -> Result<(), ApplicationError> {
     let active_turn = application
@@ -668,17 +786,22 @@ fn complete_model_response<BackendType: Backend, EventSource>(
     active_turn.request = None;
     let Some(calls) = application
         .session
-        .complete_response(calls, items, statistics)?
+        .complete_response(calls, provider_output, statistics)?
     else {
         return Ok(());
     };
+    if !matches!(application.mode, Mode::Cli(_)) {
+        application.updates.push(Update::ResponseCompleted {
+            calls: calls.clone(),
+        });
+    }
     if application.session.take_context_budget_retry() {
         application
             .providers
             .request_context_budget(&application.session.selection, &application.event_sender);
     }
     if calls.is_empty() {
-        complete_turn(application, tui);
+        complete_turn(application);
         return Ok(());
     }
     application
@@ -699,13 +822,23 @@ fn complete_tool_call(
         .active_turn
         .as_mut()
         .expect("the result belongs to an active turn");
+    if turn.active_tool_id.as_deref() != Some(&call_id) {
+        return Ok(());
+    }
     turn.request = None;
-    application.session.record_tool_result(call_id, result)?;
-    if !turn.pending_tools.is_empty() {
+    record_tool_result(application, call_id, result)?;
+    let turn = application
+        .active_turn
+        .as_mut()
+        .expect("the result belongs to an active turn");
+    turn.active_tool_id = None;
+    let has_pending_tools = !turn.pending_tools.is_empty();
+    if has_pending_tools {
         start_next_tool(application);
         return Ok(());
     }
     let messages = application.session.prepare_model_request();
+    queue_update(application, Update::ResponseStarted);
     start_response(application, messages);
     Ok(())
 }
@@ -730,9 +863,15 @@ fn finish_mcp_connection(
     if matches!(application.mode, Mode::Cli(_)) {
         return Err(error);
     }
+    let message = error.to_string();
     application
         .session
-        .record_application_error(error.to_string())
+        .record_application_error(message.clone())?;
+    queue_update(
+        application,
+        Update::MessageAdded(Message::ApplicationError(message)),
+    );
+    Ok(())
 }
 
 fn refresh_context_budget(application: &mut Application) {
@@ -747,50 +886,31 @@ fn select_model(application: &mut Application, selection: providers::ModelSelect
     refresh_context_budget(application);
 }
 
-fn switch_model(application: &mut Application) {
-    let selection = application
-        .providers
-        .next_model(&application.session.selection);
-    select_model(application, selection);
-}
-
 fn submit_login_input(application: &Application, input: String) {
     if let Some(login) = &application.login {
         login.submit_input(input);
     }
 }
 
-fn finish_provider_login<BackendType: Backend, EventSource>(
-    application: &mut Application,
-    tui: &mut Tui<BackendType, EventSource>,
-) {
+fn finish_provider_login(application: &mut Application) {
     application.login = None;
-    tui::finish_login(tui);
+    queue_update(application, Update::LoginFinished);
     connect_mcp_servers(application);
 }
 
-fn fail_login<BackendType: Backend, EventSource>(
-    application: &mut Application,
-    tui: &mut Tui<BackendType, EventSource>,
-    error: String,
-) {
+fn fail_login(application: &mut Application, error: String) {
     application.login = None;
-    tui::show_login_error(tui, error);
+    queue_update(application, Update::LoginFailed(error));
 }
 
-async fn apply_event<BackendType, EventSource>(
+async fn apply_event(
     application: &mut Application,
-    tui: Option<&mut Tui<BackendType, EventSource>>,
     event: ApplicationEvent,
-) -> Result<bool, ApplicationError>
-where
-    BackendType: Backend,
-    BackendType::Error: Send + Sync + 'static,
-{
+) -> Result<bool, ApplicationError> {
     let exit = match event {
-        ApplicationEvent::Ux(event) => apply_ux_event(application, tui, event).await?,
+        ApplicationEvent::Ux(event) => apply_ux_event(application, event).await?,
         ApplicationEvent::Provider(event) => {
-            apply_provider_event(application, tui, event)?;
+            apply_provider_event(application, event)?;
             false
         }
         ApplicationEvent::Mcp(event) => {
@@ -801,33 +921,27 @@ where
     Ok(exit)
 }
 
-async fn apply_ux_event<BackendType, EventSource>(
+async fn apply_ux_event(
     application: &mut Application,
-    tui: Option<&mut Tui<BackendType, EventSource>>,
     event: UxEvent,
-) -> Result<bool, ApplicationError>
-where
-    BackendType: Backend,
-    BackendType::Error: Send + Sync + 'static,
-{
+) -> Result<bool, ApplicationError> {
     match event {
+        UxEvent::MessageSubmitted(message) if application.get_mcp_servers().is_none() => {
+            queue_update(application, Update::SubmissionRejected(message));
+        }
         UxEvent::MessageSubmitted(message) => submit_message(application, message)?,
-        UxEvent::ResponseAbortRequested => abort_response(application, tui)?,
+        UxEvent::ResponseAbortRequested => abort_response(application)?,
         UxEvent::ExitRequested => return Ok(true),
         UxEvent::SessionStartRequested if application.active_turn.is_none() => {
-            let tui = tui.expect("selecting a session requires an interface");
-            start_session(application, tui, None).await?;
+            start_session(application, None).await?;
         }
         UxEvent::PromptSelected { name } if application.active_turn.is_none() => {
-            let tui = tui.expect("selecting a prompt requires an interface");
-            start_session(application, tui, Some(&name)).await?;
+            start_session(application, Some(&name)).await?;
         }
         UxEvent::LoginCancelRequested => {
-            let tui = tui.expect("login requires an interface");
-            finish_provider_login(application, tui);
+            finish_provider_login(application);
         }
         UxEvent::LoginInputSubmitted(input) => submit_login_input(application, input),
-        UxEvent::ModelSwitchRequested => switch_model(application),
         UxEvent::ModelSelected { provider, model } => {
             select_model(application, providers::ModelSelection { provider, model });
         }
@@ -836,16 +950,11 @@ where
     Ok(false)
 }
 
-fn apply_provider_event<BackendType, EventSource>(
+fn apply_provider_event(
     application: &mut Application,
-    tui: Option<&mut Tui<BackendType, EventSource>>,
     event: ProviderEvent,
-) -> Result<(), ApplicationError>
-where
-    BackendType: Backend,
-    BackendType::Error: Send + Sync + 'static,
-{
-    if let Some(turn) = event.turn()
+) -> Result<(), ApplicationError> {
+    if let Some(turn) = event.get_id()
         && !is_active_turn(application, turn)
     {
         return Ok(());
@@ -857,26 +966,25 @@ where
                 .resolve_context_budget(&selection, budget);
         }
         ProviderEvent::LoginMessage(message) if application.login.is_some() => {
-            let tui = tui.expect("login requires an interface");
-            tui::show_login_message(tui, message);
+            queue_update(application, Update::LoginMessage(message));
         }
         ProviderEvent::LoginSucceeded if application.login.is_some() => {
-            let tui = tui.expect("login requires an interface");
-            finish_provider_login(application, tui);
+            finish_provider_login(application);
         }
         ProviderEvent::LoginFailed(error) if application.login.is_some() => {
-            let tui = tui.expect("login requires an interface");
-            fail_login(application, tui, error);
+            fail_login(application, error);
         }
         ProviderEvent::TextDelta { content, .. } => {
             application.session.append_response_text(&content);
+            queue_update(application, Update::TextAdded(content));
         }
         ProviderEvent::ThinkingDelta { content, .. } => {
             application.session.append_response_thinking(&content);
+            queue_update(application, Update::ThinkingAdded(content));
         }
         ProviderEvent::ResponseCompleted {
             calls,
-            items,
+            provider_output,
             prompt_tokens,
             completion_tokens,
             cached_tokens,
@@ -892,9 +1000,8 @@ where
                 .elapsed();
             complete_model_response(
                 application,
-                tui,
                 calls,
-                items,
+                provider_output,
                 ResponseStatistics {
                     prompt_tokens,
                     completion_tokens,
@@ -911,7 +1018,7 @@ where
             complete_tool_call(application, call_id, result)?;
         }
         ProviderEvent::RequestFailed { error, .. } => {
-            fail_model_request(application, tui, error)?;
+            fail_model_request(application, error)?;
         }
         ProviderEvent::RetryScheduled {
             explanation,
@@ -921,13 +1028,13 @@ where
             cost,
             ..
         } => {
-            application.session.record_retry(
-                &explanation,
-                delay,
-                retry_number,
-                retry_limit,
-                cost,
-            )?;
+            let message = format!(
+                "Request failed: {explanation} Retrying in {} seconds (retry {retry_number} of {retry_limit}).",
+                delay.as_secs()
+            );
+            application.session.record_retry(message.clone(), cost)?;
+            queue_update(application, Update::Retry(message));
+            queue_update(application, Update::ResponseStarted);
         }
         ProviderEvent::RetriesExhausted {
             explanation,
@@ -935,10 +1042,10 @@ where
             cost,
             ..
         } => {
-            finish_model_retries(application, tui, &explanation, retries, cost)?;
+            finish_model_retries(application, &explanation, retries, cost)?;
         }
         ProviderEvent::ToolRecordingFailed { error, .. } => {
-            fail_turn(application, tui, error, None)?;
+            fail_turn(application, error, None)?;
         }
         _ => {}
     }
@@ -957,14 +1064,10 @@ fn apply_mcp_event(application: &mut Application, event: McpEvent) -> Result<(),
     Ok(())
 }
 
-async fn run_single_prompt_loop<BackendType, EventSource>(
+async fn run_single_prompt_loop(
     application: &mut Application,
     application_events: &mut ApplicationEvents,
-) -> Result<String, ApplicationError>
-where
-    BackendType: Backend,
-    BackendType::Error: Send + Sync + 'static,
-{
+) -> Result<String, ApplicationError> {
     while application.active_turn.is_some() {
         let request = application
             .active_turn
@@ -979,7 +1082,7 @@ where
             panic!("active request was cancelled unexpectedly: {error}");
         }
         while let Ok(event) = application_events.try_recv() {
-            apply_event::<BackendType, EventSource>(application, None, event).await?;
+            apply_event(application, event).await?;
             if application
                 .active_turn
                 .as_ref()
@@ -999,62 +1102,9 @@ where
             panic!("request ended without completing its work");
         }
     }
-    match application.session.messages.last() {
-        Some(Message::ModelResponse { content, .. }) => Ok(content.clone()),
-        _ => panic!("completed conversation has a final model response"),
-    }
-}
-
-async fn run_interactive_loop<BackendType, EventSource>(
-    application: &mut Application,
-    tui: &mut Tui<BackendType, EventSource>,
-    events: &mut ApplicationEvents,
-) -> Result<(), ApplicationError>
-where
-    BackendType: Backend,
-    BackendType::Error: Send + Sync + 'static,
-    EventSource: Stream<Item = io::Result<crossterm::event::Event>> + Unpin,
-{
-    loop {
-        tui::draw(
-            tui,
-            &application.session,
-            &application.providers,
-            application
-                .get_mcp_servers()
-                .map_or(0, crate::mcp::Servers::count_tools),
-            application.active_turn.as_ref().map(|turn| turn.started),
-            application.get_mcp_status(),
-            &application.hotkeys,
-        )?;
-        tokio::select! {
-            biased;
-            event = events.recv() => {
-                let event = event.expect("the application holds an event sender");
-                if apply_event(application, Some(tui), event).await? {
-                    return Ok(());
-                }
-            }
-            input = tui::wait_for_input(tui) => {
-                if let Some(event) = tui::handle_input(tui, input?, &application.session.messages, &application.hotkeys, if application.get_mcp_servers().is_none() {
-                    tui::SubmissionStatus::Unavailable
-                } else if application.active_turn.is_some() {
-                    tui::SubmissionStatus::Responding
-                } else {
-                    tui::SubmissionStatus::Ready
-                }, &tui::InputSettings {
-                    working_directory: &application.working_directory,
-                    state_directory: &application.state_directory,
-                    editor: application.editor.as_deref(),
-                }).await?
-                    && apply_event(application, Some(tui), event).await?
-                {
-                    return Ok(());
-                }
-            }
-            () = tokio::time::sleep(Duration::from_millis(80)), if application.active_turn.is_some() || matches!(application.get_mcp_status(), tui::McpStatus::Connecting(_)) || tui::is_selection_dragging(tui) => {
-                tui::advance_selection_scroll(tui);
-            }
-        }
-    }
+    Ok(application
+        .session
+        .get_final_response()
+        .expect("completed conversation has a final model response")
+        .to_owned())
 }

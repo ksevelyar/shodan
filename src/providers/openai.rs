@@ -704,7 +704,7 @@ pub(crate) async fn perform_login(
         &challenge,
         &nonce,
     )?;
-    let copied = crate::tui::copy_to_clipboard(&authorization_url, clipboard_command).await;
+    let copied = crate::clipboard::copy_to_clipboard(&authorization_url, clipboard_command).await;
     let mut message = format!(
         "{authorization_url}\n\n│ Complete sign-in on this machine, or paste the redirect URL below and press Enter."
     );

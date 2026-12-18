@@ -7,30 +7,23 @@ use ratatui::{
 use unicode_width::UnicodeWidthStr;
 
 use super::theme::Palette;
-use crate::{
-    providers::{ModelSelection, Providers},
-    sessions::{Session, Statistics},
-};
+use crate::sessions::Statistics;
 
 pub(super) fn render(
     frame: &mut Frame<'_>,
     area: Rect,
-    session: &Session,
-    response_started: Option<tokio::time::Instant>,
-    mcp_status: super::McpStatus,
-    providers: &Providers,
+    display: &crate::application::DisplayStatus,
 ) {
-    let statistics = &session.statistics;
-    let token_statistics = format_token_statistics(statistics, session.get_context_budget());
-    let status = match (response_started, mcp_status) {
+    let statistics = &display.statistics;
+    let token_statistics = format_token_statistics(statistics, display.context_budget);
+    let status = match (display.response_started, display.mcp) {
         (Some(started), _) => format_spinner(statistics.total_response_time, started),
-        (None, super::McpStatus::Connecting(started)) => {
+        (None, crate::application::McpStatus::Connecting(started)) => {
             format!("MCP {}", get_spinner_frame(started))
         }
-        (None, super::McpStatus::Failed) => "Tab to reconnect".to_owned(),
-        (None, super::McpStatus::Ready) => format_response_time(statistics),
+        (None, crate::application::McpStatus::Failed) => "Tab to reconnect".to_owned(),
+        (None, crate::application::McpStatus::Ready) => format_response_time(statistics),
     };
-    let model_selection = format_model_selection(providers, &session.selection);
 
     let center_width = u16::try_from(status.width())
         .unwrap_or(u16::MAX)
@@ -52,7 +45,10 @@ pub(super) fn render(
     );
     frame.render_widget(Paragraph::new(token_statistics), left);
     frame.render_widget(Paragraph::new(status), center);
-    frame.render_widget(Paragraph::new(model_selection).right_aligned(), right);
+    frame.render_widget(
+        Paragraph::new(display.model.as_str()).right_aligned(),
+        right,
+    );
 }
 
 fn format_token_statistics(statistics: &Statistics, context_budget: Option<u64>) -> String {
@@ -113,16 +109,6 @@ fn format_response_time(statistics: &Statistics) -> String {
         Some(duration) => format!("{total}⌛{}", format_duration(duration.as_secs())),
         None => total.trim_end().to_owned(),
     }
-}
-
-fn format_model_selection(providers: &Providers, selection: &ModelSelection) -> String {
-    let model = providers.model(selection);
-    let thinking_level = model.thinking_level.map_or_else(String::new, |level| {
-        format!(" {}", level.as_provider_value())
-    });
-    let provider = providers.provider(selection).get_name();
-
-    format!("{provider} {}{thinking_level}", model.name)
 }
 
 fn format_total_time(seconds: u64) -> String {

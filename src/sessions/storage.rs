@@ -4,75 +4,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-use serde::{Deserialize, Serialize};
-
-use super::{ToolCall, ToolResult};
-
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(super) enum SessionRecord {
-    SystemMessage {
-        system_prompt_name: String,
-        content: String,
-        tools: Vec<String>,
-        mcp_servers: Vec<String>,
-    },
-    UserMessage {
-        content: String,
-        provider: String,
-        model: String,
-    },
-    Response {
-        content: String,
-        thinking: String,
-        tool_calls: Vec<ToolCall>,
-        provider_items: Vec<serde_json::Value>,
-        statistics: ResponseStatistics,
-    },
-    Retry {
-        partial_response: Option<PartialResponse>,
-        error: String,
-        cost: Option<f64>,
-    },
-    Failure {
-        partial_response: Option<PartialResponse>,
-        error: Option<String>,
-        cost: Option<f64>,
-    },
-    ToolResult {
-        call_id: String,
-        result: Result<ToolResult, String>,
-    },
-    Abort {
-        outcome: AbortOutcome,
-    },
-    ApplicationError {
-        message: String,
-    },
-}
-
-#[derive(Serialize, Deserialize)]
-pub(super) struct PartialResponse {
-    pub content: String,
-    pub thinking: String,
-}
-
-#[derive(Serialize, Deserialize)]
-pub(crate) struct ResponseStatistics {
-    pub prompt_tokens: u64,
-    pub cached_tokens: u64,
-    pub completion_tokens: u64,
-    pub usage_available: bool,
-    pub response_time: Option<std::time::Duration>,
-    pub cost: Option<f64>,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(super) enum AbortOutcome {
-    Response { partial_response: PartialResponse },
-    Tools { interrupted_call_ids: Vec<String> },
-}
+use super::SessionRecord;
 
 pub(super) fn get_directory(state_directory: &Path, working_directory: &Path) -> PathBuf {
     let mut directory = state_directory.join("sessions");
@@ -177,6 +109,28 @@ pub(super) fn read_session(path: &Path) -> io::Result<Vec<SessionRecord>> {
             .set_len(complete_length as u64)?;
     }
     Ok(records)
+}
+
+pub(super) fn write_initial_session(
+    path: &Path,
+    history: &[SessionRecord],
+    user_message: &SessionRecord,
+) -> io::Result<()> {
+    let mut contents = Vec::new();
+    for record in history.iter().chain(std::iter::once(user_message)) {
+        serde_json::to_writer(&mut contents, record)?;
+        contents.push(b'\n');
+    }
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)?;
+    if let Err(error) = file.write_all(&contents) {
+        drop(file);
+        fs::remove_file(path)?;
+        return Err(error);
+    }
+    Ok(())
 }
 
 pub(super) fn write_session(path: &Path, record: &SessionRecord) -> io::Result<()> {

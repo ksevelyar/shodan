@@ -20,7 +20,7 @@ use super::{
     theme::Palette,
 };
 use crate::{
-    sessions::{Message, Session},
+    sessions::Message,
     settings::{ApplicationAction, Command, Hotkeys, InterfaceAction},
 };
 
@@ -39,6 +39,8 @@ pub(super) struct Screen {
     pub(super) maximum_help_scroll: usize,
     pub(super) login_messages: Vec<Message>,
     pub(super) login_active: bool,
+    pub(super) models: Vec<crate::providers::ModelSelection>,
+    pub(super) selected_model: Option<crate::providers::ModelSelection>,
     error: Option<String>,
     scroll_from_bottom: usize,
     maximum_scroll: usize,
@@ -59,6 +61,8 @@ impl Default for Screen {
             maximum_help_scroll: 0,
             login_messages: Vec::new(),
             login_active: false,
+            models: Vec::new(),
+            selected_model: None,
             error: None,
             scroll_from_bottom: usize::MAX,
             maximum_scroll: 0,
@@ -99,14 +103,12 @@ impl Screen {
         self.scroll_from_bottom = 0;
     }
 
-    pub(super) fn reset_view(&mut self, new_session: bool) {
+    pub(super) fn reset_view(&mut self) {
         self.selection = None;
-        if new_session {
-            self.expanded_reads.clear();
-            self.formatted_messages.clear();
-            self.raw_formatted_messages.clear();
-            self.scroll_from_bottom = usize::MAX;
-        }
+        self.expanded_reads.clear();
+        self.formatted_messages.clear();
+        self.raw_formatted_messages.clear();
+        self.scroll_from_bottom = usize::MAX;
     }
 
     pub(super) fn start_login(&mut self) {
@@ -225,8 +227,7 @@ pub(super) fn advance_selection_scroll(screen: &mut Screen) {
 fn draw_prompt_heading(
     frame: &mut Frame<'_>,
     heading: Rect,
-    session: &Session,
-    mcp_tool_count: usize,
+    status: &crate::application::DisplayStatus,
 ) {
     frame.render_widget(
         Paragraph::new("─".repeat(usize::from(heading.width)))
@@ -244,16 +245,12 @@ fn draw_prompt_heading(
         );
         let title_area = Rect::new(heading.x + 1, heading.y, heading.width - 2, heading.height);
         frame.render_widget(
-            Paragraph::new(format!(
-                "─ {} {} ",
-                session.get_prompt().name,
-                session.get_prompt().tools.len() + mcp_tool_count
-            ))
-            .style(Style::default().fg(Color::from(Palette::MutedGray))),
+            Paragraph::new(format!("─ {} {} ", status.prompt_name, status.tool_count))
+                .style(Style::default().fg(Color::from(Palette::MutedGray))),
             title_area,
         );
         frame.render_widget(
-            Paragraph::new(format!(" {} ─", session.get_start()))
+            Paragraph::new(format!(" {} ─", status.session_start))
                 .right_aligned()
                 .style(Style::default().fg(Color::from(Palette::MutedGray))),
             title_area,
@@ -264,13 +261,9 @@ fn draw_prompt_heading(
 pub(super) fn draw_screen(
     frame: &mut Frame<'_>,
     screen: &mut Screen,
-    session: &Session,
-    providers: &crate::providers::Providers,
-    mcp_tool_count: usize,
-    status: (Option<tokio::time::Instant>, super::McpStatus),
+    display: &super::Display,
     hotkeys: &Hotkeys,
 ) {
-    let (response_started, mcp_status) = status;
     if screen.area != frame.area() {
         screen.selection = None;
         screen.area = frame.area();
@@ -285,29 +278,13 @@ pub(super) fn draw_screen(
     );
     match screen.view {
         View::Conversation | View::ProviderLogin => {
-            draw_conversation(
-                frame,
-                screen,
-                session,
-                providers,
-                mcp_tool_count,
-                response_started,
-                mcp_status,
-            );
+            draw_conversation(frame, screen, display);
         }
         View::Help => draw_help(frame, screen, hotkeys),
     }
 }
 
-fn draw_conversation(
-    frame: &mut Frame<'_>,
-    screen: &mut Screen,
-    session: &Session,
-    providers: &crate::providers::Providers,
-    mcp_tool_count: usize,
-    response_started: Option<tokio::time::Instant>,
-    mcp_status: super::McpStatus,
-) {
+fn draw_conversation(frame: &mut Frame<'_>, screen: &mut Screen, display: &super::Display) {
     let formatted_messages = if screen.raw_responses {
         &mut screen.raw_formatted_messages
     } else {
@@ -324,7 +301,7 @@ fn draw_conversation(
         Constraint::Min(0),
     ])
     .split(frame.area());
-    draw_prompt_heading(frame, panels[0], session, mcp_tool_count);
+    draw_prompt_heading(frame, panels[0], &display.status);
     let areas = Layout::vertical([
         Constraint::Min(0),
         Constraint::Length(1),
@@ -342,7 +319,7 @@ fn draw_conversation(
     let messages = if matches!(screen.view, View::ProviderLogin) {
         &screen.login_messages
     } else {
-        &session.messages
+        &display.messages
     };
     formatted_messages.update(
         messages,
@@ -383,14 +360,7 @@ fn draw_conversation(
             areas[4],
         );
     } else {
-        status::render(
-            frame,
-            areas[4],
-            session,
-            response_started,
-            mcp_status,
-            providers,
-        );
+        status::render(frame, areas[4], &display.status);
     }
     let viewport = screen.get_viewport();
     draw_selection(

@@ -55,13 +55,13 @@ fn build_input(
                 input.push(json!({"role": "user", "content": content}));
             }
             Message::ModelResponse {
-                provider_items,
+                provider_output,
                 content,
                 tool_calls,
                 ..
             } => {
                 if turn_provider == provider_name && turn_model == model_name {
-                    input.extend(provider_items.iter().cloned());
+                    input.extend(provider_output.iter().cloned());
                 } else {
                     if !content.is_empty() {
                         input.push(
@@ -354,7 +354,7 @@ pub(super) fn prepare_request(
 pub(super) async fn stream_events(
     http_response: super::HttpResponse,
     provider: &impl ResponsesProvider,
-    turn: u64,
+    id: u64,
     event_sender: &ApplicationEventSender,
 ) -> Result<(), ProviderError> {
     let super::HttpResponse {
@@ -396,7 +396,7 @@ pub(super) async fn stream_events(
         match event {
             ResponseEvent::OutputTextDelta { delta } => {
                 let _ = event_sender.send(ApplicationEvent::Provider(ProviderEvent::TextDelta {
-                    turn,
+                    id,
                     content: delta,
                 }));
             }
@@ -414,12 +414,12 @@ pub(super) async fn stream_events(
                     has_thinking = true;
                     new_thinking_part = false;
                     let _ = event_sender.send(ApplicationEvent::Provider(
-                        ProviderEvent::ThinkingDelta { turn, content },
+                        ProviderEvent::ThinkingDelta { id, content },
                     ));
                 }
             }
             ResponseEvent::Completed { response } => {
-                return finish_response(response, turn, event_sender, provider);
+                return finish_response(response, id, event_sender, provider);
             }
             ResponseEvent::Failed { response } | ResponseEvent::Incomplete { response } => {
                 return Err(response.classify(provider));
@@ -445,7 +445,7 @@ pub(super) async fn stream_events(
 
 fn finish_response(
     response: CompletedResponse,
-    turn: u64,
+    id: u64,
     event_sender: &ApplicationEventSender,
     provider: &impl ResponsesProvider,
 ) -> Result<(), ProviderError> {
@@ -475,9 +475,9 @@ fn finish_response(
     let usage = response.usage.unwrap_or_default();
     let _ = event_sender.send(ApplicationEvent::Provider(
         ProviderEvent::ResponseCompleted {
-            turn,
+            id,
             calls,
-            items: response.output,
+            provider_output: response.output,
             usage_available,
             cost: provider.get_cost(usage.cost),
             prompt_tokens: usage.input_tokens,

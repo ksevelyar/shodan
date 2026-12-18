@@ -10,13 +10,19 @@ use crate::{
     settings::{ApplicationAction, Command, Hotkeys, InterfaceAction},
 };
 
+pub(super) enum InputAction {
+    Ux(UxEvent),
+    Edit,
+    Handoff,
+}
+
 pub(super) fn handle_input(
     screen: &mut Screen,
     input: TerminalInput,
     messages: &[Message],
     hotkeys: &Hotkeys,
     status: SubmissionStatus,
-) -> Option<UxEvent> {
+) -> Option<InputAction> {
     if matches!(screen.view, View::Help) {
         return handle_help_input(screen, &input, messages, hotkeys, status);
     }
@@ -24,7 +30,7 @@ pub(super) fn handle_input(
         screen.clear_error();
     }
     match input {
-        TerminalInput::Exit => Some(UxEvent::ExitRequested),
+        TerminalInput::Exit => Some(InputAction::Ux(UxEvent::ExitRequested)),
         TerminalInput::Key(key) => handle_key(screen, key, messages, hotkeys, status),
         TerminalInput::Paste(text) => {
             screen.input.insert(&text);
@@ -51,7 +57,7 @@ fn handle_help_input(
     messages: &[Message],
     hotkeys: &Hotkeys,
     status: SubmissionStatus,
-) -> Option<UxEvent> {
+) -> Option<InputAction> {
     match input {
         TerminalInput::Key(key) => match key.code {
             KeyCode::Esc => None,
@@ -71,7 +77,7 @@ fn handle_help_input(
                 handle_command(screen, command, messages, status)
             }
         },
-        TerminalInput::Exit => Some(UxEvent::ExitRequested),
+        TerminalInput::Exit => Some(InputAction::Ux(UxEvent::ExitRequested)),
         _ => None,
     }
 }
@@ -82,7 +88,7 @@ fn handle_key(
     messages: &[Message],
     hotkeys: &Hotkeys,
     status: SubmissionStatus,
-) -> Option<UxEvent> {
+) -> Option<InputAction> {
     if let Some(command) = hotkeys.get(key.code, key.modifiers) {
         return handle_command(screen, command, messages, status);
     }
@@ -100,7 +106,7 @@ fn handle_command(
     command: &Command,
     messages: &[Message],
     status: SubmissionStatus,
-) -> Option<UxEvent> {
+) -> Option<InputAction> {
     if matches!(screen.view, View::Help)
         && !matches!(command, Command::Interface(InterfaceAction::ToggleHelp))
     {
@@ -111,28 +117,61 @@ fn handle_command(
         Command::Application(action) => {
             let login = matches!(screen.view, View::ProviderLogin);
             match action {
-                ApplicationAction::Abort if login => Some(UxEvent::LoginCancelRequested),
+                ApplicationAction::Abort if login => {
+                    Some(InputAction::Ux(UxEvent::LoginCancelRequested))
+                }
                 ApplicationAction::Submit
                     if login && screen.login_active && !screen.input.is_empty() =>
                 {
-                    Some(UxEvent::LoginInputSubmitted(screen.input.take()))
+                    Some(InputAction::Ux(UxEvent::LoginInputSubmitted(
+                        screen.input.take(),
+                    )))
                 }
-                ApplicationAction::Exit => Some(UxEvent::ExitRequested),
-                ApplicationAction::EditInput => Some(UxEvent::InputEditRequested),
-                ApplicationAction::PrepareHandoff => Some(UxEvent::HandoffRequested),
+                ApplicationAction::Exit => Some(InputAction::Ux(UxEvent::ExitRequested)),
+                ApplicationAction::EditInput => Some(InputAction::Edit),
+                ApplicationAction::PrepareHandoff => Some(InputAction::Handoff),
                 _ if login => None,
-                ApplicationAction::Abort => Some(UxEvent::ResponseAbortRequested),
-                ApplicationAction::Submit => submit_input(screen, status),
-                ApplicationAction::StartSession => Some(UxEvent::SessionStartRequested),
-                ApplicationAction::SwitchModel => Some(UxEvent::ModelSwitchRequested),
+                ApplicationAction::Abort => Some(InputAction::Ux(UxEvent::ResponseAbortRequested)),
+                ApplicationAction::Submit => submit_input(screen, status).map(InputAction::Ux),
+                ApplicationAction::StartSession => {
+                    Some(InputAction::Ux(UxEvent::SessionStartRequested))
+                }
+                ApplicationAction::SwitchModel => {
+                    let selected = screen
+                        .selected_model
+                        .as_ref()
+                        .expect("the selected model is configured");
+                    let position = screen
+                        .models
+                        .iter()
+                        .position(|model| model == selected)
+                        .expect("the selected model is available");
+                    let next = screen.models[position + 1..]
+                        .iter()
+                        .chain(&screen.models)
+                        .find(|model| model.provider == selected.provider)
+                        .expect("the selected provider has a model")
+                        .clone();
+                    screen.selected_model = Some(next.clone());
+                    Some(InputAction::Ux(UxEvent::ModelSelected {
+                        provider: next.provider,
+                        model: next.model,
+                    }))
+                }
                 ApplicationAction::SelectModel { provider, model } => {
-                    Some(UxEvent::ModelSelected {
+                    screen.selected_model = Some(crate::providers::ModelSelection {
                         provider: provider.clone(),
                         model: model.clone(),
-                    })
+                    });
+                    Some(InputAction::Ux(UxEvent::ModelSelected {
+                        provider: provider.clone(),
+                        model: model.clone(),
+                    }))
                 }
                 ApplicationAction::SelectPrompt { name } => {
-                    Some(UxEvent::PromptSelected { name: name.clone() })
+                    Some(InputAction::Ux(UxEvent::PromptSelected {
+                        name: name.clone(),
+                    }))
                 }
             }
         }

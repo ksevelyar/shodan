@@ -1,8 +1,71 @@
 mod storage;
 
-use storage::{AbortOutcome, PartialResponse, SessionRecord};
+use serde::{Deserialize, Serialize};
 
-pub(crate) use storage::ResponseStatistics;
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SessionRecord {
+    SystemMessage {
+        system_prompt_name: String,
+        content: String,
+        tools: Vec<String>,
+        mcp_servers: Vec<String>,
+    },
+    UserMessage {
+        content: String,
+        provider: String,
+        model: String,
+    },
+    Response {
+        content: String,
+        thinking: String,
+        tool_calls: Vec<ToolCall>,
+        provider_output: Vec<serde_json::Value>,
+        statistics: ResponseStatistics,
+    },
+    Retry {
+        partial_response: Option<PartialResponse>,
+        error: String,
+        cost: Option<f64>,
+    },
+    Failure {
+        partial_response: Option<PartialResponse>,
+        error: Option<String>,
+        cost: Option<f64>,
+    },
+    ToolResult {
+        call_id: String,
+        result: Result<ToolResult, String>,
+    },
+    Abort {
+        outcome: AbortOutcome,
+    },
+    ApplicationError {
+        message: String,
+    },
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct PartialResponse {
+    pub content: String,
+    pub thinking: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct ResponseStatistics {
+    pub prompt_tokens: u64,
+    pub cached_tokens: u64,
+    pub completion_tokens: u64,
+    pub usage_available: bool,
+    pub response_time: Option<std::time::Duration>,
+    pub cost: Option<f64>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum AbortOutcome {
+    Response { partial_response: PartialResponse },
+}
 
 use crate::{
     application::ApplicationError,
@@ -23,7 +86,7 @@ pub(crate) enum Message {
         content: String,
         thinking: String,
         tool_calls: Vec<ToolCall>,
-        provider_items: Vec<serde_json::Value>,
+        provider_output: Vec<serde_json::Value>,
     },
     InterruptedModelResponse {
         content: String,
@@ -203,10 +266,10 @@ enum ContextBudget {
 
 pub(crate) struct Session {
     pub selection: ModelSelection,
-    pub messages: Vec<Message>,
+    pub history: Vec<SessionRecord>,
+    active_response: Option<PartialResponse>,
     pub statistics: Statistics,
     context_budget: ContextBudget,
-    request_start: usize,
     prompt: SystemPrompt,
     system_prompts: SystemPrompts,
     storage_path: std::path::PathBuf,
@@ -260,10 +323,10 @@ impl Session {
             .clone();
         let mut session = Self {
             selection,
-            messages: Vec::new(),
+            history: Vec::new(),
+            active_response: None,
             statistics: Statistics::default(),
             context_budget: ContextBudget::default(),
-            request_start: 0,
             prompt,
             system_prompts,
             storage_path: session_path,
@@ -273,11 +336,12 @@ impl Session {
             saved,
         };
         if let Some(records) = records {
-            for record in records {
-                session.replay(record);
+            for record in &records {
+                session.apply_record(record);
             }
+            session.history = records;
         } else {
-            session.clear_messages();
+            session.clear_history();
         }
         Ok(session)
     }
@@ -318,11 +382,25 @@ impl Session {
         &mut self,
         message: String,
     ) -> Result<(), ApplicationError> {
-        let record = SessionRecord::ApplicationError { message };
+        self.append_record(SessionRecord::ApplicationError { message })
+    }
+
+    fn append_record(&mut self, record: SessionRecord) -> Result<(), ApplicationError> {
         if self.saved {
             self.save(&record)?;
+        } else if matches!(record, SessionRecord::UserMessage { .. }) {
+            storage::write_initial_session(&self.storage_path, &self.history, &record).map_err(
+                |error| {
+                    ApplicationError::Output(format!(
+                        "Failed to save session {}: {error}",
+                        self.storage_path.display()
+                    ))
+                },
+            )?;
+            self.saved = true;
         }
-        self.replay(record);
+        self.apply_record(&record);
+        self.history.push(record);
         Ok(())
     }
 
@@ -369,113 +447,87 @@ impl Session {
         &mut self,
         content: String,
     ) -> Result<Vec<Message>, ApplicationError> {
-        if !self.saved {
-            let Some(Message::System(content)) = self.messages.first() else {
-                unreachable!("a new session has a system message");
-            };
-            self.save(&SessionRecord::SystemMessage {
-                system_prompt_name: self.get_prompt().name.clone(),
-                content: content.clone(),
-                tools: self.get_prompt().tools.clone(),
-                mcp_servers: self.get_prompt().mcp_servers.clone(),
-            })?;
-            for message in &self.messages[1..] {
-                if let Message::ApplicationError(message) = message {
-                    self.save(&SessionRecord::ApplicationError {
-                        message: message.clone(),
-                    })?;
-                }
-            }
-            self.saved = true;
-        }
-        let record = SessionRecord::UserMessage {
+        self.append_record(SessionRecord::UserMessage {
             content,
             provider: self.selection.provider.clone(),
             model: self.selection.model.clone(),
-        };
-        self.save(&record)?;
-        self.replay(record);
+        })?;
         Ok(self.prepare_model_request())
     }
 
     pub(crate) fn prepare_model_request(&mut self) -> Vec<Message> {
-        let messages = self.messages.clone();
-        self.append_model_message();
+        let messages = self
+            .history
+            .iter()
+            .filter_map(|record| match record {
+                SessionRecord::SystemMessage { content, .. } => {
+                    Some(Message::System(content.clone()))
+                }
+                SessionRecord::UserMessage {
+                    content,
+                    provider,
+                    model,
+                } => Some(Message::User {
+                    content: content.clone(),
+                    provider: provider.clone(),
+                    model: model.clone(),
+                }),
+                SessionRecord::Response {
+                    content,
+                    thinking,
+                    tool_calls,
+                    provider_output,
+                    ..
+                } => Some(Message::ModelResponse {
+                    content: content.clone(),
+                    thinking: thinking.clone(),
+                    tool_calls: tool_calls.clone(),
+                    provider_output: provider_output.clone(),
+                }),
+                SessionRecord::ToolResult { call_id, result } => Some(Message::ToolResult {
+                    call_id: call_id.clone(),
+                    result: result.clone(),
+                }),
+                _ => None,
+            })
+            .collect();
+        self.active_response = Some(PartialResponse {
+            content: String::new(),
+            thinking: String::new(),
+        });
         messages
     }
 
     pub(crate) fn record_tool_result(
         &mut self,
         call_id: String,
-        result: Result<ToolOutput, String>,
+        result: Result<ToolResult, String>,
     ) -> Result<(), ApplicationError> {
-        let record = SessionRecord::ToolResult {
-            call_id,
-            result: result.map(Into::into),
-        };
-        self.save(&record)?;
-        self.replay(record);
-        Ok(())
+        self.append_record(SessionRecord::ToolResult { call_id, result })
     }
 
     pub(crate) fn append_response_text(&mut self, content: &str) {
-        if let Some(Message::ModelResponse {
-            content: response, ..
-        }) = self.messages.last_mut()
-        {
-            response.push_str(content);
+        if let Some(response) = &mut self.active_response {
+            response.content.push_str(content);
         }
     }
 
     pub(crate) fn append_response_thinking(&mut self, content: &str) {
-        if let Some(Message::ModelResponse { thinking, .. }) = self.messages.last_mut() {
-            thinking.push_str(content);
+        if let Some(response) = &mut self.active_response {
+            response.thinking.push_str(content);
         }
     }
 
-    fn append_model_message(&mut self) {
-        self.messages.push(Message::ModelResponse {
-            content: String::new(),
-            thinking: String::new(),
-            tool_calls: Vec::new(),
-            provider_items: Vec::new(),
-        });
-    }
-
-    fn take_partial_response(&mut self) -> (String, String) {
-        if self.messages.len() > self.request_start
-            && matches!(self.messages.last(), Some(Message::ModelResponse { .. }))
-        {
-            let Some(Message::ModelResponse {
-                thinking, content, ..
-            }) = self.messages.pop()
-            else {
-                unreachable!("the active response is a model message");
-            };
-            return (thinking, content);
-        }
-        (String::new(), String::new())
-    }
-
-    fn take_failed_response(&mut self) -> Option<PartialResponse> {
-        let (thinking, content) = self.take_partial_response();
-        if thinking.is_empty() && content.is_empty() {
-            None
-        } else {
+    fn partial_response(&self) -> Option<PartialResponse> {
+        self.active_response.as_ref().and_then(|response| {
+            if response.content.is_empty() && response.thinking.is_empty() {
+                return None;
+            }
             Some(PartialResponse {
-                content,
-                thinking: thinking.trim_end_matches('\n').to_owned(),
+                content: response.content.clone(),
+                thinking: response.thinking.trim_end_matches('\n').to_owned(),
             })
-        }
-    }
-
-    fn append_partial_response(&mut self, partial_response: Option<PartialResponse>) {
-        if let Some(partial_response) = partial_response {
-            self.messages.push(Message::InterruptedModelResponse {
-                content: partial_response.content,
-                thinking: partial_response.thinking,
-            });
-        }
+        })
     }
 
     pub(crate) fn fail_response(
@@ -483,36 +535,29 @@ impl Session {
         error: Option<String>,
         cost: Option<f64>,
     ) -> Result<(), ApplicationError> {
-        let partial_response = self.take_failed_response();
-        let record = SessionRecord::Failure {
-            partial_response,
+        self.append_record(SessionRecord::Failure {
+            partial_response: self.partial_response(),
             error,
             cost: cost.filter(|value| value.is_finite() && *value >= 0.0),
-        };
-        self.save(&record)?;
-        self.replay(record);
+        })?;
+        self.active_response = None;
         Ok(())
     }
 
     pub(crate) fn record_retry(
         &mut self,
-        explanation: &str,
-        delay: std::time::Duration,
-        retry_number: usize,
-        retry_limit: usize,
+        error: String,
         cost: Option<f64>,
     ) -> Result<(), ApplicationError> {
-        let record = SessionRecord::Retry {
-            partial_response: self.take_failed_response(),
-            error: format!(
-                "Request failed: {explanation} Retrying in {} seconds (retry {retry_number} of {retry_limit}).",
-                delay.as_secs()
-            ),
+        self.append_record(SessionRecord::Retry {
+            partial_response: self.partial_response(),
+            error,
             cost: cost.filter(|value| value.is_finite() && *value >= 0.0),
-        };
-        self.save(&record)?;
-        self.replay(record);
-        self.append_model_message();
+        })?;
+        self.active_response = Some(PartialResponse {
+            content: String::new(),
+            thinking: String::new(),
+        });
         Ok(())
     }
 
@@ -530,147 +575,50 @@ impl Session {
     pub(crate) fn complete_response(
         &mut self,
         calls: Vec<ToolCall>,
-        items: Vec<serde_json::Value>,
+        provider_output: Vec<serde_json::Value>,
         statistics: ResponseStatistics,
     ) -> Result<Option<Vec<ToolCall>>, ApplicationError> {
-        if !matches!(self.messages.last(), Some(Message::ModelResponse { .. })) {
-            return Ok(None);
-        }
-        let Some(Message::ModelResponse {
-            content, thinking, ..
-        }) = self.messages.pop()
-        else {
+        let Some(response) = self.active_response.take() else {
             return Ok(None);
         };
-        let record = SessionRecord::Response {
-            content,
-            thinking,
+        self.append_record(SessionRecord::Response {
+            content: response.content,
+            thinking: response.thinking,
             tool_calls: calls.clone(),
-            provider_items: items,
+            provider_output,
             statistics,
-        };
-        self.save(&record)?;
-        self.replay(record);
+        })?;
         Ok(Some(calls))
     }
 
-    fn replay(&mut self, record: SessionRecord) {
+    fn apply_record(&mut self, record: &SessionRecord) {
         match record {
             SessionRecord::SystemMessage {
                 system_prompt_name,
-                content,
                 tools,
                 mcp_servers,
+                ..
             } => {
                 self.prompt = self
                     .system_prompts
-                    .get(&system_prompt_name)
+                    .get(system_prompt_name)
                     .unwrap_or_else(|| self.system_prompts.get_blank())
                     .clone();
-                self.prompt.tools = tools;
-                self.prompt.mcp_servers = mcp_servers;
-                self.messages.push(Message::System(content));
-            }
-            SessionRecord::UserMessage {
-                content,
-                provider,
-                model,
-            } => {
-                self.messages.push(Message::User {
-                    content,
-                    provider,
-                    model,
-                });
-                self.request_start = self.messages.len();
+                self.prompt.tools.clone_from(tools);
+                self.prompt.mcp_servers.clone_from(mcp_servers);
             }
             SessionRecord::Response {
-                content,
-                thinking,
                 tool_calls,
-                provider_items,
                 statistics,
-            } => {
-                self.replay_response(content, thinking, tool_calls, provider_items, &statistics);
-            }
+                ..
+            } => self.record_response_statistics(statistics, !tool_calls.is_empty()),
             SessionRecord::Retry {
-                partial_response,
-                error,
-                cost,
-            } => {
-                self.append_partial_response(partial_response);
-                self.messages.push(Message::ApplicationError(error));
-                if let Some(cost) = cost {
-                    self.statistics.record_cost(cost);
-                }
+                cost: Some(cost), ..
             }
-            SessionRecord::Failure {
-                partial_response,
-                error,
-                cost,
-            } => {
-                self.append_partial_response(partial_response);
-                if let Some(error) = error {
-                    self.messages.push(Message::ApplicationError(error));
-                }
-                if let Some(cost) = cost {
-                    self.statistics.record_cost(cost);
-                }
-            }
-            SessionRecord::ToolResult { call_id, result } => {
-                self.messages.push(Message::ToolResult { call_id, result });
-                self.request_start = self.messages.len();
-            }
-            SessionRecord::Abort { outcome } => match outcome {
-                AbortOutcome::Response { partial_response } => {
-                    self.append_partial_response(Some(partial_response));
-                    self.messages
-                        .push(Message::ApplicationError("Request was aborted".to_owned()));
-                }
-                AbortOutcome::Tools {
-                    interrupted_call_ids,
-                } => {
-                    self.messages
-                        .extend(interrupted_call_ids.into_iter().map(|call_id| {
-                            Message::ToolResult {
-                                call_id,
-                                result: Err(
-                                    "The tool call was interrupted. Side effects are unknown."
-                                        .to_owned(),
-                                ),
-                            }
-                        }));
-                }
-            },
-            SessionRecord::ApplicationError { message } => {
-                self.messages.push(Message::ApplicationError(message));
-            }
-        }
-    }
-
-    fn replay_response(
-        &mut self,
-        content: String,
-        thinking: String,
-        tool_calls: Vec<ToolCall>,
-        provider_items: Vec<serde_json::Value>,
-        statistics: &ResponseStatistics,
-    ) {
-        let current_request = self.messages.split_off(self.request_start);
-        self.messages.extend(
-            current_request
-                .into_iter()
-                .filter(|message| !matches!(message, Message::InterruptedModelResponse { .. })),
-        );
-        let has_tools = !tool_calls.is_empty();
-        self.record_response_statistics(statistics, has_tools);
-        self.messages.push(Message::ModelResponse {
-            content,
-            thinking,
-            tool_calls,
-            provider_items,
-        });
-        if has_tools {
-            self.request_start = self.messages.len();
+            | SessionRecord::Failure {
+                cost: Some(cost), ..
+            } => self.statistics.record_cost(*cost),
+            _ => {}
         }
     }
 
@@ -699,56 +647,25 @@ impl Session {
     }
 
     pub(crate) fn mark_response_aborted(&mut self) -> Result<(), ApplicationError> {
-        if self.messages.len() == self.request_start {
-            let interrupted_calls = self
-                .messages
-                .iter()
-                .rposition(|message| matches!(message, Message::ModelResponse { .. }))
-                .map_or_else(Vec::new, |position| {
-                    let Message::ModelResponse { tool_calls, .. } = &self.messages[position] else {
-                        unreachable!("the position identifies a model response");
-                    };
-                    tool_calls
-                        .iter()
-                        .filter(|call| {
-                            !self.messages[position + 1..].iter().any(|message| {
-                                matches!(message, Message::ToolResult { call_id, .. } if call_id == &call.id)
-                            })
-                        })
-                        .map(|call| call.id.clone())
-                        .collect::<Vec<_>>()
-                });
-            if !interrupted_calls.is_empty() {
-                let record = SessionRecord::Abort {
-                    outcome: AbortOutcome::Tools {
-                        interrupted_call_ids: interrupted_calls,
-                    },
-                };
-                self.save(&record)?;
-                self.replay(record);
-                return Ok(());
-            }
-        }
-        let (partial_thinking, partial_response) = self.take_partial_response();
-        let record = SessionRecord::Abort {
-            outcome: AbortOutcome::Response {
-                partial_response: PartialResponse {
-                    content: partial_response,
-                    thinking: partial_thinking.trim_end_matches('\n').to_owned(),
-                },
-            },
-        };
-        self.save(&record)?;
-        self.replay(record);
+        let partial_response = self.partial_response().unwrap_or(PartialResponse {
+            content: String::new(),
+            thinking: String::new(),
+        });
+        self.append_record(SessionRecord::Abort {
+            outcome: AbortOutcome::Response { partial_response },
+        })?;
+        self.active_response = None;
         Ok(())
     }
 
-    pub(crate) fn clear_messages(&mut self) {
-        self.messages = vec![Message::System(
-            self.get_prompt()
-                .get_system_message(&self.working_directory),
-        )];
-        self.request_start = 0;
+    fn clear_history(&mut self) {
+        self.history = vec![SessionRecord::SystemMessage {
+            system_prompt_name: self.prompt.name.clone(),
+            content: self.prompt.get_system_message(&self.working_directory),
+            tools: self.prompt.tools.clone(),
+            mcp_servers: self.prompt.mcp_servers.clone(),
+        }];
+        self.active_response = None;
     }
 
     pub(crate) fn get_prompt(&self) -> &SystemPrompt {
@@ -782,18 +699,22 @@ impl Session {
         }
     }
 
-    fn get_last_response(&self) -> Option<String> {
-        self.messages
-            .iter()
-            .rev()
-            .find_map(|message| match message {
-                Message::ModelResponse {
-                    content,
-                    tool_calls,
-                    ..
-                } if tool_calls.is_empty() && !content.is_empty() => Some(content.clone()),
-                _ => None,
-            })
+    pub(crate) fn get_last_response(&self) -> Option<String> {
+        self.history.iter().rev().find_map(|record| match record {
+            SessionRecord::Response {
+                content,
+                tool_calls,
+                ..
+            } if tool_calls.is_empty() && !content.is_empty() => Some(content.clone()),
+            _ => None,
+        })
+    }
+
+    pub(crate) fn get_final_response(&self) -> Option<&str> {
+        match self.history.last() {
+            Some(SessionRecord::Response { content, .. }) => Some(content),
+            _ => None,
+        }
     }
 
     pub(crate) async fn start_session(
@@ -831,11 +752,11 @@ impl Session {
         };
         if let Some(prompt) = prompt {
             self.prompt = prompt;
-            self.clear_messages();
+            self.clear_history();
             Ok(Some(SessionStart::DifferentPrompt { last_response }))
         } else {
-            self.messages.truncate(1);
-            self.request_start = 0;
+            self.history.truncate(1);
+            self.active_response = None;
             Ok(Some(SessionStart::CurrentPrompt { last_response }))
         }
     }

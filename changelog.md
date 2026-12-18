@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+* split tui and application
+* use the Responses API for llama.cpp and preserve provider output when continuing with the same model
+* fix context budget resolution when a llama.cpp model is not loaded
+* add `--working-directory` to select the project directory
+
 ## 0.39.1
 * clarify module responsibilities and move handoff storage into settings
 

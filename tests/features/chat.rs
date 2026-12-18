@@ -362,7 +362,7 @@ async fn user_toggles_raw_model_responses() {
         serde_json::json!({"user_message": {"content": "**Show code**", "provider": "llama", "model": "inkling2-code"}}),
         serde_json::json!({"response": {
             "content": "```rust\nfn main() {}\n```\n\n| Name | Value |\n| --- | --- |\n| answer | 42 |",
-            "thinking": "", "tool_calls": [], "provider_items": [],
+            "thinking": "", "tool_calls": [], "provider_output": [],
             "statistics": {"prompt_tokens": 0, "cached_tokens": 0, "completion_tokens": 0, "usage_available": false, "response_time": null, "cost": null}
         }}),
     ];
@@ -1230,7 +1230,12 @@ async fn user_starts_session_and_scrolls_through_long_response() {
         ],
     );
     let before_response = application
-        .wait_for_screen(|screen| read_history(screen).contains("Write a proof-of-concept plan"))
+        .wait_for_screen(|screen| {
+            read_history(screen).contains("Write a proof-of-concept plan")
+                && screen.content().iter().any(|cell| {
+                    cell.symbol() == "W" && cell.bg == ratatui::style::Color::Rgb(38, 34, 41)
+                })
+        })
         .await;
     crate::features::support::send_response(&mut request).await;
     let screen = application

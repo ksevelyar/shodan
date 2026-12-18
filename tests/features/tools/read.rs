@@ -393,6 +393,9 @@ async fn user_scrolls_through_file_read_and_aborts_response() {
     crate::features::support::send_response(&mut request).await;
     let mut request = receive_request(&mut requests).await;
     crate::features::support::send_response(&mut request).await;
+    application
+        .wait_for_screen(|screen| read_history(screen).contains(&format!("read {path} 1-")))
+        .await;
     application.click_read(path).await;
     application.press_key(crossterm::event::KeyCode::PageUp);
     let screen = application
@@ -441,8 +444,12 @@ async fn user_reads_source_file() {
         .run();
     application.send_message("Read tests/features/fixtures/assets/workspace/project/src/fibonacci.rs using the read tool and show its exact contents.");
     let mut request = receive_request(&mut requests).await;
+    let mut draw = application.pause_next_draw();
+    application.press_key(crossterm::event::KeyCode::PageDown);
+    draw.wait_until_started().await;
     crate::features::support::send_response(&mut request).await;
     let mut request = receive_request(&mut requests).await;
+    draw.resume();
     let output = request.body["input"]
         .as_array()
         .expect("the conversation input is an array")

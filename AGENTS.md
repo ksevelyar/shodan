@@ -4,3 +4,4 @@
 * don't use #[allow] to bypass clippy
 * avoid broad searches in fixtures
 * existing fixtures should be reused where possible to avoid fixtures bloat
+* backward compatibility is not needed, shodan is alpha
