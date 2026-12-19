@@ -2893,7 +2893,7 @@ dependencies = [
 
 [[package]]
 name = "shdn"
-version = "0.39.1"
+version = "0.40.0"
 dependencies = [
  "ansi-to-tui",
  "axum",
