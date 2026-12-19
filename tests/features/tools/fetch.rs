@@ -85,12 +85,12 @@ async fn proxy() -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
 }
 
 fn saved_path(result: &str) -> &std::path::Path {
-    let (path, description) = result
-        .strip_prefix("The complete response was saved to `")
-        .expect("the result identifies the saved response")
+    let (_, saved) = result
+        .split_once("The complete response was saved to `")
+        .expect("the result identifies the saved response");
+    let (path, _) = saved
         .split_once('`')
         .expect("the saved response path is quoted");
-    assert!(description.ends_with(". Use `read` or `grep` to inspect it."));
     std::path::Path::new(path)
 }
 
@@ -208,6 +208,15 @@ async fn user_fetches_large_markdown_document() {
     let result = get_tool_output(&request, "fetch")
         .as_str()
         .expect("the result is text");
+    let preview: String = content.split_inclusive('\n').take(300).collect();
+    assert!(result.starts_with(&preview));
+    assert!(result.contains("[Preview truncated."));
+    assert!(result.contains(&format!(
+        "(lines: {}, size: {} KiB)",
+        content.lines().count(),
+        content.len().div_ceil(1024)
+    )));
+    assert!(result.contains("Continue with `read` using offset 301, or use `grep`"));
     assert_eq!(
         saved_path(result),
         std::path::Path::new("/tmp/shodan/127-0-0-1-openai")
@@ -271,6 +280,10 @@ async fn user_fetches_image() {
         saved_path(result),
         std::path::Path::new("/tmp/shodan/127-0-0-1-image")
     );
+    assert!(result.contains(&format!(
+        "({} KiB)",
+        include_bytes!("../fixtures/assets/molecule.png").len().div_ceil(1024)
+    )));
     let request = receive_request(&mut requests).await;
     let call = request.body["input"]
         .as_array()
@@ -378,7 +391,7 @@ async fn user_fetches_forbidden_webpage() {
 #[tokio::test]
 async fn user_fetches_large_json() {
     let _guard = WEB_SERVER.lock().await;
-    let content = format!("[\"{}\"]", "é".repeat(8000));
+    let content = format!("[\"a{}\"]", "é".repeat(12_000));
     let server = serve("application/json", content.as_bytes().to_vec()).await;
     let (address, mut provider) = RecordedProvider::build_openai()
         .with_response(include_str!(
@@ -403,6 +416,14 @@ async fn user_fetches_large_json() {
     let result = get_tool_output(&request, "fetch")
         .as_str()
         .expect("the result is text");
+    let preview = format!("[\"a{}", "é".repeat(10_238));
+    assert_eq!(preview.len(), 20 * 1024 - 1);
+    assert!(result.starts_with(&format!("{preview}\n[Preview truncated.")));
+    assert!(result.contains(&format!(
+        "(lines: 1, size: {} KiB)",
+        content.len().div_ceil(1024)
+    )));
+    assert!(result.contains("Continue with `read` using offset 1, or use `grep`"));
     let path = saved_path(result);
     assert_eq!(
         path,
@@ -485,7 +506,7 @@ async fn user_fetches_response_over_existing_file() {
         .expect("the result is text");
     assert_eq!(
         result,
-        "The complete response was saved to `/tmp/shodan/127-0-0-1-overwrite`, replacing the existing file. Use `read` or `grep` to inspect it."
+        "The complete response was saved to `/tmp/shodan/127-0-0-1-overwrite`, replacing the existing file (1 KiB). Use `read` or `grep` to inspect it."
     );
     assert_eq!(
         std::fs::read_to_string(path).expect("the file is readable"),

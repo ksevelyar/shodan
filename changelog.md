@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+* show preview, line count and size for large fetch results
 * split tui and application
 * use the Responses API for llama.cpp and preserve provider output when continuing with the same model
 * fix context budget resolution when a llama.cpp model is not loaded

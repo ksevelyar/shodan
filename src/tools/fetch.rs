@@ -10,7 +10,7 @@ use htmd::element_handler::{Context, ContextKind, Element, Handlers};
 use serde::Deserialize;
 
 const MAXIMUM_DOWNLOAD_BYTES: usize = 20 * 1024 * 1024;
-const MAXIMUM_INLINE_BYTES: usize = 15 * 1024;
+const MAXIMUM_INLINE_BYTES: usize = 20 * 1024;
 const MAXIMUM_INLINE_LINES: usize = 300;
 
 #[derive(Deserialize)]
@@ -37,7 +37,7 @@ pub(super) async fn fetch(
 }
 
 pub(super) fn describe() -> serde_json::Value {
-    serde_json::json!({"type":"function","function":{"name":"fetch","description":"Fetch a URL. Prefer this tool over bash for accessing the web. Returns JSON or text, converts HTML to text with links, and saves large or binary responses to a temporary file.","parameters":{"type":"object","properties":{"url":{"type":"string","description":"HTTP or HTTPS URL"}},"required":["url"]}}})
+    serde_json::json!({"type":"function","function":{"name":"fetch","description":"Fetch a URL. Prefer this tool over bash for accessing the web. Converts HTML to text with links. Large text includes a preview and a saved-file path; binary responses are saved to a file.","parameters":{"type":"object","properties":{"url":{"type":"string","description":"HTTP or HTTPS URL"}},"required":["url"]}}})
 }
 
 async fn send_request(
@@ -111,15 +111,16 @@ fn prepare_result(
     let html = media_type == "text/html" || media_type == "application/xhtml+xml";
     if !json && !html && !media_type.starts_with("text/") {
         let (path, overwritten) = save_response(&content, url)?;
-        return Ok(describe_saved_response(&path, overwritten));
+        return Ok(describe_saved_response(&path, overwritten, content.len()));
     }
     let content = match String::from_utf8(content) {
         Ok(content) => content,
         Err(error) => {
-            let (path, overwritten) = save_response(&error.into_bytes(), url)?;
+            let content = error.into_bytes();
+            let (path, overwritten) = save_response(&content, url)?;
             return Ok(format!(
                 "Response is not UTF-8. {}",
-                describe_saved_response(&path, overwritten)
+                describe_saved_response(&path, overwritten, content.len())
             ));
         }
     };
@@ -128,19 +129,24 @@ fn prepare_result(
     } else {
         content
     };
-    let preview_end = preview_end(
-        &content,
-        if json {
-            None
-        } else {
-            Some(MAXIMUM_INLINE_LINES)
-        },
-    );
+    let preview_end = preview_end(&content);
     if preview_end == content.len() {
         return Ok(content);
     }
     let (path, overwritten) = save_response(content.as_bytes(), url)?;
-    Ok(describe_saved_response(&path, overwritten))
+    let preview = &content[..preview_end];
+    let lines = content.lines().count();
+    let kib = content.len().div_ceil(1024);
+    let offset = preview.bytes().filter(|byte| *byte == b'\n').count() + 1;
+    let replacement = if overwritten {
+        ", replacing the existing file"
+    } else {
+        ""
+    };
+    Ok(format!(
+        "{preview}\n[Preview truncated. The complete response was saved to `{}`{replacement} (lines: {lines}, size: {kib} KiB). Continue with `read` using offset {offset}, or use `grep` to search the file.]",
+        path.display()
+    ))
 }
 
 fn convert_html_to_text(content: &str, base: &reqwest::Url) -> Result<String, String> {
@@ -209,28 +215,30 @@ fn save_response(content: &[u8], url: &reqwest::Url) -> Result<(PathBuf, bool), 
     Ok((path, overwritten))
 }
 
-fn describe_saved_response(path: &Path, overwritten: bool) -> String {
+fn describe_saved_response(path: &Path, overwritten: bool, bytes: usize) -> String {
+    let kib = bytes.div_ceil(1024);
     let replacement = if overwritten {
         ", replacing the existing file"
     } else {
         ""
     };
     format!(
-        "The complete response was saved to `{}`{replacement}. Use `read` or `grep` to inspect it.",
+        "The complete response was saved to `{}`{replacement} ({kib} KiB). Use `read` or `grep` to inspect it.",
         path.display()
     )
 }
 
-fn preview_end(content: &str, line_limit: Option<usize>) -> usize {
+fn preview_end(content: &str) -> usize {
     let mut end = content.len().min(MAXIMUM_INLINE_BYTES);
     while !content.is_char_boundary(end) {
         end -= 1;
     }
-    if let Some(limit) = line_limit
-        && let Some((index, _)) = content.match_indices('\n').nth(limit - 1)
+    if let Some((index, _)) = content[..end]
+        .match_indices('\n')
+        .nth(MAXIMUM_INLINE_LINES - 1)
         && index + 1 < content.len()
     {
-        end = end.min(index + 1);
+        end = index + 1;
     }
     end
 }
