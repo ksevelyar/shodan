@@ -17,7 +17,7 @@ pub(super) fn render(
     let statistics = &display.statistics;
     let token_statistics = format_token_statistics(statistics, display.context_budget);
     let status = match (display.response_started, display.mcp) {
-        (Some(started), _) => format_spinner(statistics.total_response_time, started),
+        (Some(started), _) => format_spinner(statistics.total_response_duration, started),
         (None, crate::application::McpStatus::Connecting(started)) => {
             format!("MCP {}", get_spinner_frame(started))
         }
@@ -53,40 +53,39 @@ pub(super) fn render(
 
 fn format_token_statistics(statistics: &Statistics, context_budget: Option<u64>) -> String {
     let sent = statistics
-        .prompt_tokens
-        .saturating_sub(statistics.cached_tokens);
-    let prompt_tokens = u128::from(statistics.prompt_tokens);
-    let cache_percentage = (u128::from(statistics.cached_tokens) * 100 + prompt_tokens / 2)
-        .checked_div(prompt_tokens)
+        .total_input_tokens
+        .saturating_sub(statistics.total_cached_tokens);
+    let input_tokens = u128::from(statistics.total_input_tokens);
+    let cache_percentage = (u128::from(statistics.total_cached_tokens) * 100 + input_tokens / 2)
+        .checked_div(input_tokens)
         .unwrap_or(0);
-    let context =
-        statistics
-            .context_usage
-            .zip(context_budget)
-            .map_or_else(String::new, |(usage, budget)| {
-                let percentage =
-                    (u128::from(usage) * 100 + u128::from(budget) / 2) / u128::from(budget);
-                let rounded_budget = budget / 1000;
-                format!(" CX{percentage}%/{rounded_budget}k")
-            });
+    let context = statistics.context_tokens.zip(context_budget).map_or_else(
+        String::new,
+        |(usage, budget)| {
+            let percentage =
+                (u128::from(usage) * 100 + u128::from(budget) / 2) / u128::from(budget);
+            let rounded_budget = budget / 1000;
+            format!(" CX{percentage}%/{rounded_budget}k")
+        },
+    );
 
     let cost = statistics
-        .cost
+        .total_cost
         .map_or_else(String::new, |cost| format!(" ${cost:.3}"));
 
     format!(
         "↑{} ↓{} CH{cache_percentage}%{context}{cost}",
         format_count(sent),
-        format_count(statistics.completion_tokens),
+        format_count(statistics.total_output_tokens),
     )
 }
 
 fn format_spinner(
-    total_response_time: std::time::Duration,
+    total_response_duration: std::time::Duration,
     started: tokio::time::Instant,
 ) -> String {
     let elapsed = started.elapsed();
-    let seconds = total_response_time.saturating_add(elapsed).as_secs();
+    let seconds = total_response_duration.saturating_add(elapsed).as_secs();
     let total = format_total_time(seconds);
 
     format!(
@@ -103,9 +102,9 @@ fn get_spinner_frame(started: tokio::time::Instant) -> char {
 }
 
 fn format_response_time(statistics: &Statistics) -> String {
-    let total = format_total_time(statistics.total_response_time.as_secs());
+    let total = format_total_time(statistics.total_response_duration.as_secs());
 
-    match statistics.response_time {
+    match statistics.response_duration {
         Some(duration) => format!("{total}⌛{}", format_duration(duration.as_secs())),
         None => total.trim_end().to_owned(),
     }

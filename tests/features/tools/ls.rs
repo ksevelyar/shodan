@@ -1,6 +1,8 @@
 use super::{
     super::support::read_tool_history,
-    super::support::{RecordedProvider, read_bottom_line, read_screen, receive_request_or_error},
+    super::support::{
+        RecordedProvider, get_tool_output, read_bottom_line, read_screen, receive_request_or_error,
+    },
 };
 use crate::features::support::{build_app_snapshot, build_test_app};
 
@@ -134,9 +136,6 @@ async fn user_lists_directory() {
         serde_json::from_str(arguments).expect("the tool arguments are JSON");
     let expected_arguments = serde_json::json!({"path":"."});
     assert_eq!(arguments, expected_arguments);
-    let calls = messages
-        .iter()
-        .filter(|item| item["type"] == "function_call");
     let expected_tool_results: &[&str] = &[
         ".settings",
         "AGENTS.md",
@@ -145,17 +144,11 @@ async fn user_lists_directory() {
         "notes.txt",
         "src/",
     ];
-    for call in calls {
-        let tool_result = messages
-            .iter()
-            .find(|message| {
-                message["type"] == "function_call_output" && message["call_id"] == call["call_id"]
-            })
-            .expect("the conversation contains the result for the tool call");
-        let tool_content = tool_result["output"].as_str().expect("the result is text");
-        for expected in expected_tool_results {
-            assert!(tool_content.contains(expected), "{tool_content}");
-        }
+    let tool_content = get_tool_output(&second_request, "ls")
+        .as_str()
+        .expect("the result is text");
+    for expected in expected_tool_results {
+        assert!(tool_content.contains(expected), "{tool_content}");
     }
     let tool_path = expected_arguments["path"]
         .as_str()

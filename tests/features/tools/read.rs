@@ -3,8 +3,8 @@ use crate::features::support::{build_app_snapshot, build_test_app};
 use super::{
     super::support::read_tool_history,
     super::support::{
-        RecordedProvider, read_bottom_line, read_history, read_screen, receive_request,
-        receive_request_or_error,
+        RecordedProvider, get_tool_output, read_bottom_line, read_history, read_screen,
+        receive_request, receive_request_or_error,
     },
 };
 
@@ -208,19 +208,10 @@ async fn user_toggles_read_result() {
         serde_json::from_str(arguments).expect("the tool arguments are JSON");
     let expected_arguments = serde_json::json!({"path":"greeting.txt"});
     assert_eq!(arguments, expected_arguments);
-    let calls = messages
-        .iter()
-        .filter(|item| item["type"] == "function_call");
-    for call in calls {
-        let tool_result = messages
-            .iter()
-            .find(|message| {
-                message["type"] == "function_call_output" && message["call_id"] == call["call_id"]
-            })
-            .expect("the conversation contains the result for the tool call");
-        let tool_content = tool_result["output"].as_str().expect("the result is text");
-        assert!(tool_content.contains("Hello, Shodan!"), "{tool_content}");
-    }
+    let tool_content = get_tool_output(&second_request, "read")
+        .as_str()
+        .expect("the result is text");
+    assert!(tool_content.contains("Hello, Shodan!"), "{tool_content}");
     let tool_path = expected_arguments["path"]
         .as_str()
         .expect("the tool path is text");

@@ -11,7 +11,7 @@ use rmcp::{
 
 use crate::{
     application::ApplicationError,
-    application::{ApplicationEvent, ApplicationEventSender, McpEvent},
+    application::{ApplicationEvent, ApplicationEventSender, ToolEvent},
 };
 
 pub(super) struct Recording {
@@ -68,7 +68,9 @@ impl Recording {
             self.failure = Some(message.clone());
             let _ = self
                 .event_sender
-                .send(ApplicationEvent::Mcp(McpEvent::RecordingFailed(message)));
+                .send(ApplicationEvent::Tool(ToolEvent::McpRecordingFailed(
+                    message,
+                )));
         }
         result
     }

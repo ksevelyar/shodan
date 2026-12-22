@@ -49,12 +49,14 @@ where
         connect_mcp_servers(&mut application);
     }
     match &application.mode {
-        Mode::Cli(prompt) => {
+        Mode::Cli { prompt, benchmark } => {
             let prompt = prompt.clone();
+            let benchmark = *benchmark;
             run_single_prompt(
                 &mut application,
                 &mut application_events,
                 prompt,
+                benchmark,
                 &mut output,
             )
             .await
@@ -74,7 +76,7 @@ where
 pub enum ApplicationEvent {
     Ux(UxEvent),
     Provider(ProviderEvent),
-    Mcp(McpEvent),
+    Tool(ToolEvent),
 }
 
 pub enum UxEvent {
@@ -108,16 +110,11 @@ pub enum ProviderEvent {
         id: u64,
         calls: Vec<ToolCall>,
         provider_output: Vec<serde_json::Value>,
-        prompt_tokens: u64,
-        completion_tokens: u64,
+        input_tokens: u64,
+        output_tokens: u64,
         cached_tokens: u64,
         usage_available: bool,
         cost: Option<f64>,
-    },
-    ToolResult {
-        id: u64,
-        call_id: String,
-        result: Result<ToolOutput, String>,
     },
     RequestFailed {
         id: u64,
@@ -137,18 +134,19 @@ pub enum ProviderEvent {
         retries: usize,
         cost: Option<f64>,
     },
-    ToolRecordingFailed {
-        id: u64,
-        error: ApplicationError,
-    },
 }
 
-pub enum McpEvent {
-    ConnectionFinished {
+pub enum ToolEvent {
+    McpConnected {
         attempt: uuid::Uuid,
         result: Result<crate::mcp::Servers, ApplicationError>,
     },
-    RecordingFailed(String),
+    McpRecordingFailed(String),
+    ToolResult {
+        id: u64,
+        call_id: String,
+        result: Result<ToolOutput, String>,
+    },
 }
 
 impl ProviderEvent {
@@ -157,11 +155,9 @@ impl ProviderEvent {
             Self::TextDelta { id, .. }
             | Self::ThinkingDelta { id, .. }
             | Self::ResponseCompleted { id, .. }
-            | Self::ToolResult { id, .. }
             | Self::RequestFailed { id, .. }
             | Self::RetryScheduled { id, .. }
-            | Self::RetriesExhausted { id, .. }
-            | Self::ToolRecordingFailed { id, .. } => Some(*id),
+            | Self::RetriesExhausted { id, .. } => Some(*id),
             _ => None,
         }
     }
@@ -412,6 +408,7 @@ pub(crate) async fn run_single_prompt(
     application: &mut Application,
     application_events: &mut ApplicationEvents,
     prompt: String,
+    benchmark: bool,
     output: &mut impl Write,
 ) -> Result<(), ApplicationError> {
     while matches!(
@@ -424,14 +421,22 @@ pub(crate) async fn run_single_prompt(
             .expect("the application holds an event sender");
         apply_event(application, event).await?;
     }
-    submit_message(application, prompt)?;
-    let result = run_single_prompt_loop(application, application_events).await;
+    application.session.start_prompt_measurement();
+    let result = match submit_message(application, prompt) {
+        Ok(()) => run_single_prompt_loop(application, application_events).await,
+        Err(error) => Err(error),
+    };
+    application.session.finish_prompt_measurement();
     if let Some(request) = application
         .active_turn
         .as_mut()
         .and_then(|turn| turn.task.take())
     {
         request.abort();
+    }
+    if benchmark {
+        cli::write_benchmark_report(&application.session, &result, output)?;
+        return result.map(|_| ());
     }
     let response = result?;
     output
@@ -535,7 +540,7 @@ async fn start_session(
 }
 
 fn queue_update(application: &mut Application, update: Update) {
-    if !matches!(application.mode, Mode::Cli(_)) {
+    if !matches!(application.mode, Mode::Cli { .. }) {
         application.updates.push(update);
     }
 }
@@ -546,7 +551,7 @@ fn record_tool_result(
     result: Result<ToolOutput, String>,
 ) -> Result<(), ApplicationError> {
     let result = result.map(Into::into);
-    let update = if matches!(application.mode, Mode::Cli(_)) {
+    let update = if matches!(application.mode, Mode::Cli { .. }) {
         None
     } else {
         Some(Update::MessageAdded(Message::ToolResult {
@@ -579,7 +584,7 @@ fn submit_message(application: &mut Application, content: String) -> Result<(), 
             "MCP servers are not ready".to_owned(),
         ));
     }
-    let update = if matches!(application.mode, Mode::Cli(_)) {
+    let update = if matches!(application.mode, Mode::Cli { .. }) {
         None
     } else {
         Some(Update::MessageAdded(Message::User {
@@ -612,6 +617,7 @@ fn start_response(
     application: &mut Application,
     messages: Vec<Message>,
 ) -> Result<(), ApplicationError> {
+    application.session.start_response_measurement();
     let turn = application
         .active_turn
         .as_ref()
@@ -673,6 +679,7 @@ fn start_next_tool(application: &mut Application) {
         .pending_tools
         .pop_front()
         .expect("a pending tool is available");
+    application.session.record_tool_call();
     let active_turn = application
         .active_turn
         .as_mut()
@@ -694,16 +701,10 @@ fn start_next_tool(application: &mut Application) {
                 "Error: tool unavailable for selected system prompt".to_owned()
             )),
         };
-        let result = match outcome {
-            Ok(result) => result,
-            Err(error) => {
-                let _ = event_sender.send(ApplicationEvent::Provider(
-                    ProviderEvent::ToolRecordingFailed { id: turn, error },
-                ));
-                return;
-            }
+        let Ok(result) = outcome else {
+            return;
         };
-        let _ = event_sender.send(ApplicationEvent::Provider(ProviderEvent::ToolResult {
+        let _ = event_sender.send(ApplicationEvent::Tool(ToolEvent::ToolResult {
             id: turn,
             call_id: call.id,
             result,
@@ -722,7 +723,9 @@ fn fail_turn(
     cost: Option<f64>,
 ) -> Result<(), ApplicationError> {
     application.active_turn = None;
-    if matches!(error, ApplicationError::Recording(_)) || matches!(application.mode, Mode::Cli(_)) {
+    if matches!(error, ApplicationError::Recording(_))
+        || matches!(application.mode, Mode::Cli { .. })
+    {
         application.session.fail_response(None, cost)?;
         queue_update(application, Update::ResponseFailed(None));
         return Err(error);
@@ -762,7 +765,7 @@ fn finish_model_retries(
     let message = application
         .session
         .finish_exhausted_request(explanation, retries, cost)?;
-    if matches!(application.mode, Mode::Cli(_)) {
+    if matches!(application.mode, Mode::Cli { .. }) {
         return Err(ApplicationError::Provider(message));
     }
     queue_update(application, Update::ResponseFailed(Some(message)));
@@ -787,7 +790,7 @@ fn complete_model_response(
     else {
         return Ok(());
     };
-    if !matches!(application.mode, Mode::Cli(_)) {
+    if !matches!(application.mode, Mode::Cli { .. }) {
         application.updates.push(Update::ResponseCompleted {
             calls: calls.clone(),
         });
@@ -859,7 +862,7 @@ fn finish_mcp_connection(
     else {
         return Ok(());
     };
-    if matches!(application.mode, Mode::Cli(_)) {
+    if matches!(application.mode, Mode::Cli { .. }) {
         return Err(error);
     }
     let message = error.to_string();
@@ -911,8 +914,8 @@ async fn apply_event(
             apply_provider_event(application, event)?;
             false
         }
-        ApplicationEvent::Mcp(event) => {
-            apply_mcp_event(application, event)?;
+        ApplicationEvent::Tool(event) => {
+            apply_tool_event(application, event)?;
             false
         }
     };
@@ -990,37 +993,26 @@ fn apply_provider_event(
         ProviderEvent::ResponseCompleted {
             calls,
             provider_output,
-            prompt_tokens,
-            completion_tokens,
+            input_tokens,
+            output_tokens,
             cached_tokens,
             usage_available,
             cost,
             ..
         } => {
-            let response_time = application
-                .active_turn
-                .as_ref()
-                .expect("the response belongs to an active turn")
-                .started
-                .elapsed();
             complete_model_response(
                 application,
                 calls,
                 provider_output,
                 ResponseStatistics {
-                    prompt_tokens,
-                    completion_tokens,
+                    input_tokens,
+                    output_tokens,
                     cached_tokens,
                     usage_available,
-                    response_time: Some(response_time),
+                    response_duration: None,
                     cost: cost.filter(|value| value.is_finite() && *value >= 0.0),
                 },
             )?;
-        }
-        ProviderEvent::ToolResult {
-            call_id, result, ..
-        } => {
-            complete_tool_call(application, call_id, result)?;
         }
         ProviderEvent::RequestFailed { error, .. } => {
             fail_model_request(application, error)?;
@@ -1049,21 +1041,30 @@ fn apply_provider_event(
         } => {
             finish_model_retries(application, &explanation, retries, cost)?;
         }
-        ProviderEvent::ToolRecordingFailed { error, .. } => {
-            fail_turn(application, error, None)?;
-        }
         _ => {}
     }
     Ok(())
 }
 
-fn apply_mcp_event(application: &mut Application, event: McpEvent) -> Result<(), ApplicationError> {
+fn apply_tool_event(
+    application: &mut Application,
+    event: ToolEvent,
+) -> Result<(), ApplicationError> {
     match event {
-        McpEvent::ConnectionFinished { attempt, result } => {
+        ToolEvent::McpConnected { attempt, result } => {
             finish_mcp_connection(application, attempt, result)?;
         }
-        McpEvent::RecordingFailed(message) => {
+        ToolEvent::McpRecordingFailed(message) => {
             return Err(ApplicationError::Recording(message));
+        }
+        ToolEvent::ToolResult {
+            id,
+            call_id,
+            result,
+        } => {
+            if is_active_turn(application, id) {
+                complete_tool_call(application, call_id, result)?;
+            }
         }
     }
     Ok(())

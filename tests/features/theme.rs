@@ -71,7 +71,7 @@ async fn user_reads_diff_in_model_response() {
         serde_json::json!({"response": {
             "content": "Proposed changes:\n\n```diff\n-* old text\n+* new text\n```",
             "thinking": "", "tool_calls": [], "provider_output": [],
-            "statistics": {"prompt_tokens": 0, "cached_tokens": 0, "completion_tokens": 0, "usage_available": false, "response_time": null, "cost": null}
+            "statistics": {"input_tokens": 0, "cached_tokens": 0, "output_tokens": 0, "usage_available": false, "response_duration": null, "cost": null}
         }}),
     ];
     let contents = messages
@@ -129,7 +129,7 @@ async fn user_reads_elixir_and_typescript_code() {
         serde_json::json!({"response": {
             "content": "```elixir\ndefmodule Greeter do\nend\n```\n\n```typescript\nfunction greet(name: string): string {\n  return name;\n}\n```",
             "thinking": "", "tool_calls": [], "provider_output": [],
-            "statistics": {"prompt_tokens": 0, "cached_tokens": 0, "completion_tokens": 0, "usage_available": false, "response_time": null, "cost": null}
+            "statistics": {"input_tokens": 0, "cached_tokens": 0, "output_tokens": 0, "usage_available": false, "response_duration": null, "cost": null}
         }}),
     ];
     let contents = messages

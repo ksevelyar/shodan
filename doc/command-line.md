@@ -15,6 +15,7 @@ Without a command or `--prompt`, Shodan starts an interactive session.
 * `--provider <provider>`: Select a configured provider: `llama`, `openai`, or `openrouter`.
 * `--model <model>`: Select a model configured for the selected provider. Without this option, the provider's default model is used.
 * `--prompt <prompt>`: Submit a single prompt, print the final response, and exit.
+* `--benchmark`: Print the final response and benchmark measurements as one JSON object. Requires `--prompt`. Cannot be combined with `--session`.
 * `--system-prompt <name>`: Select a system prompt by name. This option cannot be combined with `--session`.
 * `--tools <names>`: Override the selected prompt's built-in tools with a comma-separated list, such as `read,grep`. Pass an empty value to disable all built-in tools. Cannot be combined with `--session`.
 * `--mcp <names>`: Override the selected prompt's MCP servers with a comma-separated list, such as `blender,playwright`. Servers must be configured in settings. Pass an empty value to disable all MCP servers. Cannot be combined with `--session`.

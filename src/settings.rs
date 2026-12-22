@@ -163,7 +163,7 @@ pub(crate) struct Settings {
 
 pub(crate) enum Mode {
     Tui,
-    Cli(String),
+    Cli { prompt: String, benchmark: bool },
 }
 
 pub struct ApplicationSettings {
@@ -380,7 +380,10 @@ pub(crate) fn load_application_settings(
             ApplicationError::Configuration(format!("Invalid provider or model selection: {error}"))
         })?;
     let mode = if let Some(prompt) = arguments.prompt {
-        Mode::Cli(prompt)
+        Mode::Cli {
+            prompt,
+            benchmark: arguments.benchmark,
+        }
     } else {
         Mode::Tui
     };

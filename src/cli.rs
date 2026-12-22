@@ -2,6 +2,7 @@ use std::{fmt::Write, io, path::PathBuf};
 
 use crate::{
     application::ApplicationError,
+    sessions::Session,
     settings::{CONFIGURED_HOTKEY_DESCRIPTION, Hotkeys},
 };
 
@@ -17,6 +18,7 @@ Options:
       --provider <PROVIDER>   Select a configured provider
       --model <MODEL>         Select a configured model
       --prompt <PROMPT>       Submit a single prompt
+      --benchmark             Print benchmark measurements as JSON
       --system-prompt <NAME>  Select a system prompt
       --tools <NAMES>         Override built-in tools with comma-separated names
       --mcp <NAMES>           Override MCP servers with comma-separated names
@@ -48,6 +50,71 @@ pub enum CommandLine {
     Run(Box<Arguments>),
 }
 
+#[derive(serde::Serialize)]
+struct BenchmarkReport {
+    status: &'static str,
+    final_message: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+    duration: f64,
+    provider_duration: f64,
+    tool_calls: u64,
+    input_tokens: Option<u64>,
+    output_tokens: Option<u64>,
+    cached_tokens: Option<u64>,
+    output_tokens_per_second: Option<f64>,
+    peak_context_tokens: Option<u64>,
+}
+
+pub(crate) fn write_benchmark_report(
+    session: &Session,
+    result: &Result<String, ApplicationError>,
+    output: &mut impl io::Write,
+) -> Result<(), ApplicationError> {
+    let (final_message, error) = match result {
+        Ok(response) => (Some(response.clone()), None),
+        Err(error) => (
+            session.get_final_response().map(str::to_owned),
+            Some(error.to_string()),
+        ),
+    };
+    let status = if error.is_some() {
+        "failed"
+    } else {
+        "completed"
+    };
+    let statistics = &session.statistics;
+    let usage_available = statistics.peak_context_tokens.is_some();
+    let output_tokens = usage_available.then_some(statistics.total_output_tokens);
+    let provider_duration = statistics.total_response_duration.as_secs_f64();
+    let output_tokens_per_second = output_tokens.and_then(|tokens| {
+        (provider_duration > 0.0).then(|| {
+            serde_json::Number::from(tokens)
+                .as_f64()
+                .expect("an output token count converts to f64")
+                / provider_duration
+        })
+    });
+    let report = BenchmarkReport {
+        status,
+        final_message,
+        error,
+        duration: statistics.duration.as_secs_f64(),
+        provider_duration,
+        tool_calls: statistics.tool_calls,
+        input_tokens: usage_available.then_some(statistics.total_input_tokens),
+        output_tokens,
+        cached_tokens: usage_available.then_some(statistics.total_cached_tokens),
+        output_tokens_per_second,
+        peak_context_tokens: statistics.peak_context_tokens,
+    };
+    let serialized = serde_json::to_string(&report).map_err(|error| {
+        ApplicationError::Output(format!("Failed to serialize benchmark results: {error}"))
+    })?;
+    writeln!(output, "{serialized}")
+        .map_err(|error| ApplicationError::Output(format!("Failed to write response: {error}")))
+}
+
 #[derive(Default)]
 pub struct Arguments {
     pub(crate) state: Option<PathBuf>,
@@ -55,6 +122,7 @@ pub struct Arguments {
     pub(crate) provider: Option<String>,
     pub(crate) model: Option<String>,
     pub(crate) record: bool,
+    pub(crate) benchmark: bool,
     pub(crate) login: bool,
     pub(crate) prompt: Option<String>,
     pub(crate) session_number: Option<usize>,
@@ -77,6 +145,16 @@ fn parse_working_directory(arguments: &mut impl Iterator<Item = String>) -> io::
 }
 
 fn validate_arguments(arguments: &Arguments) -> Result<(), ApplicationError> {
+    if arguments.benchmark && arguments.prompt.is_none() {
+        return Err(ApplicationError::Arguments(
+            "--benchmark requires --prompt".to_owned(),
+        ));
+    }
+    if arguments.benchmark && arguments.session_number.is_some() {
+        return Err(ApplicationError::Arguments(
+            "--benchmark cannot be combined with --session".to_owned(),
+        ));
+    }
     let conflict = if arguments.system_prompt.is_some() {
         Some(("--system-prompt", "the system prompt"))
     } else if arguments.tools.is_some() {
@@ -205,6 +283,7 @@ fn parse_arguments(arguments: impl IntoIterator<Item = String>) -> io::Result<Co
                 })?);
             }
             "--record" => parsed.record = true,
+            "--benchmark" => parsed.benchmark = true,
             _ => {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
