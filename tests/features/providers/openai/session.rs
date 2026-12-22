@@ -65,6 +65,10 @@ fn get_session_identifier(request: &super::super::super::support::CapturedReques
 
 #[tokio::test]
 async fn user_continues_openai_conversation_with_tool() {
+    let workspace = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/features/fixtures/assets/workspace/project"
+    );
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(include_str!("../../fixtures/openai/tool-call.txt"))
         .with_response(include_str!("../../fixtures/openai/tool-result.txt"))
@@ -77,7 +81,7 @@ async fn user_continues_openai_conversation_with_tool() {
         .write()
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path())
-        .with_arguments(&["--tools", "read"])
+        .with_arguments(&["--working-directory", workspace, "--tools", "read"])
         .run();
     application.send_message("Read the greeting file");
     let mut request = receive_request(&mut requests).await;
@@ -372,6 +376,10 @@ async fn user_continues_after_openai_thinking() {
 
 #[tokio::test]
 async fn user_uses_tool_with_openai() {
+    let workspace = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/features/fixtures/assets/workspace/project"
+    );
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(include_str!("../../fixtures/openai/tool-call.txt"))
         .with_response(include_str!("../../fixtures/openai/tool-result.txt"))
@@ -383,7 +391,7 @@ async fn user_uses_tool_with_openai() {
         .write()
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path())
-        .with_arguments(&["--tools", "read"])
+        .with_arguments(&["--working-directory", workspace, "--tools", "read"])
         .run();
     application.send_message("Read the greeting file");
     let mut request = receive_request(&mut requests).await;

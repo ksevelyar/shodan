@@ -1,4 +1,5 @@
 pub mod features {
+    mod benchmark;
     mod chat;
     mod handoff;
     mod llama;

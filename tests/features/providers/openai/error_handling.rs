@@ -265,6 +265,10 @@ async fn user_receives_slow_response_that_continues_making_progress() {
 
 #[tokio::test(start_paused = true)]
 async fn user_receives_slow_tool_call_that_continues_making_progress() {
+    let workspace = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/features/fixtures/assets/workspace/project"
+    );
     let response = include_str!("../../fixtures/openai/tool-call.txt");
     let first_delta = response
         .find("event: response.function_call_arguments.delta")
@@ -309,7 +313,13 @@ async fn user_receives_slow_tool_call_that_continues_making_progress() {
         .write()
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path())
-        .with_arguments(&["--record", "--tools", "read"])
+        .with_arguments(&[
+            "--working-directory",
+            workspace,
+            "--record",
+            "--tools",
+            "read",
+        ])
         .run();
     application.send_message("Read the greeting");
     let mut request = receive_request(&mut requests).await;
@@ -552,6 +562,10 @@ async fn user_cancels_overload_retry() {
 
 #[tokio::test(start_paused = true)]
 async fn user_recovers_from_overload_after_completed_tool() {
+    let workspace = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/features/fixtures/assets/workspace/project"
+    );
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(include_str!("../../fixtures/openai/tool-call.txt"))
         .with_response(include_str!("../../fixtures/openai/server-overload.txt"))
@@ -565,7 +579,7 @@ async fn user_recovers_from_overload_after_completed_tool() {
         .write()
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path())
-        .with_arguments(&["--tools", "read"])
+        .with_arguments(&["--working-directory", workspace, "--tools", "read"])
         .run();
     application.send_message("Read the greeting file");
     let mut request = receive_request(&mut requests).await;
@@ -586,7 +600,7 @@ async fn user_recovers_from_overload_after_completed_tool() {
     application.stop().await;
     super::super::super::support::wait_for_session_unlock(home.path()).await;
     let mut application = build_test_app(home.path())
-        .with_arguments(&["--session", "0"])
+        .with_arguments(&["--working-directory", workspace, "--session", "0"])
         .run();
     application
         .wait_for_screen(|screen| read_history(screen).contains("retry 1 of 5"))

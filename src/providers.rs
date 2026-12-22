@@ -2,6 +2,9 @@ mod llama;
 mod openai;
 mod openrouter;
 mod responses;
+mod worker;
+
+pub(crate) use worker::{Command, ModelRequest, ProviderWorker};
 
 pub(crate) use llama::get_default_definition as default_llama_definition;
 pub(crate) use openai::get_default_definition as default_openai_definition;
@@ -14,7 +17,7 @@ use std::{
 
 use futures_util::{Stream, StreamExt};
 
-use crate::application::{ApplicationEvent, ApplicationEventSender, ProviderEvent};
+use crate::application::{ApplicationEventSender, ProviderEvent};
 
 #[derive(Debug)]
 pub enum ProviderError {
@@ -34,60 +37,6 @@ impl std::fmt::Display for ProviderError {
 }
 
 impl std::error::Error for ProviderError {}
-
-pub(crate) struct Login {
-    input: tokio::sync::mpsc::UnboundedSender<String>,
-    task: tokio::task::JoinHandle<()>,
-}
-
-impl Login {
-    pub(crate) fn submit_input(&self, input: String) {
-        let _ = self.input.send(input);
-    }
-}
-
-impl Drop for Login {
-    fn drop(&mut self) {
-        self.task.abort();
-    }
-}
-
-pub(crate) fn start_openai_login(
-    provider: &Provider,
-    state_directory: &Path,
-    event_sender: &ApplicationEventSender,
-    clipboard_command: Option<&[String]>,
-) -> Login {
-    let (sender, input) = tokio::sync::mpsc::unbounded_channel();
-    let state_directory = state_directory.to_owned();
-    let event_sender = event_sender.clone();
-    let connection = provider.connection.clone();
-    let authentication_address = provider
-        .get_openai_authentication_address()
-        .expect("OpenAI login selects the OpenAI provider")
-        .to_owned();
-    let clipboard_command = clipboard_command.map(<[String]>::to_vec);
-    let task = tokio::spawn(async move {
-        let result = perform_openai_login(
-            &state_directory,
-            input,
-            &event_sender,
-            &connection,
-            &authentication_address,
-            clipboard_command.as_deref(),
-        )
-        .await;
-        let event = match result {
-            Ok(()) => ApplicationEvent::Provider(ProviderEvent::LoginSucceeded),
-            Err(error) => ApplicationEvent::Provider(ProviderEvent::LoginFailed(error.to_string())),
-        };
-        let _ = event_sender.send(event);
-    });
-    Login {
-        input: sender,
-        task,
-    }
-}
 
 async fn perform_openai_login(
     state_directory: &Path,
@@ -112,12 +61,6 @@ async fn perform_openai_login(
     })
 }
 
-pub(crate) fn default_retry_delays() -> Vec<std::time::Duration> {
-    [4, 6, 8, 10, 12]
-        .map(std::time::Duration::from_secs)
-        .to_vec()
-}
-
 pub(crate) struct ResponseRequest<'a> {
     pub provider: &'a str,
     pub model: &'a str,
@@ -128,67 +71,11 @@ pub(crate) struct ResponseRequest<'a> {
     pub id: u64,
 }
 
-pub(crate) async fn stream_response(
-    provider: &Provider,
-    request: &ResponseRequest<'_>,
-    event_sender: &ApplicationEventSender,
-    retry_delays: &[std::time::Duration],
-) {
-    let turn = request.id;
-    let mut retries = 0;
-    loop {
-        let result = request_response(provider, request, event_sender).await;
-        match result {
-            Ok(()) => return,
-            Err(ProviderError::RecoverableRequest {
-                message: explanation,
-                cost,
-            }) => {
-                let Some(&delay) = retry_delays.get(retries) else {
-                    let _ = event_sender.send(ApplicationEvent::Provider(
-                        ProviderEvent::RetriesExhausted {
-                            id: turn,
-                            explanation,
-                            retries,
-                            cost,
-                        },
-                    ));
-                    return;
-                };
-                retries += 1;
-                let deadline = tokio::time::Instant::now() + delay;
-                let event = ApplicationEvent::Provider(ProviderEvent::RetryScheduled {
-                    id: turn,
-                    explanation,
-                    delay,
-                    retry_number: retries,
-                    retry_limit: retry_delays.len(),
-                    cost,
-                });
-                if event_sender.send(event).is_err() {
-                    return;
-                }
-                tokio::time::sleep_until(deadline).await;
-            }
-            Err(
-                error @ (ProviderError::NonRecoverableRequest { .. } | ProviderError::Recording(_)),
-            ) => {
-                let _ =
-                    event_sender.send(ApplicationEvent::Provider(ProviderEvent::RequestFailed {
-                        id: turn,
-                        error,
-                    }));
-                return;
-            }
-        }
-    }
-}
-
 async fn request_response(
     provider: &Provider,
     request: &ResponseRequest<'_>,
     event_sender: &ApplicationEventSender,
-) -> Result<(), ProviderError> {
+) -> Result<ProviderEvent, ProviderError> {
     let http_request = provider.prepare_request(request).await?;
     let http_response = provider.connection.send_request(http_request).await?;
     provider
@@ -280,28 +167,26 @@ impl Providers {
         })
     }
 
-    pub(crate) fn provider(&self, selection: &ModelSelection) -> &Provider {
+    fn provider(&self, name: &str) -> Option<&Provider> {
         self.configured
             .iter()
-            .find(|provider| provider.get_name() == selection.provider)
-            .expect("selected provider is configured")
+            .find(|provider| provider.get_name() == name)
     }
 
-    pub(crate) fn model(&self, selection: &ModelSelection) -> &crate::settings::Model {
-        self.provider(selection)
-            .models
-            .iter()
-            .find(|model| model.name == selection.model)
-            .expect("selected model is configured")
-    }
-
-    pub(crate) fn get_models(&self) -> Vec<ModelSelection> {
+    pub(crate) fn get_models(
+        &self,
+    ) -> Vec<(ModelSelection, Option<crate::settings::ThinkingLevel>)> {
         self.configured
             .iter()
             .flat_map(|provider| {
-                provider.models.iter().map(|model| ModelSelection {
-                    provider: provider.get_name().to_owned(),
-                    model: model.name.clone(),
+                provider.models.iter().map(|model| {
+                    (
+                        ModelSelection {
+                            provider: provider.get_name().to_owned(),
+                            model: model.name.clone(),
+                        },
+                        model.thinking_level,
+                    )
                 })
             })
             .collect()
@@ -312,25 +197,6 @@ impl Providers {
         for provider in &mut self.configured {
             provider.connection.recording = Some(recording.clone());
         }
-    }
-
-    pub(crate) fn request_context_budget(
-        &self,
-        selection: &ModelSelection,
-        event_sender: &ApplicationEventSender,
-    ) {
-        let provider = self.provider(selection).clone();
-        let selection = selection.clone();
-        let event_sender = event_sender.clone();
-        tokio::spawn(async move {
-            if let Some(budget) = provider.fetch_context_budget(&selection.model).await {
-                let _ =
-                    event_sender.send(ApplicationEvent::Provider(ProviderEvent::ContextResolved {
-                        selection,
-                        budget,
-                    }));
-            }
-        });
     }
 }
 
@@ -383,7 +249,7 @@ impl Provider {
         response: HttpResponse,
         turn: u64,
         event_sender: &ApplicationEventSender,
-    ) -> Result<(), ProviderError> {
+    ) -> Result<ProviderEvent, ProviderError> {
         match &self.kind {
             ProviderKind::Llama(provider) => {
                 responses::stream_events(response, provider, turn, event_sender).await

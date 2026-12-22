@@ -627,6 +627,10 @@ async fn user_sees_failed_request() {
 
 #[tokio::test]
 async fn user_aborts_response_after_completed_tool() {
+    let workspace = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/features/fixtures/assets/workspace/project"
+    );
     let response = include_str!("fixtures/openai/chat.txt");
     let end = response
         .find("event: response.output_text.done")
@@ -643,16 +647,14 @@ async fn user_aborts_response_after_completed_tool() {
         .write()
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path())
-        .with_arguments(&["--tools", "read"])
+        .with_arguments(&["--working-directory", workspace, "--tools", "read"])
         .build_clipboard_command(vec!["true".to_owned()])
         .run();
     application.send_message("Read the greeting file");
     let mut request = receive_request(&mut requests).await;
     super::support::send_response(&mut request).await;
     let mut request = receive_request(&mut requests).await;
-    application
-        .click_read("tests/features/fixtures/assets/workspace/project/greeting.txt")
-        .await;
+    application.click_read("greeting.txt").await;
     super::support::send_response(&mut request).await;
     application
         .wait_for_screen(|screen| read_history(screen).contains("Hello, world!"))
@@ -690,6 +692,10 @@ async fn user_aborts_response_after_completed_tool() {
 
 #[tokio::test]
 async fn user_aborts_tool_call_response() {
+    let workspace = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/features/fixtures/assets/workspace/project"
+    );
     let response = include_str!("fixtures/llama/list_directory/0001.response.txt");
     let call_start = response
         .find("event: response.function_call_arguments.delta")
@@ -729,7 +735,9 @@ async fn user_aborts_tool_call_response() {
         }))
         .write()
         .expect("the application snapshot can be written");
-    let mut application = build_test_app(application_home.path()).run();
+    let mut application = build_test_app(application_home.path())
+        .with_arguments(&["--working-directory", workspace])
+        .run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("inkling2-code"))
         .await;
@@ -737,7 +745,7 @@ async fn user_aborts_tool_call_response() {
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Qwen3.8-27B-UD-IQ4_XS"))
         .await;
-    let prompt = "List all entries in tests/features/fixtures/assets/workspace/project, including hidden entries, using the ls tool. Show the exact listing.";
+    let prompt = "List all entries in ., including hidden entries, using the ls tool. Show the exact listing.";
     application.send_message(prompt);
     let mut first_request = receive_request_or_error(&mut requests, &mut application).await;
 
@@ -753,7 +761,7 @@ async fn user_aborts_tool_call_response() {
     assert_received_messages(
         &second_request,
         &[
-            ("system", &super::support::get_working_directory_message()),
+            ("system", &format!("Current working directory: {workspace}")),
             ("user", prompt),
             ("user", next_prompt),
         ],
@@ -766,6 +774,10 @@ async fn user_aborts_tool_call_response() {
 
 #[tokio::test]
 async fn user_watches_model_thinking() {
+    let workspace = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/features/fixtures/assets/workspace/project"
+    );
     let response = include_str!("fixtures/llama/read_file/0001.response.txt");
     let thinking_end = response
         .find("\"delta\":\" wants\"")
@@ -803,7 +815,9 @@ async fn user_watches_model_thinking() {
         }))
         .write()
         .expect("the application snapshot can be written");
-    let mut application = build_test_app(application_home.path()).run();
+    let mut application = build_test_app(application_home.path())
+        .with_arguments(&["--working-directory", workspace])
+        .run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("inkling2-code"))
         .await;
@@ -811,7 +825,7 @@ async fn user_watches_model_thinking() {
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Qwen3.8-27B-UD-IQ4_XS"))
         .await;
-    application.send_message("Read tests/features/fixtures/assets/workspace/project/greeting.txt using the read tool and show its exact contents.");
+    application.send_message("Read greeting.txt using the read tool and show its exact contents.");
     let mut first_request = receive_request_or_error(&mut requests, &mut application).await;
 
     super::support::send_response(&mut first_request).await;

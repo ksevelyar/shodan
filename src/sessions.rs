@@ -242,8 +242,6 @@ pub(crate) struct Statistics {
     pub response_time: Option<std::time::Duration>,
     #[serde(default)]
     pub total_response_time: std::time::Duration,
-    #[serde(default)]
-    pub timed_responses: u64,
     pub context_usage: Option<u64>,
     pub cost: Option<f64>,
 }
@@ -637,7 +635,6 @@ impl Session {
         if !has_tools {
             self.statistics.response_time = statistics.response_time;
             if let Some(response_time) = statistics.response_time {
-                self.statistics.timed_responses = self.statistics.timed_responses.saturating_add(1);
                 self.statistics.total_response_time = self
                     .statistics
                     .total_response_time

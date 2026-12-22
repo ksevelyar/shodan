@@ -175,8 +175,9 @@ async fn user_records_mcp_interactions() {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let directory = super::responses_recording::get_session_recording_directory(home.path())
-        .join("mcp/blender");
+    let directory =
+        super::responses_recording::get_session_recording_directory(home.path(), home.path())
+            .join("mcp/blender");
     let paths: Vec<_> = std::fs::read_dir(directory)
         .expect("MCP recordings exist")
         .map(|entry| entry.expect("recording entry exists").path())

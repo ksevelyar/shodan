@@ -41,6 +41,10 @@ async fn collect_output(process: Child) -> std::process::Output {
 
 #[tokio::test]
 async fn user_submits_prompt() {
+    let workspace = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/features/fixtures/assets/workspace/project"
+    );
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!("fixtures/llama/read_file/0001.response.txt"))
         .with_response(include_str!("fixtures/llama/read_file/0002.response.txt"))
@@ -65,8 +69,18 @@ async fn user_submits_prompt() {
         }))
         .write()
         .expect("the application snapshot can be written");
-    let prompt = "Read tests/features/fixtures/assets/workspace/project/greeting.txt using the read tool and show its exact contents.";
-    let process = start_shodan(home.path(), &["--tools", "read", "--prompt", prompt]);
+    let prompt = "Read greeting.txt using the read tool and show its exact contents.";
+    let process = start_shodan(
+        home.path(),
+        &[
+            "--working-directory",
+            workspace,
+            "--tools",
+            "read",
+            "--prompt",
+            prompt,
+        ],
+    );
     let mut first_request = receive_request(&mut requests).await;
     crate::features::support::send_response(&mut first_request).await;
     let mut second_request = receive_request(&mut requests).await;
@@ -407,8 +421,9 @@ async fn user_records_prompt() {
         String::from_utf8_lossy(&output.stdout),
         "Hello! How can I help you today?\n"
     );
-    let directory = super::responses_recording::get_session_recording_directory(home.path())
-        .join("llama/v1-responses");
+    let directory =
+        super::responses_recording::get_session_recording_directory(home.path(), home.path())
+            .join("llama/v1-responses");
     assert!(directory.join("0001.request.json").exists());
     assert!(directory.join("0001.response.txt").exists());
 }
