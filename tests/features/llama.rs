@@ -86,6 +86,10 @@ async fn user_continues_after_llama_thinking() {
 
 #[tokio::test]
 async fn user_resumes_conversation_with_tool_result() {
+    let workspace = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/features/fixtures/assets/workspace/project"
+    );
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!("fixtures/llama/read_file/0001.response.txt"))
         .with_response(include_str!("fixtures/llama/read_file/0002.response.txt"))
@@ -100,10 +104,12 @@ async fn user_resumes_conversation_with_tool_result() {
     let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
         .env("HOME", home.path())
         .args([
+            "--working-directory",
+            workspace,
             "--tools",
             "read",
             "--prompt",
-            "Use read to open tests/features/fixtures/assets/workspace/project/greeting.txt and report its exact contents.",
+            "Use read to open greeting.txt and report its exact contents.",
         ])
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -121,6 +127,8 @@ async fn user_resumes_conversation_with_tool_result() {
     let process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
         .env("HOME", home.path())
         .args([
+            "--working-directory",
+            workspace,
             "--session",
             "0",
             "--prompt",

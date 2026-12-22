@@ -207,6 +207,10 @@ async fn user_selects_model_from_another_provider() {
 
 #[tokio::test]
 async fn user_selects_model_while_response_is_in_progress() {
+    let workspace = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/features/fixtures/assets/workspace/project"
+    );
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
             "../fixtures/llama/read_file/0001.response.txt"
@@ -230,8 +234,10 @@ async fn user_selects_model_while_response_is_in_progress() {
     }))
         .write()
         .expect("the application snapshot can be written");
-    let mut application = build_test_app(application_home.path()).run();
-    application.send_message("Read tests/features/fixtures/assets/workspace/project/greeting.txt using the read tool and show its exact contents.");
+    let mut application = build_test_app(application_home.path())
+        .with_arguments(&["--working-directory", workspace])
+        .run();
+    application.send_message("Read greeting.txt using the read tool and show its exact contents.");
     let mut request = receive_request(&mut requests).await;
     assert_eq!(request.body["model"], "inkling2-code");
     application.press_control_key('2');

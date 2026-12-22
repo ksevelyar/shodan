@@ -183,7 +183,6 @@ pub struct ApplicationSettings {
     pub(crate) selected_prompt: Option<String>,
     pub(crate) mcp_servers: BTreeMap<String, McpServer>,
     pub(crate) webpage_proxy: Option<reqwest::Url>,
-    pub(crate) retry_delays: Vec<std::time::Duration>,
 }
 
 struct ProviderSelection {
@@ -445,7 +444,6 @@ pub(crate) fn load_application_settings(
         selected_prompt: arguments.system_prompt,
         mcp_servers: settings.mcp,
         webpage_proxy: settings.proxy.and_then(ProxySettings::get_for_fetch),
-        retry_delays: providers::default_retry_delays(),
     })
 }
 

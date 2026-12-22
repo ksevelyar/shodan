@@ -80,6 +80,10 @@ async fn user_lists_directory_with_long_entry_names() {
 
 #[tokio::test]
 async fn user_lists_directory() {
+    let workspace = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/features/fixtures/assets/workspace/project"
+    );
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
             "../fixtures/llama/list_directory/0001.response.txt"
@@ -102,7 +106,7 @@ async fn user_lists_directory() {
         .write()
         .expect("the application snapshot can be written");
     let mut application = build_test_app(application_home.path())
-        .with_arguments(&["--tools", "ls"])
+        .with_arguments(&["--working-directory", workspace, "--tools", "ls"])
         .run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("inkling2-code"))
@@ -111,7 +115,7 @@ async fn user_lists_directory() {
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Qwen3.8-27B-UD-IQ4_XS"))
         .await;
-    application.send_message("List all entries in tests/features/fixtures/assets/workspace/project, including hidden entries, using the ls tool. Show the exact listing.");
+    application.send_message("List all entries in ., including hidden entries, using the ls tool. Show the exact listing.");
     let mut first_request = receive_request_or_error(&mut requests, &mut application).await;
     crate::features::support::send_response(&mut first_request).await;
     let mut second_request = receive_request_or_error(&mut requests, &mut application).await;
@@ -128,8 +132,7 @@ async fn user_lists_directory() {
         .expect("the tool arguments are text");
     let arguments: serde_json::Value =
         serde_json::from_str(arguments).expect("the tool arguments are JSON");
-    let expected_arguments =
-        serde_json::json!({"path":"tests/features/fixtures/assets/workspace/project"});
+    let expected_arguments = serde_json::json!({"path":"."});
     assert_eq!(arguments, expected_arguments);
     let calls = messages
         .iter()

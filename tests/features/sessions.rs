@@ -417,6 +417,10 @@ fn assert_project_session_count(home: &std::path::Path, project: &std::path::Pat
 
 #[tokio::test]
 async fn user_resumes_project_session_with_its_prompt_model_and_tool_results() {
+    let workspace = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/features/fixtures/assets/workspace/project"
+    );
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!("fixtures/llama/read_file/0001.response.txt"))
         .with_response(include_str!("fixtures/llama/read_file/0002.response.txt"))
@@ -437,7 +441,7 @@ async fn user_resumes_project_session_with_its_prompt_model_and_tool_results() {
         .write()
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path())
-        .with_arguments(&["--tools", "read"])
+        .with_arguments(&["--working-directory", workspace, "--tools", "read"])
         .run();
     application.press_control_key(' ');
     application
@@ -446,7 +450,7 @@ async fn user_resumes_project_session_with_its_prompt_model_and_tool_results() {
                 && read_bottom_line(screen).contains("another")
         })
         .await;
-    application.send_message("Read tests/features/fixtures/assets/workspace/project/greeting.txt using the read tool and show its exact contents.");
+    application.send_message("Read greeting.txt using the read tool and show its exact contents.");
     let mut request = receive_request(&mut requests).await;
     crate::features::support::send_response(&mut request).await;
     let mut request = receive_request(&mut requests).await;
@@ -470,12 +474,12 @@ async fn user_resumes_project_session_with_its_prompt_model_and_tool_results() {
     let mut request = receive_request(&mut requests).await;
     crate::features::support::send_response(&mut request).await;
     assert!(process.wait().await.expect("Shodan exits").success());
-    let project_directory = std::env::current_dir().expect("the project directory exists");
+    let project_directory = std::path::PathBuf::from(workspace);
     for directory in [&project_directory, &other_project] {
         assert_project_session_count(home.path(), directory);
     }
     let mut application = build_test_app(home.path())
-        .with_arguments(&["--session", "0"])
+        .with_arguments(&["--working-directory", workspace, "--session", "0"])
         .run();
     application
         .wait_for_screen(|screen| {

@@ -25,9 +25,7 @@ fn assert_read_tool_colors(screen: &ratatui::buffer::Buffer) {
     let (row, line) = history
         .lines()
         .enumerate()
-        .find(|(_, line)| {
-            line.contains("read tests/features/fixtures/assets/workspace/project/lines.txt")
-        })
+        .find(|(_, line)| line.contains("read lines.txt"))
         .expect("the read tool call is visible");
     let column = u16::try_from(line.find("read").expect("the tool name is visible"))
         .expect("the tool name fits in the terminal width");
@@ -164,6 +162,10 @@ fn assert_file_result_is_visible(screen: &ratatui::buffer::Buffer, tool_path: &s
 
 #[tokio::test]
 async fn user_toggles_read_result() {
+    let workspace = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/features/fixtures/assets/workspace/project"
+    );
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
             "../fixtures/llama/read_file/0001.response.txt"
@@ -185,9 +187,9 @@ async fn user_toggles_read_result() {
         .write()
         .expect("the application snapshot can be written");
     let mut application = build_test_app(application_home.path())
-        .with_arguments(&["--tools", "read"])
+        .with_arguments(&["--working-directory", workspace, "--tools", "read"])
         .run();
-    application.send_message("Read tests/features/fixtures/assets/workspace/project/greeting.txt using the read tool and show its exact contents.");
+    application.send_message("Read greeting.txt using the read tool and show its exact contents.");
     let mut first_request = receive_request_or_error(&mut requests, &mut application).await;
     crate::features::support::send_response(&mut first_request).await;
     let mut second_request = receive_request_or_error(&mut requests, &mut application).await;
@@ -204,8 +206,7 @@ async fn user_toggles_read_result() {
         .expect("the tool arguments are text");
     let arguments: serde_json::Value =
         serde_json::from_str(arguments).expect("the tool arguments are JSON");
-    let expected_arguments =
-        serde_json::json!({"path":"tests/features/fixtures/assets/workspace/project/greeting.txt"});
+    let expected_arguments = serde_json::json!({"path":"greeting.txt"});
     assert_eq!(arguments, expected_arguments);
     let calls = messages
         .iter()
@@ -266,6 +267,10 @@ async fn user_toggles_read_result() {
 
 #[tokio::test]
 async fn user_reads_part_of_file() {
+    let workspace = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/features/fixtures/assets/workspace/project"
+    );
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
             "../fixtures/llama/read_part_of_file/0001.response.txt"
@@ -287,10 +292,10 @@ async fn user_reads_part_of_file() {
         .write()
         .expect("the application snapshot can be written");
     let mut application = build_test_app(application_home.path())
-        .with_arguments(&["--tools", "read"])
+        .with_arguments(&["--working-directory", workspace, "--tools", "read"])
         .build_clipboard_command(vec!["true".to_owned()])
         .run();
-    application.send_message("Read only line 2 of tests/features/fixtures/assets/workspace/project/lines.txt using the read tool with offset 2 and limit 1. Show the exact line.");
+    application.send_message("Read only line 2 of lines.txt using the read tool with offset 2 and limit 1. Show the exact line.");
     let mut first_request = receive_request_or_error(&mut requests, &mut application).await;
     crate::features::support::send_response(&mut first_request).await;
     let mut second_request = receive_request_or_error(&mut requests, &mut application).await;
@@ -308,7 +313,7 @@ async fn user_reads_part_of_file() {
     let arguments: serde_json::Value =
         serde_json::from_str(arguments).expect("the tool arguments are JSON");
     let expected_arguments = serde_json::json!({
-        "path": "tests/features/fixtures/assets/workspace/project/lines.txt",
+        "path": "lines.txt",
         "offset": 2,
         "limit": 1
     });
@@ -342,9 +347,11 @@ async fn user_reads_part_of_file() {
         .await;
     let history = read_tool_history(&screen);
     assert_read_tool_colors(&screen);
-    assert!(history.lines().any(|line| {
-        line.trim() == "read tests/features/fixtures/assets/workspace/project/lines.txt 2-2 limit=1"
-    }));
+    assert!(
+        history
+            .lines()
+            .any(|line| { line.trim() == "read lines.txt 2-2 limit=1" })
+    );
     crate::features::support::send_response(&mut second_request).await;
     let expected_responses: &[&str] = &["Line 2 is:", "Second line"];
     application
@@ -360,6 +367,10 @@ async fn user_reads_part_of_file() {
 
 #[tokio::test]
 async fn user_scrolls_through_file_read_and_aborts_response() {
+    let workspace = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/features/fixtures/assets/workspace/project"
+    );
     let response = include_str!("../fixtures/openai/read_source_file/0002.response.txt");
     let text_deltas: Vec<_> = response
         .match_indices("event: response.output_text.delta")
@@ -382,10 +393,10 @@ async fn user_scrolls_through_file_read_and_aborts_response() {
         .write()
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path())
-        .with_arguments(&["--tools", "read"])
+        .with_arguments(&["--working-directory", workspace, "--tools", "read"])
         .with_terminal_size(100, 12)
         .run();
-    let path = "tests/features/fixtures/assets/workspace/project/src/fibonacci.rs";
+    let path = "src/fibonacci.rs";
     application.send_message(&format!(
         "Read {path} using the read tool and show its contents."
     ));
@@ -424,6 +435,10 @@ async fn user_scrolls_through_file_read_and_aborts_response() {
 
 #[tokio::test]
 async fn user_reads_source_file() {
+    let workspace = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/features/fixtures/assets/workspace/project"
+    );
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(include_str!(
             "../fixtures/openai/read_source_file/0001.response.txt"
@@ -439,10 +454,11 @@ async fn user_reads_source_file() {
         .write()
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path())
-        .with_arguments(&["--tools", "read"])
+        .with_arguments(&["--working-directory", workspace, "--tools", "read"])
         .build_clipboard_command(vec!["true".to_owned()])
         .run();
-    application.send_message("Read tests/features/fixtures/assets/workspace/project/src/fibonacci.rs using the read tool and show its exact contents.");
+    application
+        .send_message("Read src/fibonacci.rs using the read tool and show its exact contents.");
     let mut request = receive_request(&mut requests).await;
     let mut draw = application.pause_next_draw();
     application.press_key(crossterm::event::KeyCode::PageDown);
@@ -460,9 +476,7 @@ async fn user_reads_source_file() {
         output["output"],
         include_str!("../fixtures/assets/workspace/project/src/fibonacci.rs")
     );
-    application
-        .click_read("tests/features/fixtures/assets/workspace/project/src/fibonacci.rs")
-        .await;
+    application.click_read("src/fibonacci.rs").await;
     let screen = application
         .wait_for_screen(|screen| {
             read_history(screen).contains("1  fn fibonacci(number: u32) -> u64 {")

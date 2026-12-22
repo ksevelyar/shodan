@@ -540,14 +540,18 @@ where
         terminal_mode,
         application.clipboard_command.clone(),
     )?;
-    tui.screen.models = application.providers.get_models();
+    tui.screen.models = application
+        .models
+        .iter()
+        .map(|(model, _)| model.clone())
+        .collect();
     tui.screen.selected_model = Some(application.session.selection.clone());
     if application.resumed_session {
         tui.screen.scroll_to_bottom();
     }
     if login {
         tui.screen.start_login();
-        crate::application::start_login(&mut application);
+        crate::application::start_login(&mut application)?;
     }
     let display = Display {
         messages: build_display_messages(&application.session.history),

@@ -242,9 +242,9 @@ impl Error for ApplicationError {}
 
 struct ActiveTurn {
     id: u64,
-    provider: providers::Provider,
-    model: crate::settings::Model,
-    request: Option<tokio::task::JoinHandle<()>>,
+    provider: String,
+    model: String,
+    task: Option<tokio::task::JoinHandle<()>>,
     started: Instant,
     pending_tools: std::collections::VecDeque<ToolCall>,
     active_tool_id: Option<String>,
@@ -254,14 +254,17 @@ pub struct Application {
     pub(crate) session: Session,
     next_turn_id: u64,
     pub(crate) hotkeys: crate::settings::Hotkeys,
-    pub(crate) providers: providers::Providers,
+    pub(crate) models: Vec<(
+        providers::ModelSelection,
+        Option<crate::settings::ThinkingLevel>,
+    )>,
     active_turn: Option<ActiveTurn>,
     pub(crate) event_sender: ApplicationEventSender,
-    pub(crate) retry_delays: Vec<std::time::Duration>,
+    provider_worker: providers::ProviderWorker,
     pub(crate) state_directory: std::path::PathBuf,
     pub(crate) working_directory: std::path::PathBuf,
     pub(crate) mode: Mode,
-    login: Option<providers::Login>,
+    login: bool,
     updates: Vec<Update>,
     pub(crate) clipboard_command: Option<Vec<String>>,
     pub(crate) editor: Option<String>,
@@ -285,10 +288,15 @@ impl Application {
     }
 
     pub(crate) fn get_display_status(&self) -> DisplayStatus {
-        let model = self.providers.model(&self.session.selection);
-        let thinking = model.thinking_level.map_or_else(String::new, |level| {
-            format!(" {}", level.as_provider_value())
-        });
+        let thinking = self
+            .models
+            .iter()
+            .find(|(selection, _)| *selection == self.session.selection)
+            .expect("selected model is configured")
+            .1
+            .map_or_else(String::new, |level| {
+                format!(" {}", level.as_provider_value())
+            });
         DisplayStatus {
             prompt_name: self.session.get_prompt().name.clone(),
             session_start: self.session.get_start(),
@@ -298,8 +306,7 @@ impl Application {
                     .map_or(0, crate::mcp::Servers::count_tools),
             model: format!(
                 "{} {}{thinking}",
-                self.providers.provider(&self.session.selection).get_name(),
-                model.name
+                self.session.selection.provider, self.session.selection.model
             ),
             statistics: self.session.statistics.clone(),
             context_budget: self.session.get_context_budget(),
@@ -314,7 +321,7 @@ impl Drop for Application {
         if let Some(request) = self
             .active_turn
             .as_ref()
-            .and_then(|turn| turn.request.as_ref())
+            .and_then(|turn| turn.task.as_ref())
         {
             request.abort();
         }
@@ -340,15 +347,17 @@ pub async fn build(
     if record {
         providers.set_recording_directory(session.get_recording_directory());
     }
+    let models = providers.get_models();
     let (event_sender, application_events) = mpsc::unbounded_channel();
+    let provider_worker = providers::ProviderWorker::start(providers, event_sender.clone());
     let mut application = Application {
         session,
         next_turn_id: 0,
         hotkeys: settings.hotkeys,
-        providers,
+        models,
         active_turn: None,
+        provider_worker,
         event_sender,
-        retry_delays: settings.retry_delays,
         state_directory: settings.state_directory,
         working_directory: settings.working_directory.clone(),
         clipboard_command: settings.clipboard_command,
@@ -358,33 +367,33 @@ pub async fn build(
         record,
         resumed_session,
         mode: settings.mode,
-        login: None,
+        login: false,
         updates: Vec::new(),
     };
-    refresh_context_budget(&mut application);
+    refresh_context_budget(&mut application)?;
     Ok((application, application_events))
 }
 
-pub(crate) fn start_login(application: &mut Application) {
-    application.login = Some(providers::start_openai_login(
-        application
-            .providers
-            .provider(&application.session.selection),
-        &application.state_directory,
-        &application.event_sender,
-        application.clipboard_command.as_deref(),
-    ));
+pub(crate) fn start_login(application: &mut Application) -> Result<(), ApplicationError> {
+    application
+        .provider_worker
+        .send(providers::Command::Login {
+            state_directory: application.state_directory.clone(),
+            clipboard_command: application.clipboard_command.clone(),
+        })?;
+    application.login = true;
+    Ok(())
 }
 
 pub(crate) fn stop_interactive(application: &mut Application) {
     if let Some(request) = application
         .active_turn
         .as_mut()
-        .and_then(|turn| turn.request.take())
+        .and_then(|turn| turn.task.take())
     {
         request.abort();
     }
-    application.login = None;
+    application.login = false;
 }
 
 pub(crate) fn connect_mcp_servers(application: &mut Application) {
@@ -420,7 +429,7 @@ pub(crate) async fn run_single_prompt(
     if let Some(request) = application
         .active_turn
         .as_mut()
-        .and_then(|turn| turn.request.take())
+        .and_then(|turn| turn.task.take())
     {
         request.abort();
     }
@@ -482,11 +491,13 @@ async fn start_session(
         return Ok(());
     }
     if let Some(start) = application.session.start_session(prompt_name).await? {
-        refresh_context_budget(application);
+        refresh_context_budget(application)?;
         if application.record {
             application
-                .providers
-                .set_recording_directory(application.session.get_recording_directory());
+                .provider_worker
+                .send(providers::Command::SetRecordingDirectory(
+                    application.session.get_recording_directory(),
+                ))?;
         }
         let last_response = match start {
             SessionStart::CurrentPrompt { last_response } => {
@@ -586,31 +597,25 @@ fn submit_message(application: &mut Application, content: String) -> Result<(), 
     application.next_turn_id = application.next_turn_id.wrapping_add(1);
     application.active_turn = Some(ActiveTurn {
         id,
-        provider: application
-            .providers
-            .provider(&application.session.selection)
-            .clone(),
-        model: application
-            .providers
-            .model(&application.session.selection)
-            .clone(),
-        request: None,
+        provider: application.session.selection.provider.clone(),
+        model: application.session.selection.model.clone(),
+        task: None,
         started: Instant::now(),
         pending_tools: std::collections::VecDeque::new(),
         active_tool_id: None,
     });
-    start_response(application, messages);
+    start_response(application, messages)?;
     Ok(())
 }
 
-fn start_response(application: &mut Application, messages: Vec<Message>) {
+fn start_response(
+    application: &mut Application,
+    messages: Vec<Message>,
+) -> Result<(), ApplicationError> {
     let turn = application
         .active_turn
         .as_ref()
         .expect("a response has an active turn");
-    let provider = turn.provider.clone();
-    let provider_name = turn.provider.get_name();
-    let selected_model = &turn.model;
     let session_identifier = application.session.get_identifier().to_owned();
     let mut available_tools = tools::describe_tools(&application.session.get_prompt().tools);
     available_tools.extend(
@@ -619,37 +624,29 @@ fn start_response(application: &mut Application, messages: Vec<Message>) {
             .expect("an active response has connected MCP servers")
             .describe_tools(),
     );
-    let model = selected_model.name.clone();
-    let thinking_level = selected_model.thinking_level;
-    let event_sender = application.event_sender.clone();
-    let turn = turn.id;
-    let retry_delays = application.retry_delays.clone();
-    let request = tokio::spawn(async move {
-        let request = providers::ResponseRequest {
-            provider: provider_name,
-            model: &model,
-            thinking_level,
-            messages: &messages,
-            tools: &available_tools,
-            session_identifier: &session_identifier,
-            id: turn,
-        };
-        providers::stream_response(&provider, &request, &event_sender, &retry_delays).await;
-    });
+    let request = providers::ModelRequest {
+        provider: turn.provider.clone(),
+        model: turn.model.clone(),
+        messages,
+        tools: available_tools,
+        session_identifier,
+        id: turn.id,
+    };
     application
-        .active_turn
-        .as_mut()
-        .expect("a response has an active turn")
-        .request = Some(request);
+        .provider_worker
+        .send(providers::Command::Request(request))
 }
 
 fn abort_response(application: &mut Application) -> Result<(), ApplicationError> {
     let Some(turn) = application.active_turn.take() else {
         return Ok(());
     };
-    if let Some(request) = turn.request {
-        request.abort();
+    if let Some(task) = turn.task {
+        task.abort();
     }
+    application
+        .provider_worker
+        .send(providers::Command::Cancel)?;
     if let Some(call_id) = turn.active_tool_id {
         for call_id in
             std::iter::once(call_id).chain(turn.pending_tools.into_iter().map(|call| call.id))
@@ -716,7 +713,7 @@ fn start_next_tool(application: &mut Application) {
         .active_turn
         .as_mut()
         .expect("a tool has an active turn")
-        .request = Some(request);
+        .task = Some(request);
 }
 
 fn fail_turn(
@@ -783,7 +780,7 @@ fn complete_model_response(
         .active_turn
         .as_mut()
         .expect("the response belongs to an active turn");
-    active_turn.request = None;
+    active_turn.task = None;
     let Some(calls) = application
         .session
         .complete_response(calls, provider_output, statistics)?
@@ -797,8 +794,10 @@ fn complete_model_response(
     }
     if application.session.take_context_budget_retry() {
         application
-            .providers
-            .request_context_budget(&application.session.selection, &application.event_sender);
+            .provider_worker
+            .send(providers::Command::ContextBudget(
+                application.session.selection.clone(),
+            ))?;
     }
     if calls.is_empty() {
         complete_turn(application);
@@ -825,7 +824,7 @@ fn complete_tool_call(
     if turn.active_tool_id.as_deref() != Some(&call_id) {
         return Ok(());
     }
-    turn.request = None;
+    turn.task = None;
     record_tool_result(application, call_id, result)?;
     let turn = application
         .active_turn
@@ -839,7 +838,7 @@ fn complete_tool_call(
     }
     let messages = application.session.prepare_model_request();
     queue_update(application, Update::ResponseStarted);
-    start_response(application, messages);
+    start_response(application, messages)?;
     Ok(())
 }
 
@@ -874,32 +873,31 @@ fn finish_mcp_connection(
     Ok(())
 }
 
-fn refresh_context_budget(application: &mut Application) {
+fn refresh_context_budget(application: &mut Application) -> Result<(), ApplicationError> {
     application.session.reset_context_budget();
     application
-        .providers
-        .request_context_budget(&application.session.selection, &application.event_sender);
+        .provider_worker
+        .send(providers::Command::ContextBudget(
+            application.session.selection.clone(),
+        ))
 }
 
-fn select_model(application: &mut Application, selection: providers::ModelSelection) {
+fn select_model(
+    application: &mut Application,
+    selection: providers::ModelSelection,
+) -> Result<(), ApplicationError> {
     application.session.selection = selection;
-    refresh_context_budget(application);
-}
-
-fn submit_login_input(application: &Application, input: String) {
-    if let Some(login) = &application.login {
-        login.submit_input(input);
-    }
+    refresh_context_budget(application)
 }
 
 fn finish_provider_login(application: &mut Application) {
-    application.login = None;
+    application.login = false;
     queue_update(application, Update::LoginFinished);
     connect_mcp_servers(application);
 }
 
 fn fail_login(application: &mut Application, error: String) {
-    application.login = None;
+    application.login = false;
     queue_update(application, Update::LoginFailed(error));
 }
 
@@ -939,11 +937,18 @@ async fn apply_ux_event(
             start_session(application, Some(&name)).await?;
         }
         UxEvent::LoginCancelRequested => {
+            application
+                .provider_worker
+                .send(providers::Command::Cancel)?;
             finish_provider_login(application);
         }
-        UxEvent::LoginInputSubmitted(input) => submit_login_input(application, input),
+        UxEvent::LoginInputSubmitted(input) if application.login => {
+            application
+                .provider_worker
+                .send(providers::Command::LoginInput(input))?;
+        }
         UxEvent::ModelSelected { provider, model } => {
-            select_model(application, providers::ModelSelection { provider, model });
+            select_model(application, providers::ModelSelection { provider, model })?;
         }
         _ => {}
     }
@@ -965,13 +970,13 @@ fn apply_provider_event(
                 .session
                 .resolve_context_budget(&selection, budget);
         }
-        ProviderEvent::LoginMessage(message) if application.login.is_some() => {
+        ProviderEvent::LoginMessage(message) if application.login => {
             queue_update(application, Update::LoginMessage(message));
         }
-        ProviderEvent::LoginSucceeded if application.login.is_some() => {
+        ProviderEvent::LoginSucceeded if application.login => {
             finish_provider_login(application);
         }
-        ProviderEvent::LoginFailed(error) if application.login.is_some() => {
+        ProviderEvent::LoginFailed(error) if application.login => {
             fail_login(application, error);
         }
         ProviderEvent::TextDelta { content, .. } => {
@@ -1069,11 +1074,23 @@ async fn run_single_prompt_loop(
     application_events: &mut ApplicationEvents,
 ) -> Result<String, ApplicationError> {
     while application.active_turn.is_some() {
+        let tool_running = application
+            .active_turn
+            .as_ref()
+            .is_some_and(|turn| turn.active_tool_id.is_some());
+        if !tool_running {
+            let event = application_events
+                .recv()
+                .await
+                .expect("the application holds an event sender");
+            apply_event(application, event).await?;
+            continue;
+        }
         let request = application
             .active_turn
             .as_mut()
-            .and_then(|turn| turn.request.as_mut())
-            .expect("an active response has an active request");
+            .and_then(|turn| turn.task.as_mut())
+            .expect("an active tool has an active request");
         let request_identifier = request.id();
         if let Err(error) = request.await {
             if error.is_panic() {
@@ -1086,19 +1103,19 @@ async fn run_single_prompt_loop(
             if application
                 .active_turn
                 .as_ref()
-                .and_then(|turn| turn.request.as_ref())
+                .and_then(|turn| turn.task.as_ref())
                 .is_none_or(|request| request.id() != request_identifier)
             {
                 break;
             }
         }
-        if application.active_turn.is_some()
-            && application
-                .active_turn
-                .as_ref()
-                .and_then(|turn| turn.request.as_ref())
-                .is_none_or(|request| request.id() == request_identifier)
-        {
+        if application.active_turn.as_ref().is_some_and(|turn| {
+            turn.active_tool_id.is_some()
+                && turn
+                    .task
+                    .as_ref()
+                    .is_some_and(|request| request.id() == request_identifier)
+        }) {
             panic!("request ended without completing its work");
         }
     }

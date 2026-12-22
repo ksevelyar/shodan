@@ -356,7 +356,7 @@ pub(super) async fn stream_events(
     provider: &impl ResponsesProvider,
     id: u64,
     event_sender: &ApplicationEventSender,
-) -> Result<(), ProviderError> {
+) -> Result<ProviderEvent, ProviderError> {
     let super::HttpResponse {
         response,
         recording,
@@ -419,7 +419,7 @@ pub(super) async fn stream_events(
                 }
             }
             ResponseEvent::Completed { response } => {
-                return finish_response(response, id, event_sender, provider);
+                return finish_response(response, id, provider);
             }
             ResponseEvent::Failed { response } | ResponseEvent::Incomplete { response } => {
                 return Err(response.classify(provider));
@@ -446,9 +446,8 @@ pub(super) async fn stream_events(
 fn finish_response(
     response: CompletedResponse,
     id: u64,
-    event_sender: &ApplicationEventSender,
     provider: &impl ResponsesProvider,
-) -> Result<(), ProviderError> {
+) -> Result<ProviderEvent, ProviderError> {
     let calls = response
         .output
         .iter()
@@ -473,17 +472,14 @@ fn finish_response(
         .collect::<Result<Vec<_>, ProviderError>>()?;
     let usage_available = response.usage.is_some();
     let usage = response.usage.unwrap_or_default();
-    let _ = event_sender.send(ApplicationEvent::Provider(
-        ProviderEvent::ResponseCompleted {
-            id,
-            calls,
-            provider_output: response.output,
-            usage_available,
-            cost: provider.get_cost(usage.cost),
-            prompt_tokens: usage.input_tokens,
-            completion_tokens: usage.output_tokens,
-            cached_tokens: usage.input_tokens_details.cached_tokens,
-        },
-    ));
-    Ok(())
+    Ok(ProviderEvent::ResponseCompleted {
+        id,
+        calls,
+        provider_output: response.output,
+        usage_available,
+        cost: provider.get_cost(usage.cost),
+        prompt_tokens: usage.input_tokens,
+        completion_tokens: usage.output_tokens,
+        cached_tokens: usage.input_tokens_details.cached_tokens,
+    })
 }

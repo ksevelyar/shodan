@@ -4,7 +4,10 @@ use std::path::{Path, PathBuf};
 use super::support::{CapturedRequest, RecordedProvider, receive_request};
 use serde_json::json;
 
-pub(super) fn get_session_recording_directory(home_directory: &Path) -> PathBuf {
+pub(super) fn get_session_recording_directory(
+    home_directory: &Path,
+    working_directory: &Path,
+) -> PathBuf {
     let mut directories = std::fs::read_dir(home_directory.join(".shodan/recordings"))
         .expect("the recording directory exists")
         .map(|entry| entry.expect("the recording entry exists").path())
@@ -26,7 +29,7 @@ pub(super) fn get_session_recording_directory(home_directory: &Path) -> PathBuf 
             .iter()
             .all(|part| part.bytes().all(|byte| byte.is_ascii_digit()))
     );
-    let working_directory = home_directory
+    let working_directory = working_directory
         .strip_prefix("/")
         .expect("the working directory is absolute");
     let session_file = home_directory
@@ -64,6 +67,10 @@ fn assert_recorded_exchange(
 
 #[tokio::test]
 async fn user_records_openai_requests_and_responses() {
+    let workspace = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/features/fixtures/assets/workspace/project"
+    );
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(include_str!(
             "fixtures/openai/read_source_file/0001.response.txt"
@@ -82,6 +89,8 @@ async fn user_records_openai_requests_and_responses() {
         .current_dir(home.path())
         .env("HOME", home.path())
         .args([
+            "--working-directory",
+            workspace,
             "--provider",
             "openai",
             "--record",
@@ -104,7 +113,8 @@ async fn user_records_openai_requests_and_responses() {
             .status
             .success()
     );
-    let directory = get_session_recording_directory(home.path()).join("openai/v1-responses");
+    let directory = get_session_recording_directory(home.path(), Path::new(workspace))
+        .join("openai/v1-responses");
     assert_recorded_exchange(&directory, "0001", &first_request, first_response);
     assert_recorded_exchange(&directory, "0002", &second_request, second_response);
 }
@@ -193,7 +203,8 @@ async fn user_records_llama_request_and_response() {
             .status
             .success()
     );
-    let directory = get_session_recording_directory(home.path()).join("llama/v1-responses");
+    let directory =
+        get_session_recording_directory(home.path(), home.path()).join("llama/v1-responses");
     assert_recorded_exchange(&directory, "0001", &request, response);
 }
 
@@ -227,7 +238,8 @@ async fn user_resumes_recorded_session() {
             .status
             .success()
     );
-    let directory = get_session_recording_directory(home.path()).join("openai/v1-responses");
+    let directory =
+        get_session_recording_directory(home.path(), home.path()).join("openai/v1-responses");
     assert_recorded_exchange(&directory, "0001", &first_request, response);
     let second_process = tokio::process::Command::new(env!("CARGO_BIN_EXE_shdn"))
         .current_dir(home.path())
@@ -247,7 +259,7 @@ async fn user_resumes_recorded_session() {
             .success()
     );
     assert_eq!(
-        get_session_recording_directory(home.path()).join("openai/v1-responses"),
+        get_session_recording_directory(home.path(), home.path()).join("openai/v1-responses"),
         directory
     );
     assert_recorded_exchange(&directory, "0001", &first_request, response);
@@ -280,7 +292,8 @@ async fn user_records_provider_error_response() {
     crate::features::support::send_response(&mut request).await;
     let output = process.wait_with_output().await.expect("Shodan exits");
     assert!(!output.status.success());
-    let directory = get_session_recording_directory(home.path()).join("openai/v1-responses");
+    let directory =
+        get_session_recording_directory(home.path(), home.path()).join("openai/v1-responses");
     assert_recorded_exchange(
         &directory,
         "0001",
