@@ -1,6 +1,7 @@
 mod storage;
 
 use serde::{Deserialize, Serialize};
+use tokio::time::Instant;
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -53,11 +54,11 @@ pub(crate) struct PartialResponse {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct ResponseStatistics {
-    pub prompt_tokens: u64,
+    pub input_tokens: u64,
     pub cached_tokens: u64,
-    pub completion_tokens: u64,
+    pub output_tokens: u64,
     pub usage_available: bool,
-    pub response_time: Option<std::time::Duration>,
+    pub response_duration: Option<std::time::Duration>,
     pub cost: Option<f64>,
 }
 
@@ -236,21 +237,27 @@ impl ToolResult {
 
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Statistics {
-    pub prompt_tokens: u64,
-    pub cached_tokens: u64,
-    pub completion_tokens: u64,
-    pub response_time: Option<std::time::Duration>,
-    #[serde(default)]
-    pub total_response_time: std::time::Duration,
-    pub context_usage: Option<u64>,
-    pub cost: Option<f64>,
+    pub total_input_tokens: u64,
+    pub total_cached_tokens: u64,
+    pub total_output_tokens: u64,
+    pub total_cost: Option<f64>,
+    pub response_duration: Option<std::time::Duration>,
+    pub total_response_duration: std::time::Duration,
+    pub duration: std::time::Duration,
+    pub context_tokens: Option<u64>,
+    pub peak_context_tokens: Option<u64>,
+    pub tool_calls: u64,
 }
 
 impl Statistics {
     pub(crate) fn record_cost(&mut self, cost: f64) {
         if cost.is_finite() && cost >= 0.0 {
-            *self.cost.get_or_insert(0.0) += cost;
+            *self.total_cost.get_or_insert(0.0) += cost;
         }
+    }
+
+    pub(crate) fn record_request_duration(&mut self, duration: std::time::Duration) {
+        self.total_response_duration = self.total_response_duration.saturating_add(duration);
     }
 }
 
@@ -267,6 +274,8 @@ pub(crate) struct Session {
     pub history: Vec<SessionRecord>,
     active_response: Option<PartialResponse>,
     pub statistics: Statistics,
+    response_started: Option<Instant>,
+    prompt_started: Option<Instant>,
     context_budget: ContextBudget,
     prompt: SystemPrompt,
     system_prompts: SystemPrompts,
@@ -324,6 +333,8 @@ impl Session {
             history: Vec::new(),
             active_response: None,
             statistics: Statistics::default(),
+            response_started: None,
+            prompt_started: None,
             context_budget: ContextBudget::default(),
             prompt,
             system_prompts,
@@ -533,6 +544,9 @@ impl Session {
         error: Option<String>,
         cost: Option<f64>,
     ) -> Result<(), ApplicationError> {
+        if let Some(response_duration) = self.finish_response_measurement() {
+            self.statistics.record_request_duration(response_duration);
+        }
         self.append_record(SessionRecord::Failure {
             partial_response: self.partial_response(),
             error,
@@ -574,11 +588,12 @@ impl Session {
         &mut self,
         calls: Vec<ToolCall>,
         provider_output: Vec<serde_json::Value>,
-        statistics: ResponseStatistics,
+        mut statistics: ResponseStatistics,
     ) -> Result<Option<Vec<ToolCall>>, ApplicationError> {
         let Some(response) = self.active_response.take() else {
             return Ok(None);
         };
+        statistics.response_duration = self.finish_response_measurement();
         self.append_record(SessionRecord::Response {
             content: response.content,
             thinking: response.thinking,
@@ -605,11 +620,9 @@ impl Session {
                 self.prompt.tools.clone_from(tools);
                 self.prompt.mcp_servers.clone_from(mcp_servers);
             }
-            SessionRecord::Response {
-                tool_calls,
-                statistics,
-                ..
-            } => self.record_response_statistics(statistics, !tool_calls.is_empty()),
+            SessionRecord::Response { statistics, .. } => {
+                self.record_response_statistics(statistics);
+            }
             SessionRecord::Retry {
                 cost: Some(cost), ..
             }
@@ -620,30 +633,60 @@ impl Session {
         }
     }
 
-    fn record_response_statistics(&mut self, statistics: &ResponseStatistics, has_tools: bool) {
-        self.statistics.prompt_tokens += statistics.prompt_tokens;
-        self.statistics.cached_tokens += statistics.cached_tokens;
-        self.statistics.completion_tokens += statistics.completion_tokens;
-        self.statistics.context_usage = statistics.usage_available.then(|| {
-            statistics
-                .prompt_tokens
-                .saturating_add(statistics.completion_tokens)
-        });
+    fn record_response_statistics(&mut self, statistics: &ResponseStatistics) {
+        self.statistics.total_input_tokens += statistics.input_tokens;
+        self.statistics.total_cached_tokens += statistics.cached_tokens;
+        self.statistics.total_output_tokens += statistics.output_tokens;
+        if statistics.usage_available {
+            let context_tokens = statistics
+                .input_tokens
+                .saturating_add(statistics.output_tokens);
+            self.statistics.context_tokens = Some(context_tokens);
+            self.statistics.peak_context_tokens = Some(
+                self.statistics
+                    .peak_context_tokens
+                    .map_or(context_tokens, |peak| peak.max(context_tokens)),
+            );
+        } else {
+            self.statistics.context_tokens = None;
+        }
         if let Some(cost) = statistics.cost {
             self.statistics.record_cost(cost);
         }
-        if !has_tools {
-            self.statistics.response_time = statistics.response_time;
-            if let Some(response_time) = statistics.response_time {
-                self.statistics.total_response_time = self
-                    .statistics
-                    .total_response_time
-                    .saturating_add(response_time);
-            }
+        if let Some(response_duration) = statistics.response_duration {
+            self.statistics.response_duration = Some(response_duration);
+            self.statistics.record_request_duration(response_duration);
         }
     }
 
+    pub(crate) fn start_prompt_measurement(&mut self) {
+        self.prompt_started = Some(Instant::now());
+    }
+
+    pub(crate) fn finish_prompt_measurement(&mut self) {
+        if let Some(started) = self.prompt_started.take() {
+            self.statistics.duration = started.elapsed();
+        }
+    }
+
+    pub(crate) fn start_response_measurement(&mut self) {
+        self.response_started = Some(Instant::now());
+    }
+
+    fn finish_response_measurement(&mut self) -> Option<std::time::Duration> {
+        self.response_started
+            .take()
+            .map(|started| started.elapsed())
+    }
+
+    pub(crate) fn record_tool_call(&mut self) {
+        self.statistics.tool_calls += 1;
+    }
+
     pub(crate) fn mark_response_aborted(&mut self) -> Result<(), ApplicationError> {
+        if let Some(response_duration) = self.finish_response_measurement() {
+            self.statistics.record_request_duration(response_duration);
+        }
         let partial_response = self.partial_response().unwrap_or(PartialResponse {
             content: String::new(),
             thinking: String::new(),

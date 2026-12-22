@@ -363,7 +363,7 @@ async fn user_toggles_raw_model_responses() {
         serde_json::json!({"response": {
             "content": "```rust\nfn main() {}\n```\n\n| Name | Value |\n| --- | --- |\n| answer | 42 |",
             "thinking": "", "tool_calls": [], "provider_output": [],
-            "statistics": {"prompt_tokens": 0, "cached_tokens": 0, "completion_tokens": 0, "usage_available": false, "response_time": null, "cost": null}
+            "statistics": {"input_tokens": 0, "cached_tokens": 0, "output_tokens": 0, "usage_available": false, "response_duration": null, "cost": null}
         }}),
     ];
     let contents = messages

@@ -478,8 +478,8 @@ fn finish_response(
         provider_output: response.output,
         usage_available,
         cost: provider.get_cost(usage.cost),
-        prompt_tokens: usage.input_tokens,
-        completion_tokens: usage.output_tokens,
+        input_tokens: usage.input_tokens,
+        output_tokens: usage.output_tokens,
         cached_tokens: usage.input_tokens_details.cached_tokens,
     })
 }

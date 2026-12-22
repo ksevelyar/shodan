@@ -1,10 +1,12 @@
 # Benchmark
 
 ## Requirements
-* User can benchmark a single prompt with `--benchmark`.
-* User receives the final response and benchmark results as JSON.
+* User can benchmark a single prompt with `--benchmark` and `--prompt`.
+* `--benchmark` requires `--prompt` and cannot be combined with `--session`.
+* User receives one JSON object on stdout containing `status`, `final_message`, and benchmark measurements.
+* `status` is `completed` or `failed`. A failed result also contains `error`.
 * `duration` measures the time in seconds from submitting the prompt until the agent finishes or fails.
-* `provider_duration` measures time in seconds spent on provider requests, including retries and retry delays but excluding tool execution.
+* `provider_duration` measures time in seconds spent on provider requests, excluding tool execution.
 * `tool_calls` counts attempted tool invocations, including failures.
 * `input_tokens`, `output_tokens`, and `cached_tokens` total the usage reported by completed responses. Cached tokens are included in input tokens.
 * `peak_context_tokens` is the largest input-plus-output token count reported by one completed response.
@@ -21,3 +23,11 @@
 * User receives one JSON object with `status: "completed"`, the final response, `tool_calls: 1`, `input_tokens: 641`, `output_tokens: 126`, `cached_tokens: 347`, and `peak_context_tokens: 419`.
 * The result includes `duration`, `provider_duration`, and `output_tokens_per_second`.
 * Shodan exits successfully.
+
+### 2. User sees benchmark measurements when the run fails
+
+* The provider rejects the prompt request with `Bad Request`.
+* User runs Shodan with `--benchmark --prompt "Say hello."`.
+* User receives one JSON object with `status: "failed"`, `error` containing `Bad Request`, `final_message: null`, `tool_calls: 0`, and numeric `duration` and `provider_duration`.
+* Token fields, `peak_context_tokens`, and `output_tokens_per_second` are `null`.
+* Shodan exits unsuccessfully.
