@@ -540,12 +540,6 @@ where
         terminal_mode,
         application.clipboard_command.clone(),
     )?;
-    tui.screen.models = application
-        .models
-        .iter()
-        .map(|(model, _)| model.clone())
-        .collect();
-    tui.screen.selected_model = Some(application.session.selection.clone());
     if application.resumed_session {
         tui.screen.scroll_to_bottom();
     }

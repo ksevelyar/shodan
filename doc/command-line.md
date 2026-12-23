@@ -12,7 +12,7 @@ Without a command or `--prompt`, Shodan starts an interactive session.
 * `-h`, `--help`: Print usage, available options, and hotkeys, then exit.
 * `-v`, `--version`: Print the Shodan version, then exit.
 * `--state <path>`: Store settings, credentials, prompts, sessions, and recordings in this directory. Defaults to `~/.shodan`.
-* `--provider <provider>`: Select a configured provider: `llama`, `openai`, or `openrouter`.
+* `--provider <provider>`: Select a configured provider: `llama`, `radiance`, `openai`, or `openrouter`.
 * `--model <model>`: Select a model configured for the selected provider. Without this option, the provider's default model is used.
 * `--prompt <prompt>`: Submit a single prompt, print the final response, and exit.
 * `--benchmark`: Print the final response and benchmark measurements as one JSON object. Requires `--prompt`. Cannot be combined with `--session`.

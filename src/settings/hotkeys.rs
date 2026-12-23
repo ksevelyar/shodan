@@ -119,7 +119,6 @@ pub(crate) enum ApplicationAction {
     EditInput,
     PrepareHandoff,
     StartSession,
-    SwitchModel,
     SelectModel { provider: String, model: String },
     SelectPrompt { name: String },
 }
@@ -163,9 +162,6 @@ impl fmt::Display for Command {
                 formatter.write_str("Insert handoff template")
             }
             Self::Application(App::StartSession) => formatter.write_str("Start a new session"),
-            Self::Application(App::SwitchModel) => {
-                formatter.write_str("Cycle through configured models")
-            }
             Self::Application(App::SelectModel { provider, model }) => {
                 write!(formatter, "Switch to the {provider}/{model} model")
             }
@@ -207,7 +203,7 @@ const fn bind(key: KeyCode, modifiers: ModifierMatch, command: Command) -> Fixed
     }
 }
 
-static FIXED_BINDINGS: [FixedBinding; 19] = [
+static FIXED_BINDINGS: [FixedBinding; 18] = [
     bind(
         KeyCode::Char('h'),
         Exact(KeyModifiers::CONTROL),
@@ -258,11 +254,6 @@ static FIXED_BINDINGS: [FixedBinding; 19] = [
         KeyCode::Char('s'),
         Exact(KeyModifiers::CONTROL),
         Command::Application(App::PrepareHandoff),
-    ),
-    bind(
-        KeyCode::Char(' '),
-        Exact(KeyModifiers::CONTROL),
-        Command::Application(App::SwitchModel),
     ),
     bind(
         KeyCode::End,

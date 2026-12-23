@@ -22,6 +22,13 @@ See this [example configuration](https://github.com/ksevelyar/idempotent-desktop
         { "name": "inkling2-code", "hotkey": "ctrl+3", "thinking_level": "low" }
       ]
     },
+    "radiance": {
+      "address": "http://127.0.0.1:8000",
+      "default_model": "inkling2-code",
+      "models": [
+        { "name": "inkling2-code", "thinking_level": "low" }
+      ]
+    },
     "openrouter": {
       "default_model": "z-ai/glm-5.3-flash",
       "models": [
@@ -41,7 +48,7 @@ See this [example configuration](https://github.com/ksevelyar/idempotent-desktop
 ```
 
 ## Providers
-`default_provider` selects the provider used for new sessions. Each configured provider has a `default_model` and an ordered `models` list. A model can specify a `thinking_level` (`minimal`, `low`, `medium`, `high`, `xhigh`, or `max`) and a `hotkey`. Press Ctrl+Space to cycle through the current provider's models, or use a model's hotkey to select it and its provider.
+`default_provider` selects the provider used for new sessions. Each configured provider has a `default_model` and a `models` list. A model can specify a `thinking_level` (`minimal`, `low`, `medium`, `high`, `xhigh`, or `max`) and a `hotkey`. Use a model's hotkey to select it and its provider.
 
 Model and system-prompt hotkeys consist of `alt` or `ctrl` and one lowercase ASCII letter or digit, such as `alt+b` or `ctrl+1`. Hotkeys must be unique across models and prompts and cannot conflict with Shodan controls. Terminals and multiplexers may intercept hotkeys.
 
@@ -51,6 +58,9 @@ Run `shdn login openai` to sign in with a ChatGPT subscription. The first login 
 
 ### llama.cpp
 Set `address` to the URL of the llama server and configure the models it serves. The example uses a local server at `http://127.0.0.1:8080`.
+
+### Radiance
+Set `address` to the URL of the Radiance server and configure the models it serves. The example uses a local server at `http://127.0.0.1:8000`. Select it with `shdn --provider radiance`.
 
 ### OpenRouter
 Configure OpenRouter model slugs as model names and set the API key in the environment:

@@ -101,7 +101,7 @@ async fn user_lists_directory() {
             serde_json::json!({"default_provider":"llama", "providers": {"llama": {
                 "address": address, "default_model": "inkling2-code", "models": [
                     {"name":"inkling2-code", "thinking_level":"low"},
-                    {"name":"Qwen3.8-27B-UD-IQ4_XS", "thinking_level":"low"}
+                    {"name":"Qwen3.8-27B-UD-IQ4_XS", "thinking_level":"low", "hotkey":"ctrl+1"}
                 ]
             }}}),
         )
@@ -113,7 +113,7 @@ async fn user_lists_directory() {
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("inkling2-code"))
         .await;
-    application.press_control_key(' ');
+    application.press_control_key('1');
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Qwen3.8-27B-UD-IQ4_XS"))
         .await;
@@ -193,7 +193,7 @@ async fn user_lists_nonexistent_directory() {
             serde_json::json!({"default_provider":"llama", "providers": {"llama": {
                 "address": address, "default_model": "inkling2-code", "models": [
                     {"name":"inkling2-code", "thinking_level":"low"},
-                    {"name":"Qwen3.8-27B-UD-IQ4_XS", "thinking_level":"low"}
+                    {"name":"Qwen3.8-27B-UD-IQ4_XS", "thinking_level":"low", "hotkey":"ctrl+1"}
                 ]
             }}}),
         )
@@ -205,7 +205,7 @@ async fn user_lists_nonexistent_directory() {
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("inkling2-code"))
         .await;
-    application.press_control_key(' ');
+    application.press_control_key('1');
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("Qwen3.8-27B-UD-IQ4_XS"))
         .await;

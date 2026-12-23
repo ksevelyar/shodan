@@ -1,0 +1,75 @@
+event: response.created
+data: {"response":{"instructions":null,"tools":[],"tool_choice":"auto","parallel_tool_calls":true,"temperature":null,"top_p":null,"max_output_tokens":64,"text":{"format":{"type":"text"}},"reasoning":{"effort":null,"summary":null},"metadata":{},"previous_response_id":null,"store":false,"truncation":"disabled","id":"resp_e09db727e408ed67500b3cd0","object":"response","created_at":1798014972,"status":"in_progress","model":"inkling2-code","output":[],"error":null,"incomplete_details":null,"usage":null},"type":"response.created","sequence_number":0}
+
+event: response.in_progress
+data: {"response":{"instructions":null,"tools":[],"tool_choice":"auto","parallel_tool_calls":true,"temperature":null,"top_p":null,"max_output_tokens":64,"text":{"format":{"type":"text"}},"reasoning":{"effort":null,"summary":null},"metadata":{},"previous_response_id":null,"store":false,"truncation":"disabled","id":"resp_e09db727e408ed67500b3cd0","object":"response","created_at":1798014972,"status":"in_progress","model":"inkling2-code","output":[],"error":null,"incomplete_details":null,"usage":null},"type":"response.in_progress","sequence_number":1}
+
+event: response.output_item.added
+data: {"output_index":0,"item":{"id":"rs_eae2f51aa567cd5c9a796898","type":"reasoning","summary":[],"content":[],"status":"in_progress"},"type":"response.output_item.added","sequence_number":2}
+
+event: response.content_part.added
+data: {"item_id":"rs_eae2f51aa567cd5c9a796898","output_index":0,"content_index":0,"part":{"type":"reasoning_text","text":""},"type":"response.content_part.added","sequence_number":3}
+
+event: response.reasoning_text.delta
+data: {"item_id":"rs_eae2f51aa567cd5c9a796898","output_index":0,"content_index":0,"delta":"The user asks to say hello","type":"response.reasoning_text.delta","sequence_number":4}
+
+event: response.reasoning_text.delta
+data: {"item_id":"rs_eae2f51aa567cd5c9a796898","output_index":0,"content_index":0,"delta":" briefly. Need final","type":"response.reasoning_text.delta","sequence_number":5}
+
+event: response.reasoning_text.delta
+data: {"item_id":"rs_eae2f51aa567cd5c9a796898","output_index":0,"content_index":0,"delta":" answer concise. Need not","type":"response.reasoning_text.delta","sequence_number":6}
+
+event: response.reasoning_text.delta
+data: {"item_id":"rs_eae2f51aa567cd5c9a796898","output_index":0,"content_index":0,"delta":" overthink. Ensure brief","type":"response.reasoning_text.delta","sequence_number":7}
+
+event: response.reasoning_text.delta
+data: {"item_id":"rs_eae2f51aa567cd5c9a796898","output_index":0,"content_index":0,"delta":" hello","type":"response.reasoning_text.delta","sequence_number":8}
+
+event: response.reasoning_text.delta
+data: {"item_id":"rs_eae2f51aa567cd5c9a796898","output_index":0,"content_index":0,"delta":". Could say \"Hello!\"","type":"response.reasoning_text.delta","sequence_number":9}
+
+event: response.reasoning_text.delta
+data: {"item_id":"rs_eae2f51aa567cd5c9a796898","output_index":0,"content_index":0,"delta":" That's it","type":"response.reasoning_text.delta","sequence_number":10}
+
+event: response.reasoning_text.delta
+data: {"item_id":"rs_eae2f51aa567cd5c9a796898","output_index":0,"content_index":0,"delta":". Since","type":"response.reasoning_text.delta","sequence_number":11}
+
+event: response.reasoning_text.delta
+data: {"item_id":"rs_eae2f51aa567cd5c9a796898","output_index":0,"content_index":0,"delta":" user says","type":"response.reasoning_text.delta","sequence_number":12}
+
+event: response.reasoning_text.delta
+data: {"item_id":"rs_eae2f51aa567cd5c9a796898","output_index":0,"content_index":0,"delta":" say hello briefly.","type":"response.reasoning_text.delta","sequence_number":13}
+
+event: response.reasoning_text.delta
+data: {"item_id":"rs_eae2f51aa567cd5c9a796898","output_index":0,"content_index":0,"delta":" Final only.","type":"response.reasoning_text.delta","sequence_number":14}
+
+event: response.reasoning_text.done
+data: {"item_id":"rs_eae2f51aa567cd5c9a796898","output_index":0,"content_index":0,"text":"The user asks to say hello briefly. Need final answer concise. Need not overthink. Ensure brief hello. Could say \"Hello!\" That's it. Since user says say hello briefly. Final only.","type":"response.reasoning_text.done","sequence_number":15}
+
+event: response.content_part.done
+data: {"item_id":"rs_eae2f51aa567cd5c9a796898","output_index":0,"content_index":0,"part":{"type":"reasoning_text","text":"The user asks to say hello briefly. Need final answer concise. Need not overthink. Ensure brief hello. Could say \"Hello!\" That's it. Since user says say hello briefly. Final only."},"type":"response.content_part.done","sequence_number":16}
+
+event: response.output_item.done
+data: {"output_index":0,"item":{"id":"rs_eae2f51aa567cd5c9a796898","type":"reasoning","summary":[],"content":[{"type":"reasoning_text","text":"The user asks to say hello briefly. Need final answer concise. Need not overthink. Ensure brief hello. Could say \"Hello!\" That's it. Since user says say hello briefly. Final only."}],"status":"completed"},"type":"response.output_item.done","sequence_number":17}
+
+event: response.output_item.added
+data: {"output_index":1,"item":{"id":"msg_1463d66a26bf693fb35a9d81","type":"message","role":"assistant","status":"in_progress","content":[]},"type":"response.output_item.added","sequence_number":18}
+
+event: response.content_part.added
+data: {"item_id":"msg_1463d66a26bf693fb35a9d81","output_index":1,"content_index":0,"part":{"type":"output_text","text":"","annotations":[],"logprobs":[]},"type":"response.content_part.added","sequence_number":19}
+
+event: response.output_text.delta
+data: {"item_id":"msg_1463d66a26bf693fb35a9d81","output_index":1,"content_index":0,"delta":"Hello!","logprobs":[],"type":"response.output_text.delta","sequence_number":20}
+
+event: response.output_text.done
+data: {"item_id":"msg_1463d66a26bf693fb35a9d81","output_index":1,"content_index":0,"text":"Hello!","logprobs":[],"type":"response.output_text.done","sequence_number":21}
+
+event: response.content_part.done
+data: {"item_id":"msg_1463d66a26bf693fb35a9d81","output_index":1,"content_index":0,"part":{"type":"output_text","text":"Hello!","annotations":[],"logprobs":[]},"type":"response.content_part.done","sequence_number":22}
+
+event: response.output_item.done
+data: {"output_index":1,"item":{"id":"msg_1463d66a26bf693fb35a9d81","type":"message","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Hello!","annotations":[],"logprobs":[]}]},"type":"response.output_item.done","sequence_number":23}
+
+event: response.completed
+data: {"response":{"instructions":null,"tools":[],"tool_choice":"auto","parallel_tool_calls":true,"temperature":null,"top_p":null,"max_output_tokens":64,"text":{"format":{"type":"text"}},"reasoning":{"effort":null,"summary":null},"metadata":{},"previous_response_id":null,"store":false,"truncation":"disabled","id":"resp_e09db727e408ed67500b3cd0","object":"response","created_at":1798014972,"status":"completed","model":"inkling2-code","output":[{"id":"rs_eae2f51aa567cd5c9a796898","type":"reasoning","summary":[],"content":[{"type":"reasoning_text","text":"The user asks to say hello briefly. Need final answer concise. Need not overthink. Ensure brief hello. Could say \"Hello!\" That's it. Since user says say hello briefly. Final only."}],"status":"completed"},{"id":"msg_1463d66a26bf693fb35a9d81","type":"message","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Hello!","annotations":[],"logprobs":[]}]}],"error":null,"incomplete_details":null,"usage":{"input_tokens":19,"input_tokens_details":{"cached_tokens":0},"output_tokens":53,"output_tokens_details":{"reasoning_tokens":46},"total_tokens":72}},"type":"response.completed","sequence_number":24}
+

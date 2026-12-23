@@ -437,13 +437,13 @@ async fn user_resumes_project_session_with_its_prompt_model_and_tool_results() {
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
-        .build_configuration(serde_json::json!({"default_provider":"llama", "providers":{"llama":{"address":address, "default_model":"model", "models":[{"name":"model"}, {"name":"another"}]}}}))
+        .build_configuration(serde_json::json!({"default_provider":"llama", "providers":{"llama":{"address":address, "default_model":"model", "models":[{"name":"model"}, {"name":"another", "hotkey":"ctrl+1"}]}}}))
         .write()
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path())
         .with_arguments(&["--working-directory", workspace, "--tools", "read"])
         .run();
-    application.press_control_key(' ');
+    application.press_control_key('1');
     application
         .wait_for_screen(|screen| {
             read_screen(screen).starts_with("╰─ blank ")

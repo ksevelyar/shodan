@@ -116,7 +116,7 @@ struct ModelConfiguration {
 }
 
 #[derive(Deserialize)]
-struct LlamaConfiguration {
+struct LocalProviderConfiguration {
     address: String,
     #[serde(flatten)]
     models: ModelConfiguration,
@@ -132,7 +132,8 @@ struct OpenaiConfiguration {
 
 #[derive(Deserialize)]
 struct ProvidersConfiguration {
-    llama: Option<LlamaConfiguration>,
+    llama: Option<LocalProviderConfiguration>,
+    radiance: Option<LocalProviderConfiguration>,
     openai: Option<OpenaiConfiguration>,
     openrouter: Option<OpenrouterConfiguration>,
 }
@@ -295,6 +296,14 @@ fn build_hotkeys(
                 .map(|provider| &provider.models.models),
         ),
         (
+            "radiance",
+            settings
+                .providers
+                .radiance
+                .as_ref()
+                .map(|provider| &provider.models.models),
+        ),
+        (
             "openai",
             settings
                 .providers
@@ -388,12 +397,13 @@ pub(crate) fn load_application_settings(
         Mode::Tui
     };
     let mut other_providers = Vec::new();
-    for provider_name in ["llama", "openai", "openrouter"] {
+    for provider_name in ["llama", "radiance", "openai", "openrouter"] {
         if provider_name == selection.kind.get_name() {
             continue;
         }
         let configured = match provider_name {
             "llama" => settings.providers.llama.is_some(),
+            "radiance" => settings.providers.radiance.is_some(),
             "openai" => settings.providers.openai.is_some(),
             "openrouter" => settings.providers.openrouter.is_some(),
             _ => false,
@@ -477,6 +487,20 @@ impl Settings {
                 })?;
                 (
                     ProviderChoice::Llama {
+                        address: configuration.address.clone(),
+                    },
+                    &configuration.models,
+                )
+            }
+            "radiance" => {
+                let configuration = self.providers.radiance.as_ref().ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        format!("provider not configured: {provider}"),
+                    )
+                })?;
+                (
+                    ProviderChoice::Radiance {
                         address: configuration.address.clone(),
                     },
                     &configuration.models,
@@ -595,7 +619,7 @@ fn invalid_configuration(path: &Path, detail: &str) -> io::Error {
 }
 
 fn validate_model_hotkeys(path: &Path, configuration: &Value) -> io::Result<()> {
-    for provider in ["llama", "openai", "openrouter"] {
+    for provider in ["llama", "radiance", "openai", "openrouter"] {
         let Some(models) = configuration["providers"][provider]["models"].as_array() else {
             continue;
         };

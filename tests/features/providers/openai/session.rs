@@ -222,7 +222,7 @@ async fn user_starts_separate_openai_sessions() {
 }
 
 #[tokio::test]
-async fn user_cycles_to_luna() {
+async fn user_selects_luna() {
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(include_str!("../../fixtures/openai/luna.txt"))
         .start_paused()
@@ -232,8 +232,9 @@ async fn user_cycles_to_luna() {
         .build_openai(&address)
         .write()
         .expect("the application snapshot can be written");
-    let mut application = build_test_app(home.path()).run();
-    application.press_control_key(' ');
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--model", "gpt-6-luna"])
+        .run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("openai gpt-6-luna max"))
         .await;
