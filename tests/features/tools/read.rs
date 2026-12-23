@@ -8,6 +8,16 @@ use super::{
     },
 };
 
+fn find_read_row(screen: &ratatui::buffer::Buffer, path: &str) -> Option<u16> {
+    let heading = format!("read {path}");
+    (2..screen.area.height.saturating_sub(4)).find(|&row| {
+        (0..screen.area.width)
+            .map(|column| screen[(column, row)].symbol())
+            .collect::<String>()
+            .starts_with(&heading)
+    })
+}
+
 fn get_last_read_result(request: &super::super::support::CapturedRequest) -> &str {
     request.body["input"]
         .as_array()
@@ -367,14 +377,24 @@ async fn user_scrolls_through_file_read_and_aborts_response() {
         .match_indices("event: response.output_text.delta")
         .map(|(index, _)| index)
         .collect();
-    let (first_end, second_end, third_end) = (text_deltas[3], text_deltas[25], text_deltas[45]);
+    let (first_end, second_end, third_end, fourth_end) = (
+        text_deltas[5],
+        text_deltas[25],
+        text_deltas[35],
+        text_deltas[45],
+    );
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(include_str!(
             "../fixtures/openai/read_source_file/0001.response.txt"
         ))
         .with_partial_response(
             response,
-            [0..first_end, first_end..second_end, second_end..third_end],
+            [
+                0..first_end,
+                first_end..second_end,
+                second_end..third_end,
+                third_end..fourth_end,
+            ],
         )
         .start_paused()
         .await;
@@ -395,13 +415,36 @@ async fn user_scrolls_through_file_read_and_aborts_response() {
     crate::features::support::send_response(&mut request).await;
     let mut request = receive_request(&mut requests).await;
     crate::features::support::send_response(&mut request).await;
-    application
-        .wait_for_screen(|screen| read_history(screen).contains(&format!("read {path} 1-")))
+    let screen = application
+        .wait_for_screen(|screen| {
+            let history = read_history(screen);
+            history.contains(&format!("read {path} 1-")) && history.contains("fn fibonacci")
+        })
         .await;
-    application.click_read(path).await;
+    let row = find_read_row(&screen, path).expect("the read request is visible");
+    application.scroll_mouse(
+        crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left),
+        0,
+        row,
+    );
+    application.enter_text("draft");
+    application
+        .wait_for_screen(|screen| read_screen(screen).contains("draft"))
+        .await;
+    crate::features::support::send_response(&mut request).await;
+    let screen = application
+        .wait_for_screen(|screen| read_history(screen).contains("let mut previous"))
+        .await;
+    assert_ne!(find_read_row(&screen, path), Some(row));
+    application.scroll_mouse(
+        crossterm::event::MouseEventKind::Up(crossterm::event::MouseButton::Left),
+        0,
+        row,
+    );
+    application.press_control_key('l');
     application.press_key(crossterm::event::KeyCode::PageUp);
     let screen = application
-        .wait_for_screen(|screen| read_history(screen).contains("fn fibonacci"))
+        .wait_for_screen(|screen| read_history(screen).contains("2      let mut previous"))
         .await;
     let anchored_history = read_history(&screen);
     crate::features::support::send_response(&mut request).await;
