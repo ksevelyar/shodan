@@ -12,7 +12,7 @@ use tokio::{sync::mpsc, time::Instant};
 use crate::{
     cli::{self, CommandLine},
     providers,
-    sessions::{Message, ResponseStatistics, Session, SessionRecord, SessionStart},
+    sessions::{Message, ResponseStatistics, Session, SessionRecord},
     settings::{self, ApplicationSettings, Mode},
     tools::{ToolCall, ToolOutput},
     tui::{self, TerminalMode},
@@ -46,7 +46,7 @@ where
     let login = settings.login;
     let (mut application, mut application_events) = build(settings).await?;
     if !login {
-        connect_mcp_servers(&mut application);
+        configure_tools(&mut application)?;
     }
     match &application.mode {
         Mode::Cli { prompt, benchmark } => {
@@ -138,14 +138,17 @@ pub enum ProviderEvent {
 
 pub enum ToolEvent {
     McpConnected {
-        attempt: uuid::Uuid,
-        result: Result<crate::tools::McpServers, ApplicationError>,
+        session_id: String,
+        tools: Result<Vec<serde_json::Value>, ApplicationError>,
     },
-    McpRecordingFailed(String),
+    Failed(ApplicationError),
     ToolResult {
         id: u64,
         call_id: String,
         result: Result<ToolOutput, String>,
+    },
+    BatchCompleted {
+        id: u64,
     },
 }
 
@@ -240,10 +243,8 @@ struct ActiveTurn {
     id: u64,
     provider: String,
     model: String,
-    task: Option<tokio::task::JoinHandle<()>>,
     started: Instant,
-    pending_tools: std::collections::VecDeque<ToolCall>,
-    active_tool_id: Option<String>,
+    aborted: bool,
 }
 
 pub struct Application {
@@ -264,20 +265,14 @@ pub struct Application {
     updates: Vec<Update>,
     pub(crate) clipboard_command: Option<Vec<String>>,
     pub(crate) editor: Option<String>,
-    pub(crate) tools: crate::tools::Tools,
+    tools: crate::tools::ToolsWorker,
+    mcp_status: McpStatus,
+    mcp_tools: Vec<serde_json::Value>,
     record: bool,
     pub(crate) resumed_session: bool,
 }
 
 impl Application {
-    pub(crate) fn get_mcp_status(&self) -> McpStatus {
-        match self.tools.get_mcp_status() {
-            crate::tools::McpStatus::Ready => McpStatus::Ready,
-            crate::tools::McpStatus::Connecting(started) => McpStatus::Connecting(started),
-            crate::tools::McpStatus::Failed => McpStatus::Failed,
-        }
-    }
-
     pub(crate) fn get_display_status(&self) -> DisplayStatus {
         let thinking = self
             .models
@@ -291,7 +286,7 @@ impl Application {
         DisplayStatus {
             prompt_name: self.session.get_prompt().name.clone(),
             session_start: self.session.get_start(),
-            tool_count: self.session.get_prompt().tools.len() + self.tools.count_mcp_tools(),
+            tool_count: self.session.get_prompt().tools.len() + self.mcp_tools.len(),
             model: format!(
                 "{} {}{thinking}",
                 self.session.selection.provider, self.session.selection.model
@@ -299,19 +294,7 @@ impl Application {
             statistics: self.session.statistics.clone(),
             context_budget: self.session.get_context_budget(),
             response_started: self.active_turn.as_ref().map(|turn| turn.started),
-            mcp: self.get_mcp_status(),
-        }
-    }
-}
-
-impl Drop for Application {
-    fn drop(&mut self) {
-        if let Some(request) = self
-            .active_turn
-            .as_ref()
-            .and_then(|turn| turn.task.as_ref())
-        {
-            request.abort();
+            mcp: self.mcp_status,
         }
     }
 }
@@ -338,6 +321,13 @@ pub async fn build(
     let models = providers.get_models();
     let (event_sender, application_events) = mpsc::unbounded_channel();
     let provider_worker = providers::ProviderWorker::start(providers, event_sender.clone());
+    let tools = crate::tools::ToolsWorker::start(
+        settings.webpage_proxy,
+        settings.working_directory.clone(),
+        settings.mcp_servers,
+        record.then(|| settings.state_directory.join("recordings")),
+        event_sender.clone(),
+    );
     let mut application = Application {
         session,
         next_turn_id: 0,
@@ -350,11 +340,9 @@ pub async fn build(
         working_directory: settings.working_directory.clone(),
         clipboard_command: settings.clipboard_command,
         editor: settings.editor,
-        tools: crate::tools::Tools::new(
-            settings.webpage_proxy,
-            settings.working_directory,
-            settings.mcp_servers,
-        ),
+        tools,
+        mcp_status: McpStatus::Ready,
+        mcp_tools: Vec::new(),
         record,
         resumed_session,
         mode: settings.mode,
@@ -376,27 +364,20 @@ pub(crate) fn start_login(application: &mut Application) -> Result<(), Applicati
     Ok(())
 }
 
-pub(crate) fn stop_interactive(application: &mut Application) {
-    if let Some(request) = application
-        .active_turn
-        .as_mut()
-        .and_then(|turn| turn.task.take())
-    {
-        request.abort();
-    }
-    application.login = false;
-}
-
-pub(crate) fn connect_mcp_servers(application: &mut Application) {
+fn configure_tools(application: &mut Application) -> Result<(), ApplicationError> {
     let prompt = application.session.get_prompt();
-    application.tools.connect_mcp(
-        &prompt.mcp_servers,
-        &prompt.tools,
-        application
-            .record
-            .then(|| application.session.get_recording_directory()),
-        &application.event_sender,
-    );
+    application.tools.send(crate::tools::Command::Configure {
+        session_id: application.session.get_identifier().to_owned(),
+        builtin_tools: prompt.tools.clone(),
+        mcp_servers: prompt.mcp_servers.clone(),
+    })?;
+    application.mcp_tools.clear();
+    application.mcp_status = if prompt.mcp_servers.is_empty() {
+        McpStatus::Ready
+    } else {
+        McpStatus::Connecting(Instant::now())
+    };
+    Ok(())
 }
 
 pub(crate) async fn run_single_prompt(
@@ -406,10 +387,7 @@ pub(crate) async fn run_single_prompt(
     benchmark: bool,
     output: &mut impl Write,
 ) -> Result<(), ApplicationError> {
-    while matches!(
-        application.tools.get_mcp_status(),
-        crate::tools::McpStatus::Connecting(_)
-    ) {
+    while matches!(application.mcp_status, McpStatus::Connecting(_)) {
         let event = application_events
             .recv()
             .await
@@ -422,13 +400,6 @@ pub(crate) async fn run_single_prompt(
         Err(error) => Err(error),
     };
     application.session.finish_prompt_measurement();
-    if let Some(request) = application
-        .active_turn
-        .as_mut()
-        .and_then(|turn| turn.task.take())
-    {
-        request.abort();
-    }
     if benchmark {
         cli::write_benchmark_report(&application.session, &result, output)?;
         return result.map(|_| ());
@@ -484,12 +455,10 @@ async fn start_session(
     application: &mut Application,
     prompt_name: Option<&str>,
 ) -> Result<(), ApplicationError> {
-    let retry = matches!(
-        application.tools.get_mcp_status(),
-        crate::tools::McpStatus::Failed
-    ) && prompt_name.is_none_or(|name| name == application.session.get_prompt().name);
+    let retry = matches!(application.mcp_status, McpStatus::Failed)
+        && prompt_name.is_none_or(|name| name == application.session.get_prompt().name);
     if retry {
-        connect_mcp_servers(application);
+        configure_tools(application)?;
         return Ok(());
     }
     if let Some(start) = application.session.start_session(prompt_name).await? {
@@ -501,21 +470,8 @@ async fn start_session(
                     application.session.get_recording_directory(),
                 ))?;
         }
-        let last_response = match start {
-            SessionStart::CurrentPrompt { last_response } => {
-                if application.record {
-                    application.tools.set_recording_directory(
-                        &application.session.get_recording_directory(),
-                        &application.event_sender,
-                    )?;
-                }
-                last_response
-            }
-            SessionStart::DifferentPrompt { last_response } => {
-                connect_mcp_servers(application);
-                last_response
-            }
-        };
+        configure_tools(application)?;
+        let last_response = start.last_response;
         let message = match application
             .session
             .history
@@ -575,10 +531,7 @@ fn is_active_turn(application: &Application, id: u64) -> bool {
 }
 
 fn submit_message(application: &mut Application, content: String) -> Result<(), ApplicationError> {
-    if !matches!(
-        application.tools.get_mcp_status(),
-        crate::tools::McpStatus::Ready
-    ) {
+    if !matches!(application.mcp_status, McpStatus::Ready) {
         return Err(ApplicationError::Tool(
             "MCP servers are not ready".to_owned(),
         ));
@@ -603,10 +556,8 @@ fn submit_message(application: &mut Application, content: String) -> Result<(), 
         id,
         provider: application.session.selection.provider.clone(),
         model: application.session.selection.model.clone(),
-        task: None,
         started: Instant::now(),
-        pending_tools: std::collections::VecDeque::new(),
-        active_tool_id: None,
+        aborted: false,
     });
     start_response(application, messages)?;
     Ok(())
@@ -622,9 +573,8 @@ fn start_response(
         .as_ref()
         .expect("a response has an active turn");
     let session_identifier = application.session.get_identifier().to_owned();
-    let available_tools = application
-        .tools
-        .describe(&application.session.get_prompt().tools);
+    let mut available_tools = crate::tools::describe_tools(&application.session.get_prompt().tools);
+    available_tools.extend(application.mcp_tools.iter().cloned());
     let request = providers::ModelRequest {
         provider: turn.provider.clone(),
         model: turn.model.clone(),
@@ -639,69 +589,21 @@ fn start_response(
 }
 
 fn abort_response(application: &mut Application) -> Result<(), ApplicationError> {
-    let Some(turn) = application.active_turn.take() else {
+    let Some(turn) = application.active_turn.as_mut() else {
         return Ok(());
     };
-    if let Some(task) = turn.task {
-        task.abort();
-    }
-    application
-        .provider_worker
-        .send(providers::Command::Cancel)?;
-    if let Some(call_id) = turn.active_tool_id {
-        for call_id in
-            std::iter::once(call_id).chain(turn.pending_tools.into_iter().map(|call| call.id))
-        {
-            record_tool_result(
-                application,
-                call_id,
-                Err("The tool call was interrupted. Side effects are unknown.".to_owned()),
-            )?;
-        }
-    } else {
+    turn.aborted = true;
+    let provider_cancel = application.provider_worker.send(providers::Command::Cancel);
+    let tools_cancel = application.tools.send(crate::tools::Command::Cancel);
+    provider_cancel?;
+    tools_cancel?;
+    if application.session.has_active_response() {
+        application.active_turn = None;
         application.session.mark_response_aborted()?;
         queue_update(application, Update::ResponseAborted);
+        queue_update(application, Update::TurnStopped);
     }
-    queue_update(application, Update::TurnStopped);
     Ok(())
-}
-
-fn start_next_tool(application: &mut Application) {
-    let call = application
-        .active_turn
-        .as_mut()
-        .expect("a tool has an active turn")
-        .pending_tools
-        .pop_front()
-        .expect("a pending tool is available");
-    application.session.record_tool_call();
-    let active_turn = application
-        .active_turn
-        .as_mut()
-        .expect("a tool has an active turn");
-    active_turn.active_tool_id = Some(call.id.clone());
-    let turn = active_turn.id;
-    let event_sender = application.event_sender.clone();
-    let call_id = call.id.clone();
-    let execution = application
-        .tools
-        .execute(call, &application.session.get_prompt().tools);
-    let request = tokio::spawn(async move {
-        let outcome = execution.await;
-        let Ok(result) = outcome else {
-            return;
-        };
-        let _ = event_sender.send(ApplicationEvent::Tool(ToolEvent::ToolResult {
-            id: turn,
-            call_id,
-            result,
-        }));
-    });
-    application
-        .active_turn
-        .as_mut()
-        .expect("a tool has an active turn")
-        .task = Some(request);
 }
 
 fn fail_turn(
@@ -766,11 +668,6 @@ fn complete_model_response(
     provider_output: Vec<serde_json::Value>,
     statistics: ResponseStatistics,
 ) -> Result<(), ApplicationError> {
-    let active_turn = application
-        .active_turn
-        .as_mut()
-        .expect("the response belongs to an active turn");
-    active_turn.task = None;
     let Some(calls) = application
         .session
         .complete_response(calls, provider_output, statistics)?
@@ -793,73 +690,44 @@ fn complete_model_response(
         complete_turn(application);
         return Ok(());
     }
-    application
-        .active_turn
-        .as_mut()
-        .expect("the response belongs to an active turn")
-        .pending_tools = calls.into();
-    start_next_tool(application);
-    Ok(())
-}
-
-fn complete_tool_call(
-    application: &mut Application,
-    call_id: String,
-    result: Result<ToolOutput, String>,
-) -> Result<(), ApplicationError> {
     let turn = application
         .active_turn
-        .as_mut()
-        .expect("the result belongs to an active turn");
-    if turn.active_tool_id.as_deref() != Some(&call_id) {
-        return Ok(());
-    }
-    turn.task = None;
-    record_tool_result(application, call_id, result)?;
-    let turn = application
-        .active_turn
-        .as_mut()
-        .expect("the result belongs to an active turn");
-    turn.active_tool_id = None;
-    let has_pending_tools = !turn.pending_tools.is_empty();
-    if has_pending_tools {
-        start_next_tool(application);
-        return Ok(());
-    }
-    let messages = application.session.prepare_model_request();
-    queue_update(application, Update::ResponseStarted);
-    start_response(application, messages)?;
-    Ok(())
+        .as_ref()
+        .expect("the response belongs to an active turn");
+    application.tools.send(crate::tools::Command::Execute {
+        turn_id: turn.id,
+        calls,
+    })
 }
 
-fn finish_mcp_connection(
+fn apply_mcp_configuration(
     application: &mut Application,
-    attempt: uuid::Uuid,
-    result: Result<crate::tools::McpServers, ApplicationError>,
+    session_id: &str,
+    tools: Result<Vec<serde_json::Value>, ApplicationError>,
 ) -> Result<(), ApplicationError> {
-    let directory = application
-        .record
-        .then(|| application.session.get_recording_directory());
-    let Some(error) = application.tools.finish_mcp_connection(
-        attempt,
-        result,
-        directory.as_deref(),
-        &application.event_sender,
-    )?
-    else {
+    if session_id != application.session.get_identifier() {
         return Ok(());
-    };
-    if matches!(application.mode, Mode::Cli { .. }) {
-        return Err(error);
     }
-    let message = error.to_string();
-    application
-        .session
-        .record_application_error(message.clone())?;
-    queue_update(
-        application,
-        Update::MessageAdded(Message::ApplicationError(message)),
-    );
+    match tools {
+        Ok(tools) => {
+            application.mcp_tools = tools;
+            application.mcp_status = McpStatus::Ready;
+        }
+        Err(error) => {
+            application.mcp_status = McpStatus::Failed;
+            if matches!(application.mode, Mode::Cli { .. }) {
+                return Err(error);
+            }
+            let message = error.to_string();
+            application
+                .session
+                .record_application_error(message.clone())?;
+            queue_update(
+                application,
+                Update::MessageAdded(Message::ApplicationError(message)),
+            );
+        }
+    }
     Ok(())
 }
 
@@ -880,10 +748,10 @@ fn select_model(
     refresh_context_budget(application)
 }
 
-fn finish_provider_login(application: &mut Application) {
+fn finish_provider_login(application: &mut Application) -> Result<(), ApplicationError> {
     application.login = false;
     queue_update(application, Update::LoginFinished);
-    connect_mcp_servers(application);
+    configure_tools(application)
 }
 
 fn fail_login(application: &mut Application, error: String) {
@@ -915,10 +783,7 @@ async fn apply_ux_event(
 ) -> Result<bool, ApplicationError> {
     match event {
         UxEvent::MessageSubmitted(message)
-            if !matches!(
-                application.tools.get_mcp_status(),
-                crate::tools::McpStatus::Ready
-            ) =>
+            if !matches!(application.mcp_status, McpStatus::Ready) =>
         {
             queue_update(application, Update::SubmissionRejected(message));
         }
@@ -935,7 +800,7 @@ async fn apply_ux_event(
             application
                 .provider_worker
                 .send(providers::Command::Cancel)?;
-            finish_provider_login(application);
+            finish_provider_login(application)?;
         }
         UxEvent::LoginInputSubmitted(input) if application.login => {
             application
@@ -954,6 +819,14 @@ fn apply_provider_event(
     application: &mut Application,
     event: ProviderEvent,
 ) -> Result<(), ApplicationError> {
+    if let ProviderEvent::RequestFailed {
+        id,
+        error: providers::ProviderError::Recording(message),
+    } = &event
+        && !is_active_turn(application, *id)
+    {
+        return Err(ApplicationError::Recording(message.clone()));
+    }
     if let Some(turn) = event.get_id()
         && !is_active_turn(application, turn)
     {
@@ -969,7 +842,7 @@ fn apply_provider_event(
             queue_update(application, Update::LoginMessage(message));
         }
         ProviderEvent::LoginSucceeded if application.login => {
-            finish_provider_login(application);
+            finish_provider_login(application)?;
         }
         ProviderEvent::LoginFailed(error) if application.login => {
             fail_login(application, error);
@@ -1043,19 +916,33 @@ fn apply_tool_event(
     event: ToolEvent,
 ) -> Result<(), ApplicationError> {
     match event {
-        ToolEvent::McpConnected { attempt, result } => {
-            finish_mcp_connection(application, attempt, result)?;
+        ToolEvent::McpConnected { session_id, tools } => {
+            apply_mcp_configuration(application, &session_id, tools)?;
         }
-        ToolEvent::McpRecordingFailed(message) => {
-            return Err(ApplicationError::Recording(message));
-        }
+        ToolEvent::Failed(error) => return Err(error),
         ToolEvent::ToolResult {
             id,
             call_id,
             result,
         } => {
             if is_active_turn(application, id) {
-                complete_tool_call(application, call_id, result)?;
+                record_tool_result(application, call_id, result)?;
+            }
+        }
+        ToolEvent::BatchCompleted { id } => {
+            if is_active_turn(application, id) {
+                if application
+                    .active_turn
+                    .as_ref()
+                    .is_some_and(|turn| turn.aborted)
+                {
+                    application.active_turn = None;
+                    queue_update(application, Update::TurnStopped);
+                } else {
+                    let messages = application.session.prepare_model_request();
+                    queue_update(application, Update::ResponseStarted);
+                    start_response(application, messages)?;
+                }
             }
         }
     }
@@ -1067,50 +954,11 @@ async fn run_single_prompt_loop(
     application_events: &mut ApplicationEvents,
 ) -> Result<String, ApplicationError> {
     while application.active_turn.is_some() {
-        let tool_running = application
-            .active_turn
-            .as_ref()
-            .is_some_and(|turn| turn.active_tool_id.is_some());
-        if !tool_running {
-            let event = application_events
-                .recv()
-                .await
-                .expect("the application holds an event sender");
-            apply_event(application, event).await?;
-            continue;
-        }
-        let request = application
-            .active_turn
-            .as_mut()
-            .and_then(|turn| turn.task.as_mut())
-            .expect("an active tool has an active request");
-        let request_identifier = request.id();
-        if let Err(error) = request.await {
-            if error.is_panic() {
-                std::panic::resume_unwind(error.into_panic());
-            }
-            panic!("active request was cancelled unexpectedly: {error}");
-        }
-        while let Ok(event) = application_events.try_recv() {
-            apply_event(application, event).await?;
-            if application
-                .active_turn
-                .as_ref()
-                .and_then(|turn| turn.task.as_ref())
-                .is_none_or(|request| request.id() != request_identifier)
-            {
-                break;
-            }
-        }
-        if application.active_turn.as_ref().is_some_and(|turn| {
-            turn.active_tool_id.is_some()
-                && turn
-                    .task
-                    .as_ref()
-                    .is_some_and(|request| request.id() == request_identifier)
-        }) {
-            panic!("request ended without completing its work");
-        }
+        let event = application_events
+            .recv()
+            .await
+            .expect("the application holds an event sender");
+        apply_event(application, event).await?;
     }
     Ok(application
         .session

@@ -152,9 +152,8 @@ pub(crate) struct Session {
     saved: bool,
 }
 
-pub(crate) enum SessionStart {
-    CurrentPrompt { last_response: Option<String> },
-    DifferentPrompt { last_response: Option<String> },
+pub(crate) struct SessionStart {
+    pub(crate) last_response: Option<String>,
 }
 
 pub(crate) struct SelectedSession {
@@ -378,7 +377,9 @@ impl Session {
         call_id: String,
         result: Result<ToolOutput, String>,
     ) -> Result<(), ApplicationError> {
-        self.append_record(SessionRecord::ToolResult { call_id, result })
+        self.append_record(SessionRecord::ToolResult { call_id, result })?;
+        self.statistics.tool_calls += 1;
+        Ok(())
     }
 
     pub(crate) fn append_response_text(&mut self, content: &str) {
@@ -545,8 +546,8 @@ impl Session {
             .map(|started| started.elapsed())
     }
 
-    pub(crate) fn record_tool_call(&mut self) {
-        self.statistics.tool_calls += 1;
+    pub(crate) fn has_active_response(&self) -> bool {
+        self.active_response.is_some()
     }
 
     pub(crate) fn mark_response_aborted(&mut self) -> Result<(), ApplicationError> {
@@ -638,32 +639,26 @@ impl Session {
         if !self.saved && prompt.is_none() {
             return Ok(None);
         }
-        let last_response = if self.saved {
-            let directory = self
-                .storage_path
-                .parent()
-                .expect("session directory exists");
-            let (storage_path, lock_file) =
-                storage::create_session(directory).await.map_err(|error| {
-                    ApplicationError::Configuration(format!("Failed to create session: {error}"))
-                })?;
-            let response = self.get_last_response();
-            self.storage_path = storage_path;
-            self.lock_file = lock_file;
-            self.saved = false;
-            self.statistics = Statistics::default();
-            response
-        } else {
-            None
-        };
+        let directory = self
+            .storage_path
+            .parent()
+            .expect("session directory exists");
+        let (storage_path, lock_file) =
+            storage::create_session(directory).await.map_err(|error| {
+                ApplicationError::Configuration(format!("Failed to create session: {error}"))
+            })?;
+        let last_response = self.saved.then(|| self.get_last_response()).flatten();
+        self.storage_path = storage_path;
+        self.lock_file = lock_file;
+        self.saved = false;
+        self.statistics = Statistics::default();
         if let Some(prompt) = prompt {
             self.prompt = prompt;
             self.clear_history();
-            Ok(Some(SessionStart::DifferentPrompt { last_response }))
         } else {
             self.history.truncate(1);
             self.active_response = None;
-            Ok(Some(SessionStart::CurrentPrompt { last_response }))
         }
+        Ok(Some(SessionStart { last_response }))
     }
 }

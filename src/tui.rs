@@ -568,14 +568,12 @@ where
     );
     let mut tasks = tokio::task::JoinSet::new();
     tasks.spawn(async move {
-        let result = crate::application::run_interactive_application(
+        crate::application::run_interactive_application(
             &mut application,
             &mut application_events,
             update_sender,
         )
-        .await;
-        crate::application::stop_interactive(&mut application);
-        result
+        .await
     });
     tokio::select! {
         result = tasks.join_next() => match result.expect("the application task is running") {

@@ -3,7 +3,7 @@ use std::{
     io::{self, Write},
     path::PathBuf,
     process::Stdio,
-    sync::{Arc, Mutex},
+    sync::Arc,
     time::Duration,
 };
 
@@ -20,186 +20,38 @@ use rmcp::{
 use serde_json::{Value, json};
 use tokio::process::Command;
 
-pub(crate) struct Mcp {
-    configured_servers: BTreeMap<String, crate::settings::McpServer>,
-    working_directory: std::path::PathBuf,
-    state: State,
-}
-
-enum State {
-    Ready(Servers),
-    Connecting {
-        attempt: uuid::Uuid,
-        started: tokio::time::Instant,
-        task: tokio::task::JoinHandle<()>,
-        recording_directory: Option<std::path::PathBuf>,
-    },
-    Failed,
-}
-
-#[derive(Clone, Copy)]
-pub(crate) enum Status {
-    Ready,
-    Connecting(tokio::time::Instant),
-    Failed,
-}
-
-impl Mcp {
-    pub(crate) fn new(
-        configured_servers: BTreeMap<String, crate::settings::McpServer>,
-        working_directory: std::path::PathBuf,
-    ) -> Self {
-        Self {
-            configured_servers,
-            working_directory,
-            state: State::Ready(Servers::default()),
-        }
-    }
-
-    pub(crate) fn connect(
-        &mut self,
-        names: &[String],
-        builtin_tools: &[String],
-        recording_directory: Option<std::path::PathBuf>,
-        event_sender: &crate::application::ApplicationEventSender,
-    ) {
-        if let State::Connecting { task, .. } = &self.state {
-            task.abort();
-        }
-        if names.is_empty() {
-            self.state = State::Ready(Servers::default());
-            return;
-        }
-        let names = names.to_vec();
-        let builtin_tools = builtin_tools.to_vec();
-        let configured_servers = self.configured_servers.clone();
-        let working_directory = self.working_directory.clone();
-        let directory = recording_directory.clone();
-        let sender = event_sender.clone();
-        let attempt = uuid::Uuid::new_v4();
-        let started = tokio::time::Instant::now();
-        let task = tokio::spawn(async move {
-            let result = Servers::connect(
-                &names,
-                &configured_servers,
-                &builtin_tools,
-                &working_directory,
-                directory.as_deref(),
-                sender.clone(),
-            )
-            .await;
-            let _ = sender.send(crate::application::ApplicationEvent::Tool(
-                crate::application::ToolEvent::McpConnected { attempt, result },
-            ));
-        });
-        self.state = State::Connecting {
-            attempt,
-            started,
-            task,
-            recording_directory,
-        };
-    }
-
-    pub(crate) fn finish_connection(
-        &mut self,
-        attempt: uuid::Uuid,
-        result: Result<Servers, ApplicationError>,
-        recording_directory: Option<&std::path::Path>,
-        event_sender: &crate::application::ApplicationEventSender,
-    ) -> Result<Option<ApplicationError>, ApplicationError> {
-        let State::Connecting {
-            attempt: current,
-            recording_directory: initial_directory,
-            ..
-        } = &self.state
-        else {
-            return Ok(None);
-        };
-        if *current != attempt {
-            return Ok(None);
-        }
-        match result {
-            Ok(servers) => {
-                if let Some(directory) = recording_directory
-                    && initial_directory.as_deref() != Some(directory)
-                {
-                    servers.set_recording_directory(directory, event_sender)?;
-                }
-                self.state = State::Ready(servers);
-                Ok(None)
-            }
-            Err(error @ ApplicationError::Recording(_)) => Err(error),
-            Err(error) => {
-                self.state = State::Failed;
-                Ok(Some(error))
-            }
-        }
-    }
-
-    pub(crate) fn set_recording_directory(
-        &self,
-        directory: &std::path::Path,
-        event_sender: &crate::application::ApplicationEventSender,
-    ) -> Result<(), ApplicationError> {
-        if let State::Ready(servers) = &self.state {
-            servers.set_recording_directory(directory, event_sender)?;
-        }
-        Ok(())
-    }
-
-    pub(crate) fn get_servers(&self) -> Option<&Servers> {
-        match &self.state {
-            State::Ready(servers) => Some(servers),
-            State::Connecting { .. } | State::Failed => None,
-        }
-    }
-
-    pub(crate) fn get_status(&self) -> Status {
-        match &self.state {
-            State::Ready(_) => Status::Ready,
-            State::Connecting { started, .. } => Status::Connecting(*started),
-            State::Failed => Status::Failed,
-        }
-    }
-}
-
-impl Drop for Mcp {
-    fn drop(&mut self) {
-        if let State::Connecting { task, .. } = &self.state {
-            task.abort();
-        }
-    }
-}
-
-enum ConnectionTransport {
-    Recorded(RecordingTransport),
-    Standard(TokioChildProcess),
+struct ConnectionTransport {
+    transport: TokioChildProcess,
+    recording: Option<Recording>,
 }
 
 impl Transport<RoleClient> for ConnectionTransport {
-    type Error = std::io::Error;
+    type Error = io::Error;
+
     fn send(
         &mut self,
         message: TxJsonRpcMessage<RoleClient>,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send + 'static {
-        let future: std::pin::Pin<Box<dyn Future<Output = Result<(), Self::Error>> + Send>> =
-            match self {
-                Self::Recorded(transport) => Box::pin(transport.send(message)),
-                Self::Standard(transport) => Box::pin(transport.send(message)),
-            };
-        future
+        let result = self.recording.as_mut().map_or(Ok(()), |recording| {
+            recording.write("client_to_server", &message)
+        });
+        let send = self.transport.send(message);
+        async move {
+            result?;
+            send.await
+        }
     }
+
     async fn receive(&mut self) -> Option<RxJsonRpcMessage<RoleClient>> {
-        match self {
-            Self::Recorded(transport) => transport.receive().await,
-            Self::Standard(transport) => transport.receive().await,
+        let message = self.transport.receive().await?;
+        if let Some(recording) = &mut self.recording {
+            recording.write("server_to_client", &message).ok()?;
         }
+        Some(message)
     }
+
     async fn close(&mut self) -> Result<(), Self::Error> {
-        match self {
-            Self::Recorded(transport) => transport.close().await,
-            Self::Standard(transport) => transport.close().await,
-        }
+        self.transport.close().await
     }
 }
 
@@ -222,28 +74,6 @@ pub(crate) struct SelectedTool {
 }
 
 impl Servers {
-    pub(crate) fn set_recording_directory(
-        &self,
-        directory: &std::path::Path,
-        event_sender: &crate::application::ApplicationEventSender,
-    ) -> Result<(), ApplicationError> {
-        let recordings = self
-            .connections
-            .iter()
-            .map(|(name, connection)| {
-                Recording::create(directory, name, event_sender.clone())
-                    .map(|recording| (connection, recording))
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        for (connection, recording) in recordings {
-            *connection
-                .recording
-                .lock()
-                .expect("recording lock is available") = Some(recording);
-        }
-        Ok(())
-    }
-
     pub(crate) async fn connect(
         names: &[String],
         configured_servers: &BTreeMap<String, crate::settings::McpServer>,
@@ -324,10 +154,6 @@ impl Servers {
         Ok(())
     }
 
-    pub(crate) fn count_tools(&self) -> usize {
-        self.tools.len()
-    }
-
     pub(crate) fn describe_tools(&self) -> Vec<Value> {
         self.tools
             .values()
@@ -344,22 +170,14 @@ impl Servers {
 }
 
 impl SelectedTool {
-    pub(crate) async fn call(
-        &self,
-        arguments: &str,
-    ) -> Result<Result<ToolOutput, String>, ApplicationError> {
-        let result = self.connection.call(&self.original_name, arguments).await;
-        if let Some(error) = self.connection.recording_failure() {
-            return Err(error);
-        }
-        Ok(result)
+    pub(crate) async fn call(&self, arguments: &str) -> Result<ToolOutput, String> {
+        self.connection.call(&self.original_name, arguments).await
     }
 }
 
 struct Connection {
     service: RunningService<RoleClient, ()>,
     tools: Vec<Tool>,
-    recording: SharedRecording,
 }
 
 impl Connection {
@@ -370,11 +188,9 @@ impl Connection {
         recording_directory: Option<&std::path::Path>,
         event_sender: crate::application::ApplicationEventSender,
     ) -> Result<Arc<Self>, ApplicationError> {
-        let recording = Arc::new(Mutex::new(if let Some(directory) = recording_directory {
-            Some(Recording::create(directory, server_name, event_sender)?)
-        } else {
-            None
-        }));
+        let recording = recording_directory
+            .map(|directory| Recording::create(directory, server_name, event_sender))
+            .transpose()?;
         let (executable, arguments) = command
             .split_first()
             .ok_or_else(|| ApplicationError::Tool("MCP server command is empty".to_owned()))?;
@@ -384,34 +200,19 @@ impl Connection {
             .stderr(Stdio::null())
             .spawn()
             .map_err(|error| ApplicationError::Tool(error.to_string()))?;
-        let transport = if recording_directory.is_some() {
-            ConnectionTransport::Recorded(RecordingTransport::new(transport, recording.clone()))
-        } else {
-            ConnectionTransport::Standard(transport)
+        let transport = ConnectionTransport {
+            transport,
+            recording,
         };
-        let result = tokio::time::timeout(Duration::from_secs(10), ().serve(transport)).await;
-        if let Some(error) = recording_failure(&recording) {
-            return Err(error);
-        }
-        let service = result
+        let service = tokio::time::timeout(Duration::from_secs(10), ().serve(transport))
+            .await
             .map_err(|_| ApplicationError::Tool("MCP initialization timed out".to_owned()))?
             .map_err(|error| ApplicationError::Tool(error.to_string()))?;
-        let result = tokio::time::timeout(Duration::from_secs(10), service.list_all_tools()).await;
-        if let Some(error) = recording_failure(&recording) {
-            return Err(error);
-        }
-        let tools = result
+        let tools = tokio::time::timeout(Duration::from_secs(10), service.list_all_tools())
+            .await
             .map_err(|_| ApplicationError::Tool("MCP tool discovery timed out".to_owned()))?
             .map_err(|error| ApplicationError::Tool(error.to_string()))?;
-        Ok(Arc::new(Self {
-            service,
-            tools,
-            recording,
-        }))
-    }
-
-    pub(crate) fn recording_failure(&self) -> Option<ApplicationError> {
-        recording_failure(&self.recording)
+        Ok(Arc::new(Self { service, tools }))
     }
 
     pub(crate) async fn call(&self, name: &str, arguments: &str) -> Result<ToolOutput, String> {
@@ -480,11 +281,8 @@ impl Connection {
 struct Recording {
     file: std::fs::File,
     path: PathBuf,
-    failure: Option<String>,
     event_sender: crate::application::ApplicationEventSender,
 }
-
-type SharedRecording = Arc<Mutex<Option<Recording>>>;
 
 impl Recording {
     fn create(
@@ -509,7 +307,6 @@ impl Recording {
         Ok(Self {
             file,
             path,
-            failure: None,
             event_sender,
         })
     }
@@ -528,71 +325,12 @@ impl Recording {
         })();
         if let Err(error) = &result {
             let message = format!("Failed to write recording {}: {error}", self.path.display());
-            self.failure = Some(message.clone());
             let _ = self
                 .event_sender
                 .send(crate::application::ApplicationEvent::Tool(
-                    crate::application::ToolEvent::McpRecordingFailed(message),
+                    crate::application::ToolEvent::Failed(ApplicationError::Recording(message)),
                 ));
         }
         result
-    }
-}
-
-fn recording_failure(recording: &SharedRecording) -> Option<ApplicationError> {
-    recording
-        .lock()
-        .expect("recording lock is available")
-        .as_ref()
-        .and_then(|recording| recording.failure.clone())
-        .map(ApplicationError::Recording)
-}
-
-struct RecordingTransport {
-    transport: TokioChildProcess,
-    recording: SharedRecording,
-}
-
-impl RecordingTransport {
-    fn new(transport: TokioChildProcess, recording: SharedRecording) -> Self {
-        Self {
-            transport,
-            recording,
-        }
-    }
-
-    fn record(&self, direction: &str, message: &impl serde::Serialize) -> io::Result<()> {
-        self.recording
-            .lock()
-            .expect("recording lock is available")
-            .as_mut()
-            .expect("recording is enabled")
-            .write(direction, message)
-    }
-}
-
-impl Transport<RoleClient> for RecordingTransport {
-    type Error = io::Error;
-
-    fn send(
-        &mut self,
-        message: TxJsonRpcMessage<RoleClient>,
-    ) -> impl Future<Output = Result<(), Self::Error>> + Send + 'static {
-        let result = self.record("client_to_server", &message);
-        let send = self.transport.send(message);
-        async move {
-            result?;
-            send.await
-        }
-    }
-
-    async fn receive(&mut self) -> Option<RxJsonRpcMessage<RoleClient>> {
-        let message = self.transport.receive().await?;
-        self.record("server_to_client", &message).ok()?;
-        Some(message)
-    }
-
-    async fn close(&mut self) -> Result<(), Self::Error> {
-        self.transport.close().await
     }
 }

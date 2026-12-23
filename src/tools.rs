@@ -8,6 +8,7 @@ mod ls;
 mod mcp;
 mod read;
 mod search;
+mod worker;
 mod write;
 
 use std::{
@@ -22,8 +23,7 @@ use std::{
 
 use crate::application::ApplicationError;
 
-pub use mcp::Servers as McpServers;
-pub(crate) use mcp::Status as McpStatus;
+pub(crate) use worker::{Command, ToolsWorker};
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -264,107 +264,6 @@ struct FileArguments {
     byte_offset: Option<usize>,
 }
 
-pub(crate) struct Tools {
-    proxy: Option<reqwest::Url>,
-    working_directory: PathBuf,
-    mcp: mcp::Mcp,
-}
-
-impl Tools {
-    pub(crate) fn new(
-        proxy: Option<reqwest::Url>,
-        working_directory: PathBuf,
-        servers: std::collections::BTreeMap<String, crate::settings::McpServer>,
-    ) -> Self {
-        Self {
-            proxy,
-            mcp: mcp::Mcp::new(servers, working_directory.clone()),
-            working_directory,
-        }
-    }
-
-    pub(crate) fn connect_mcp(
-        &mut self,
-        servers: &[String],
-        builtin: &[String],
-        recording_directory: Option<PathBuf>,
-        sender: &crate::application::ApplicationEventSender,
-    ) {
-        self.mcp
-            .connect(servers, builtin, recording_directory, sender);
-    }
-
-    pub(crate) fn finish_mcp_connection(
-        &mut self,
-        attempt: uuid::Uuid,
-        result: Result<McpServers, ApplicationError>,
-        directory: Option<&Path>,
-        sender: &crate::application::ApplicationEventSender,
-    ) -> Result<Option<ApplicationError>, ApplicationError> {
-        self.mcp
-            .finish_connection(attempt, result, directory, sender)
-    }
-
-    pub(crate) fn set_recording_directory(
-        &self,
-        directory: &Path,
-        sender: &crate::application::ApplicationEventSender,
-    ) -> Result<(), ApplicationError> {
-        self.mcp.set_recording_directory(directory, sender)
-    }
-
-    pub(crate) fn get_mcp_status(&self) -> McpStatus {
-        self.mcp.get_status()
-    }
-
-    pub(crate) fn count_mcp_tools(&self) -> usize {
-        self.mcp.get_servers().map_or(0, McpServers::count_tools)
-    }
-
-    pub(crate) fn describe(&self, selected: &[String]) -> Vec<Value> {
-        let mut descriptions = describe_tools(selected);
-        descriptions.extend(
-            self.mcp
-                .get_servers()
-                .expect("an active response has connected MCP servers")
-                .describe_tools(),
-        );
-        descriptions
-    }
-
-    pub(crate) fn execute(
-        &self,
-        call: ToolCall,
-        selected: &[String],
-    ) -> impl Future<Output = Result<Result<ToolOutput, String>, ApplicationError>> + Send + 'static
-    {
-        let mcp_tool = self
-            .mcp
-            .get_servers()
-            .expect("an active response has connected MCP servers")
-            .select_tool(&call.name);
-        let allowed = selected.contains(&call.name);
-        let proxy = self.proxy.clone();
-        let working_directory = self.working_directory.clone();
-        let name = call.name;
-        let arguments = call.arguments;
-        async move {
-            match mcp_tool {
-                Some(tool) => tool.call(&arguments).await,
-                None if allowed => {
-                    Ok(
-                        execute_builtin(&name, &arguments, &working_directory, proxy.as_ref())
-                            .await,
-                    )
-                }
-                None => Ok(Err(
-                    "Error: tool unavailable for selected system prompt".to_owned()
-                )),
-            }
-        }
-    }
-}
-
 async fn execute_builtin(
     name: &str,
     arguments: &str,
@@ -488,7 +387,7 @@ pub(crate) fn is_builtin(name: &str) -> bool {
     get_builtin_names().contains(&name)
 }
 
-fn describe_tools(selected: &[String]) -> Vec<Value> {
+pub(crate) fn describe_tools(selected: &[String]) -> Vec<Value> {
     let mut tools = vec![
         edit::describe(),
         bash::describe(),
