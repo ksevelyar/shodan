@@ -2,7 +2,7 @@ use std::{path::PathBuf, time::Duration};
 
 use tokio::{
     sync::mpsc,
-    task::{AbortHandle, JoinError, JoinHandle, JoinSet},
+    task::{AbortHandle, JoinHandle, JoinSet},
     time::Instant,
 };
 
@@ -36,7 +36,6 @@ pub(crate) enum Command {
     Request(ModelRequest),
     Cancel,
     ContextBudget(ModelSelection),
-    SetRecordingDirectory(PathBuf),
     Login {
         state_directory: PathBuf,
         clipboard_command: Option<Vec<String>>,
@@ -60,9 +59,21 @@ pub(crate) struct ProviderWorker {
 }
 
 impl ProviderWorker {
-    pub(crate) fn start(providers: Providers, events: ApplicationEventSender) -> Self {
+    pub(crate) fn start(
+        providers: Providers,
+        recordings_root: Option<PathBuf>,
+        events: ApplicationEventSender,
+    ) -> Self {
         let (commands, receiver) = mpsc::unbounded_channel();
-        let task = tokio::spawn(run(providers, receiver, events));
+        let state = State {
+            providers,
+            recordings_root,
+            recording_session: None,
+            tasks: JoinSet::new(),
+            activity: None,
+            events,
+        };
+        let task = tokio::spawn(run(receiver, state));
         Self { commands, task }
     }
 
@@ -79,175 +90,150 @@ impl Drop for ProviderWorker {
     }
 }
 
-async fn run(
-    mut providers: Providers,
-    mut commands: mpsc::UnboundedReceiver<Command>,
+struct State {
+    providers: Providers,
+    recordings_root: Option<PathBuf>,
+    recording_session: Option<String>,
+    tasks: JoinSet<()>,
+    activity: Option<Activity>,
     events: ApplicationEventSender,
-) {
-    let mut tasks = JoinSet::new();
-    let mut activity: Option<Activity> = None;
+}
 
+async fn run(mut commands: mpsc::UnboundedReceiver<Command>, mut state: State) {
     loop {
         tokio::select! {
-            result = tasks.join_next(), if !tasks.is_empty() => {
-                handle_task_result(result);
-            }
+            () = state.complete_next_task(), if !state.tasks.is_empty() => {}
             command = commands.recv() => {
                 let Some(command) = command else { return };
                 match command {
-                    Command::Request(request) => {
-                        handle_request(&providers, &mut tasks, &mut activity, &events, request);
+                    Command::Request(request) => state.handle_request(request),
+                    Command::Cancel => state.abort_activity(),
+                    Command::ContextBudget(selection) => state.handle_context_budget(selection),
+                    Command::Login { state_directory, clipboard_command } => {
+                        state.handle_login(state_directory, clipboard_command);
                     }
-                    Command::Cancel => handle_cancel(&mut activity),
-                    Command::ContextBudget(selection) => {
-                        handle_context_budget(&providers, &mut tasks, &events, selection);
-                    }
-                    Command::SetRecordingDirectory(directory) => {
-                        handle_set_recording_directory(&mut providers, directory);
-                    }
-                    Command::Login {
-                        state_directory,
-                        clipboard_command,
-                    } => {
-                        handle_login(
-                            &providers,
-                            &mut tasks,
-                            &mut activity,
-                            &events,
-                            state_directory,
-                            clipboard_command,
-                        );
-                    }
-                    Command::LoginInput(input) => handle_login_input(&mut activity, input),
+                    Command::LoginInput(input) => state.handle_login_input(input),
                 }
             }
         }
     }
 }
 
-fn handle_task_result(result: Option<Result<(), JoinError>>) {
-    match result {
-        Some(Err(error)) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
-        _ => {}
+impl State {
+    async fn complete_next_task(&mut self) {
+        if let Some(Err(error)) = self.tasks.join_next().await
+            && error.is_panic()
+        {
+            std::panic::resume_unwind(error.into_panic());
+        }
     }
-}
 
-fn handle_request(
-    providers: &Providers,
-    tasks: &mut JoinSet<()>,
-    activity: &mut Option<Activity>,
-    events: &ApplicationEventSender,
-    request: ModelRequest,
-) {
-    abort_activity(activity);
-    let Some(provider) = providers.provider(&request.provider).cloned() else {
-        let _ = events.send(ApplicationEvent::Provider(ProviderEvent::RequestFailed {
-            id: request.id,
-            error: ProviderError::NonRecoverableRequest {
-                message: format!("Provider {} is not configured", request.provider),
-                cost: None,
-            },
-        }));
-        return;
-    };
-    let thinking_level = provider
-        .models
-        .iter()
-        .find(|model| model.name == request.model)
-        .and_then(|model| model.thinking_level);
-    let app_events = events.clone();
-    let task = tasks.spawn(async move {
-        if let Some(event) = stream_response(&provider, &request, thinking_level, &app_events).await
+    fn handle_request(&mut self, request: ModelRequest) {
+        self.abort_activity();
+        if let Some(root) = &self.recordings_root
+            && self.recording_session.as_deref() != Some(&request.session_identifier)
         {
-            let _ = app_events.send(ApplicationEvent::Provider(event));
+            self.providers
+                .set_recording_directory(root.join(&request.session_identifier));
+            self.recording_session = Some(request.session_identifier.clone());
         }
-    });
-    *activity = Some(Activity::Response { task });
-}
-
-fn handle_cancel(activity: &mut Option<Activity>) {
-    abort_activity(activity);
-}
-
-fn handle_context_budget(
-    providers: &Providers,
-    tasks: &mut JoinSet<()>,
-    events: &ApplicationEventSender,
-    selection: ModelSelection,
-) {
-    let Some(provider) = providers.provider(&selection.provider).cloned() else {
-        return;
-    };
-    let app_events = events.clone();
-    tasks.spawn(async move {
-        if let Some(budget) = provider.fetch_context_budget(&selection.model).await {
-            let _ = app_events.send(ApplicationEvent::Provider(ProviderEvent::ContextResolved {
-                selection,
-                budget,
-            }));
-        }
-    });
-}
-
-fn handle_set_recording_directory(providers: &mut Providers, directory: PathBuf) {
-    providers.set_recording_directory(directory);
-}
-
-fn handle_login(
-    providers: &Providers,
-    tasks: &mut JoinSet<()>,
-    activity: &mut Option<Activity>,
-    events: &ApplicationEventSender,
-    state_directory: PathBuf,
-    clipboard_command: Option<Vec<String>>,
-) {
-    abort_activity(activity);
-    let Some(provider) = providers.provider("openai").cloned() else {
-        let _ = events.send(ApplicationEvent::Provider(ProviderEvent::LoginFailed(
-            "OpenAI provider is not configured".to_owned(),
-        )));
-        return;
-    };
-    let Some(authentication_address) = provider
-        .get_openai_authentication_address()
-        .map(str::to_owned)
-    else {
-        let _ = events.send(ApplicationEvent::Provider(ProviderEvent::LoginFailed(
-            "OpenAI login selects the OpenAI provider".to_owned(),
-        )));
-        return;
-    };
-    let (input, receiver) = mpsc::unbounded_channel();
-    let app_events = events.clone();
-    let task = tasks.spawn(async move {
-        let event = match perform_openai_login(
-            &state_directory,
-            receiver,
-            &app_events,
-            &provider.connection,
-            &authentication_address,
-            clipboard_command.as_deref(),
-        )
-        .await
-        {
-            Ok(()) => ProviderEvent::LoginSucceeded,
-            Err(error) => ProviderEvent::LoginFailed(error.to_string()),
+        let Some(provider) = self.providers.provider(&request.provider).cloned() else {
+            let _ = self
+                .events
+                .send(ApplicationEvent::Provider(ProviderEvent::RequestFailed {
+                    id: request.id,
+                    error: ProviderError::NonRecoverableRequest {
+                        message: format!("Provider {} is not configured", request.provider),
+                        cost: None,
+                    },
+                }));
+            return;
         };
-        let _ = app_events.send(ApplicationEvent::Provider(event));
-    });
-    *activity = Some(Activity::Login { input, task });
-}
-
-fn handle_login_input(activity: &mut Option<Activity>, input: String) {
-    if let Some(Activity::Login { input: sender, .. }) = activity {
-        let _ = sender.send(input);
+        let thinking_level = provider
+            .models
+            .iter()
+            .find(|model| model.name == request.model)
+            .and_then(|model| model.thinking_level);
+        let app_events = self.events.clone();
+        let task = self.tasks.spawn(async move {
+            if let Some(event) =
+                stream_response(&provider, &request, thinking_level, &app_events).await
+            {
+                let _ = app_events.send(ApplicationEvent::Provider(event));
+            }
+        });
+        self.activity = Some(Activity::Response { task });
     }
-}
 
-fn abort_activity(activity: &mut Option<Activity>) {
-    match activity.take() {
-        Some(Activity::Response { task } | Activity::Login { task, .. }) => task.abort(),
-        None => {}
+    fn handle_context_budget(&mut self, selection: ModelSelection) {
+        let Some(provider) = self.providers.provider(&selection.provider).cloned() else {
+            return;
+        };
+        let app_events = self.events.clone();
+        self.tasks.spawn(async move {
+            if let Some(budget) = provider.fetch_context_budget(&selection.model).await {
+                let _ =
+                    app_events.send(ApplicationEvent::Provider(ProviderEvent::ContextResolved {
+                        selection,
+                        budget,
+                    }));
+            }
+        });
+    }
+
+    fn handle_login(&mut self, state_directory: PathBuf, clipboard_command: Option<Vec<String>>) {
+        self.abort_activity();
+        let Some(provider) = self.providers.provider("openai").cloned() else {
+            let _ = self
+                .events
+                .send(ApplicationEvent::Provider(ProviderEvent::LoginFailed(
+                    "OpenAI provider is not configured".to_owned(),
+                )));
+            return;
+        };
+        let Some(authentication_address) = provider
+            .get_openai_authentication_address()
+            .map(str::to_owned)
+        else {
+            let _ = self
+                .events
+                .send(ApplicationEvent::Provider(ProviderEvent::LoginFailed(
+                    "OpenAI login selects the OpenAI provider".to_owned(),
+                )));
+            return;
+        };
+        let (input, receiver) = mpsc::unbounded_channel();
+        let app_events = self.events.clone();
+        let task = self.tasks.spawn(async move {
+            let event = match perform_openai_login(
+                &state_directory,
+                receiver,
+                &app_events,
+                &provider.connection,
+                &authentication_address,
+                clipboard_command.as_deref(),
+            )
+            .await
+            {
+                Ok(()) => ProviderEvent::LoginSucceeded,
+                Err(error) => ProviderEvent::LoginFailed(error.to_string()),
+            };
+            let _ = app_events.send(ApplicationEvent::Provider(event));
+        });
+        self.activity = Some(Activity::Login { input, task });
+    }
+
+    fn handle_login_input(&mut self, input: String) {
+        if let Some(Activity::Login { input: sender, .. }) = &mut self.activity {
+            let _ = sender.send(input);
+        }
+    }
+
+    fn abort_activity(&mut self) {
+        match self.activity.take() {
+            Some(Activity::Response { task } | Activity::Login { task, .. }) => task.abort(),
+            None => {}
+        }
     }
 }
 

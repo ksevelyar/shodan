@@ -268,7 +268,6 @@ pub struct Application {
     tools: crate::tools::ToolsWorker,
     mcp_status: McpStatus,
     mcp_tools: Vec<serde_json::Value>,
-    record: bool,
     pub(crate) resumed_session: bool,
 }
 
@@ -305,7 +304,7 @@ pub async fn build(
 ) -> Result<(Application, ApplicationEvents), ApplicationError> {
     let record = settings.record;
     let resumed_session = settings.selected_session.is_some();
-    let mut providers = providers::Providers::build(settings.provider, settings.other_providers)?;
+    let providers = providers::Providers::build(settings.provider, settings.other_providers)?;
     let session = Session::build(
         &settings.state_directory,
         &settings.working_directory,
@@ -315,12 +314,13 @@ pub async fn build(
         settings.selected_prompt,
     )
     .await?;
-    if record {
-        providers.set_recording_directory(session.get_recording_directory());
-    }
     let models = providers.get_models();
     let (event_sender, application_events) = mpsc::unbounded_channel();
-    let provider_worker = providers::ProviderWorker::start(providers, event_sender.clone());
+    let provider_worker = providers::ProviderWorker::start(
+        providers,
+        record.then(|| settings.state_directory.join("recordings")),
+        event_sender.clone(),
+    );
     let tools = crate::tools::ToolsWorker::start(
         settings.webpage_proxy,
         settings.working_directory.clone(),
@@ -343,7 +343,6 @@ pub async fn build(
         tools,
         mcp_status: McpStatus::Ready,
         mcp_tools: Vec::new(),
-        record,
         resumed_session,
         mode: settings.mode,
         login: false,
@@ -463,13 +462,6 @@ async fn start_session(
     }
     if let Some(start) = application.session.start_session(prompt_name).await? {
         refresh_context_budget(application)?;
-        if application.record {
-            application
-                .provider_worker
-                .send(providers::Command::SetRecordingDirectory(
-                    application.session.get_recording_directory(),
-                ))?;
-        }
         configure_tools(application)?;
         let last_response = start.last_response;
         let message = match application

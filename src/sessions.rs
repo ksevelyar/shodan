@@ -146,7 +146,6 @@ pub(crate) struct Session {
     prompt: SystemPrompt,
     system_prompts: SystemPrompts,
     storage_path: std::path::PathBuf,
-    state_directory: std::path::PathBuf,
     working_directory: std::path::PathBuf,
     lock_file: std::fs::File,
     saved: bool,
@@ -204,7 +203,6 @@ impl Session {
             prompt,
             system_prompts,
             storage_path: session_path,
-            state_directory: state_directory.to_owned(),
             working_directory: working_directory.to_owned(),
             lock_file,
             saved,
@@ -235,12 +233,6 @@ impl Session {
             &identifier[9..11],
             &identifier[12..14]
         )
-    }
-
-    pub(crate) fn get_recording_directory(&self) -> std::path::PathBuf {
-        self.state_directory
-            .join("recordings")
-            .join(self.get_identifier())
     }
 
     fn save(&self, record: &SessionRecord) -> Result<(), ApplicationError> {

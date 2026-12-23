@@ -8,7 +8,7 @@ use std::{
 use futures_util::FutureExt;
 use tokio::{
     sync::mpsc,
-    task::{JoinError, JoinHandle, JoinSet},
+    task::{JoinHandle, JoinSet},
 };
 
 use super::{ToolCall, ToolOutput, execute_builtin, mcp};
@@ -125,12 +125,19 @@ async fn run(mut commands: mpsc::UnboundedReceiver<Command>, mut state: State) {
                     None => return,
                 }
             }
-            result = state.connection.join_next(), if !state.connection.is_empty() => {
+            Some(result) = state.connection.join_next(), if !state.connection.is_empty() => {
+                let result = result.unwrap_or_else(|error| {
+                    Err(ApplicationError::Tool(format!("MCP connection task failed: {error}")))
+                });
                 state.complete_mcp_connection(result);
             }
-            result = state.execution.join_next(), if !state.execution.is_empty() => {
-                if state.complete_tool_call(result) {
-                    state.execute_next_tool_call();
+            Some(result) = state.execution.join_next(), if !state.execution.is_empty() => {
+                match result {
+                    Ok(result) => {
+                        state.complete_tool_call(result);
+                        state.execute_next_tool_call();
+                    }
+                    Err(error) => state.fail_tool_call(&error),
                 }
             }
         }
@@ -149,7 +156,10 @@ impl State {
         let configured_servers = self.configured_servers.clone();
         let working_directory = self.working_directory.clone();
         let builtin_tools = self.builtin_tools.clone();
-        let recording_directory = self.recordings_root.as_ref().map(|root| root.join(&session_id));
+        let recording_directory = self
+            .recordings_root
+            .as_ref()
+            .map(|root| root.join(&session_id));
         let events = self.events.clone();
         self.connection.spawn(async move {
             mcp::Servers::connect(
@@ -165,31 +175,34 @@ impl State {
         self.connection_session = Some(session_id);
     }
 
-    fn complete_mcp_connection(
-        &mut self,
-        result: Option<Result<Result<mcp::Servers, ApplicationError>, JoinError>>,
-    ) {
-        let session_id = self.connection_session.take().expect("connection has a session");
-        let result = result.expect("connection is active").unwrap_or_else(|error| {
-            Err(ApplicationError::Tool(format!("MCP connection task failed: {error}")))
-        });
+    fn complete_mcp_connection(&mut self, result: Result<mcp::Servers, ApplicationError>) {
+        let session_id = self
+            .connection_session
+            .take()
+            .expect("connection has a session");
         match result {
             Ok(connected) => {
                 let descriptions = connected.describe_tools();
                 self.servers = connected;
-                let _ = self.events.send(ApplicationEvent::Tool(ToolEvent::McpConnected {
-                    session_id,
-                    tools: Ok(descriptions),
-                }));
+                let _ = self
+                    .events
+                    .send(ApplicationEvent::Tool(ToolEvent::McpConnected {
+                        session_id,
+                        tools: Ok(descriptions),
+                    }));
             }
             Err(error @ ApplicationError::Recording(_)) => {
-                let _ = self.events.send(ApplicationEvent::Tool(ToolEvent::Failed(error)));
+                let _ = self
+                    .events
+                    .send(ApplicationEvent::Tool(ToolEvent::Failed(error)));
             }
             Err(error) => {
-                let _ = self.events.send(ApplicationEvent::Tool(ToolEvent::McpConnected {
-                    session_id,
-                    tools: Err(error),
-                }));
+                let _ = self
+                    .events
+                    .send(ApplicationEvent::Tool(ToolEvent::McpConnected {
+                        session_id,
+                        tools: Err(error),
+                    }));
             }
         }
     }
@@ -209,9 +222,14 @@ impl State {
         }
 
         while let Some(call) = self.calls.pop_front() {
-            let ToolCall { id: call_id, name, arguments } = call;
+            let ToolCall {
+                id: call_id,
+                name,
+                arguments,
+            } = call;
             if let Some(tool) = self.servers.select_tool(&name) {
-                self.execution.spawn(async move { tool.call(&arguments).await });
+                self.execution
+                    .spawn(async move { tool.call(&arguments).await });
             } else if self.builtin_tools.contains(&name) {
                 let working_directory = self.working_directory.clone();
                 let proxy = self.proxy.clone();
@@ -219,43 +237,48 @@ impl State {
                     execute_builtin(&name, &arguments, &working_directory, proxy.as_ref()).await
                 });
             } else {
-                let _ = self.events.send(ApplicationEvent::Tool(ToolEvent::ToolResult {
-                    id: turn_id,
-                    call_id,
-                    result: Err("Error: tool unavailable for selected system prompt".to_owned()),
-                }));
+                let _ =
+                    self.events
+                        .send(ApplicationEvent::Tool(ToolEvent::ToolResult {
+                            id: turn_id,
+                            call_id,
+                            result: Err(
+                                "Error: tool unavailable for selected system prompt".to_owned()
+                            ),
+                        }));
                 continue;
             }
             self.active_call = Some(call_id);
             return;
         }
 
-        let _ = self.events.send(ApplicationEvent::Tool(ToolEvent::BatchCompleted { id: turn_id }));
+        let _ = self
+            .events
+            .send(ApplicationEvent::Tool(ToolEvent::BatchCompleted {
+                id: turn_id,
+            }));
         self.turn_id = None;
     }
 
-    fn complete_tool_call(
-        &mut self,
-        result: Option<Result<Result<ToolOutput, String>, JoinError>>,
-    ) -> bool {
+    fn complete_tool_call(&mut self, result: Result<ToolOutput, String>) {
         let call_id = self.active_call.take().expect("tool call is active");
-        match result.expect("tool call is active") {
-            Ok(result) => {
-                let _ = self.events.send(ApplicationEvent::Tool(ToolEvent::ToolResult {
-                    id: self.turn_id.expect("a tool call has an active turn"),
-                    call_id,
-                    result,
-                }));
-                true
-            }
-            Err(error) => {
-                let error = ApplicationError::Tool(format!("Tool execution task failed: {error}"));
-                let _ = self.events.send(ApplicationEvent::Tool(ToolEvent::Failed(error)));
-                self.turn_id = None;
-                self.calls.clear();
-                false
-            }
-        }
+        let _ = self
+            .events
+            .send(ApplicationEvent::Tool(ToolEvent::ToolResult {
+                id: self.turn_id.expect("a tool call has an active turn"),
+                call_id,
+                result,
+            }));
+    }
+
+    fn fail_tool_call(&mut self, error: &tokio::task::JoinError) {
+        self.active_call.take().expect("tool call is active");
+        let error = ApplicationError::Tool(format!("Tool execution task failed: {error}"));
+        let _ = self
+            .events
+            .send(ApplicationEvent::Tool(ToolEvent::Failed(error)));
+        self.turn_id = None;
+        self.calls.clear();
     }
 
     fn interrupt_tool_calls(&mut self) {
@@ -263,14 +286,26 @@ impl State {
             return;
         };
         self.execution = JoinSet::new();
-        let interrupted = self.active_call.take().into_iter().chain(self.calls.drain(..).map(|call| call.id));
+        let interrupted = self
+            .active_call
+            .take()
+            .into_iter()
+            .chain(self.calls.drain(..).map(|call| call.id));
         for call_id in interrupted {
-            let _ = self.events.send(ApplicationEvent::Tool(ToolEvent::ToolResult {
-                id: turn_id,
-                call_id,
-                result: Err("The tool call was interrupted. Side effects are unknown.".to_owned()),
-            }));
+            let _ = self
+                .events
+                .send(ApplicationEvent::Tool(ToolEvent::ToolResult {
+                    id: turn_id,
+                    call_id,
+                    result: Err(
+                        "The tool call was interrupted. Side effects are unknown.".to_owned()
+                    ),
+                }));
         }
-        let _ = self.events.send(ApplicationEvent::Tool(ToolEvent::BatchCompleted { id: turn_id }));
+        let _ = self
+            .events
+            .send(ApplicationEvent::Tool(ToolEvent::BatchCompleted {
+                id: turn_id,
+            }));
     }
 }
