@@ -103,41 +103,36 @@
 * User completes authorization through the browser callback.
 * Shodan completes login and opens the normal chat view.
 
-### 11. User sees an unavailable callback error
-
-* User runs `shdn login openai` while the callback port is unavailable.
-* User sees the callback error in the conversation area.
-
-### 12. User continues login after invalid redirect URL
+### 11. User continues login after invalid redirect URL
 
 * User runs `shdn login openai`.
 * User enters an invalid redirect URL and sees an error.
 * User enters an authorization denial URL and sees the authorization error.
 
-### 13. User receives callback after invalid redirect URL
+### 12. User receives callback after invalid redirect URL
 
 * User runs `shdn login openai`.
 * User enters an invalid redirect URL and sees an error.
 * User receives an authorization denial through the browser callback and sees the authorization error.
 
-### 14. User sees an invalid OpenAI identity
+### 13. User sees an invalid OpenAI identity
 
 * User authorizes an OpenAI login.
 * OpenAI returns an identity that cannot be verified.
 * User sees an authentication error and can start login again.
 
-### 15. User starts OpenAI login again
+### 14. User starts OpenAI login again
 
 * User starts OpenAI login twice on the same installation.
 * Both authorization requests identify the same installation.
 * Shodan preserves the configured settings.
 
-### 16. User combines login with a session
+### 15. User combines login with a session
 
 * User runs `shdn login openai --session 0`.
 * User sees an error that login cannot be combined with `--session`.
 
-### 17. User cancels login
+### 16. User cancels login
 
 * User runs `shdn login openai` and sees the authorization URL.
 * User presses Escape.

@@ -5,7 +5,7 @@ use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use super::support::{
-    LOGIN_PORT, RecordedProvider, forward_proxy_connection, read_bottom_line, read_history,
+    RecordedProvider, forward_proxy_connection, read_bottom_line, read_history, read_login_redirect,
 };
 
 #[tokio::test]
@@ -180,7 +180,6 @@ fn create_openai_proxy_configuration(address: std::net::SocketAddr) -> serde_jso
 
 #[tokio::test]
 async fn user_sees_proxy_connection_error() {
-    let _login_port = LOGIN_PORT.lock().await;
     let home_directory = std::env::temp_dir().join(format!("shodan-home-{}", uuid::Uuid::new_v4()));
     let configuration_directory = home_directory.join(".shodan");
     std::fs::create_dir_all(&configuration_directory)
@@ -243,24 +242,8 @@ async fn user_sees_proxy_connection_error() {
     let screen = application
         .wait_for_screen(|screen| read_history(screen).contains("auth.openai.com"))
         .await;
-    let history: String = read_history(&screen)
-        .chars()
-        .filter(|character| !character.is_whitespace())
-        .collect();
-    let authorization_url = history
-        .split('│')
-        .find(|line| line.starts_with("https://auth.openai.com/"))
-        .expect("the authorization URL is displayed");
-    let authorization_url =
-        reqwest::Url::parse(authorization_url).expect("the authorization URL is valid");
-    let state = authorization_url
-        .query_pairs()
-        .find(|(name, _)| name == "state")
-        .expect("the authorization URL has a state")
-        .1;
-    application.send_message(&format!(
-        "http://127.0.0.1:1455/auth/callback?code=example&client_id=example&state={state}"
-    ));
+    let redirect = read_login_redirect(&screen);
+    application.send_message(&format!("{redirect}&code=example&client_id=example"));
     let (hostname, port) = tokio::time::timeout(Duration::from_secs(5), proxy)
         .await
         .expect("Shodan contacts the proxy")

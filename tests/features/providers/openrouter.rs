@@ -61,7 +61,7 @@ async fn user_submits_prompt_to_openrouter() {
     assert!(String::from_utf8_lossy(&output.stdout).contains("Hello!"));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn user_recovers_from_prematurely_ended_openrouter_response() {
     let response = include_str!("../fixtures/openrouter/greeting.txt");
     let end = response.find("\n\n").expect("the recorded event ends") + 2;
@@ -71,28 +71,32 @@ async fn user_recovers_from_prematurely_ended_openrouter_response() {
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
+    let mut settings = configuration(&address);
+    settings["providers"]["openrouter"]["api_key"] = json!("test-key");
     build_app_snapshot(home.path())
-        .build_configuration(configuration(&address))
+        .build_configuration(settings)
         .write()
         .expect("the application snapshot can be written");
-    let process = start_prompt(home.path(), "Say hello.");
+    let mut application = build_test_app(home.path()).run();
+    application.send_message("Say hello.");
     let mut request = receive_request(&mut requests).await;
     let original_input = request.body.clone();
     send_response(&mut request).await;
     close_response(&mut request);
+    application
+        .wait_for_screen(|screen| {
+            let history = read_history(screen);
+            history.contains("OpenRouter response stream ended before completion")
+                && history.contains("retry 1 of 5")
+        })
+        .await;
+    tokio::time::advance(Duration::from_secs(4)).await;
     let mut request = receive_request(&mut requests).await;
     assert_eq!(request.body, original_input);
     send_response(&mut request).await;
-    let output = timeout(Duration::from_secs(10), process.wait_with_output())
-        .await
-        .expect("Shodan exits")
-        .expect("output is available");
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert!(String::from_utf8_lossy(&output.stdout).contains("Hello!"));
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("Hello!"))
+        .await;
 }
 
 fn saved_openrouter_cost(session: &Path) -> f64 {

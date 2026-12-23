@@ -1,6 +1,9 @@
 use crate::features::support::{build_app_snapshot, build_test_app};
 
-use super::super::super::support::{LOGIN_PORT, RecordedProvider, read_bottom_line, read_history};
+use super::super::super::support::{
+    RecordedProvider, read_bottom_line, read_history, read_login_authorization_url,
+    read_login_redirect,
+};
 
 #[tokio::test]
 async fn user_combines_login_with_session() {
@@ -31,7 +34,6 @@ async fn user_combines_login_with_session() {
 
 #[tokio::test]
 async fn user_configures_clipboard_command() {
-    let _login_port = LOGIN_PORT.lock().await;
     let home = tempfile::tempdir().expect("the test home can be created");
     let clipboard_path = home.path().join("clipboard");
     build_app_snapshot(home.path())
@@ -52,32 +54,7 @@ async fn user_configures_clipboard_command() {
         .expect("the command received the authorization URL");
     let url = reqwest::Url::parse(&authorization_url).expect("the copied URL is valid");
     assert_eq!(url.host_str(), Some("auth.openai.com"));
-    assert_eq!(
-        url.query_pairs()
-            .find(|(name, _)| name == "state")
-            .expect("the copied URL contains state")
-            .1,
-        get_login_state(&screen)
-    );
-}
-
-fn get_login_state(screen: &ratatui::buffer::Buffer) -> String {
-    let history: String = read_history(screen)
-        .chars()
-        .filter(|character| !character.is_whitespace())
-        .collect();
-    let authorization_url = history
-        .split('│')
-        .find(|line| line.starts_with("https://auth.openai.com/"))
-        .expect("the authorization URL is displayed");
-    let authorization_url =
-        reqwest::Url::parse(authorization_url).expect("the authorization URL is valid");
-    authorization_url
-        .query_pairs()
-        .find(|(name, _)| name == "state")
-        .expect("the authorization URL contains state")
-        .1
-        .into_owned()
+    assert_eq!(url, read_login_authorization_url(&screen));
 }
 
 #[tokio::test]
@@ -151,7 +128,6 @@ async fn user_sees_authentication_error() {
 
 #[tokio::test]
 async fn user_sees_invalid_openai_identity() {
-    let _login_port = LOGIN_PORT.lock().await;
     let (address, _provider) = RecordedProvider::build_openai().start().await;
     let home = tempfile::tempdir().expect("the test home can be created");
     build_app_snapshot(home.path())
@@ -167,8 +143,10 @@ async fn user_sees_invalid_openai_identity() {
     let screen = application
         .wait_for_screen(|screen| read_history(screen).contains("auth.openai.com"))
         .await;
-    let state = get_login_state(&screen);
-    application.send_message(&format!("http://127.0.0.1:1455/auth/callback?code=recorded-code&client_id=recorded-client&state={state}"));
+    let redirect = read_login_redirect(&screen);
+    application.send_message(&format!(
+        "{redirect}&code=recorded-code&client_id=recorded-client"
+    ));
     application
         .wait_for_screen(|screen| read_history(screen).contains("Invalid OpenAI identity"))
         .await;
@@ -176,7 +154,6 @@ async fn user_sees_invalid_openai_identity() {
 
 #[tokio::test]
 async fn user_starts_openai_login_again() {
-    let _login_port = LOGIN_PORT.lock().await;
     let home_directory = std::env::temp_dir().join(format!("shodan-home-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&home_directory).expect("the home directory can be created");
     let original_settings = serde_json::json!({
@@ -198,16 +175,7 @@ async fn user_starts_openai_login_again() {
         let screen = application
             .wait_for_screen(|screen| read_history(screen).contains("auth.openai.com"))
             .await;
-        let history: String = read_history(&screen)
-            .chars()
-            .filter(|character| !character.is_whitespace())
-            .collect();
-        let authorization_url = history
-            .split('│')
-            .find(|line| line.starts_with("https://auth.openai.com/"))
-            .expect("the authorization URL is displayed");
-        let authorization_url =
-            reqwest::Url::parse(authorization_url).expect("the authorization URL is valid");
+        let authorization_url = read_login_authorization_url(&screen);
         let identifier = authorization_url
             .query_pairs()
             .find(|(name, _)| name == "ext_agent_host_id")
@@ -215,10 +183,8 @@ async fn user_starts_openai_login_again() {
             .1
             .into_owned();
         identifiers.push(identifier);
-        let state = get_login_state(&screen);
-        application.send_message(&format!(
-            "http://127.0.0.1:1455/auth/callback?error=access_denied&state={state}"
-        ));
+        let redirect = read_login_redirect(&screen);
+        application.send_message(&format!("{redirect}&error=access_denied"));
         application
             .wait_for_screen(|screen| read_history(screen).contains("access_denied"))
             .await;
@@ -239,15 +205,18 @@ async fn user_starts_openai_login_again() {
 
 #[tokio::test]
 async fn user_cancels_login() {
-    let _login_port = LOGIN_PORT.lock().await;
     let home = tempfile::tempdir().expect("the test home can be created");
     let mut application = build_test_app(home.path())
         .with_arguments(&["login", "openai"])
         .build_clipboard_command(vec!["true".to_owned()])
         .run();
-    application
+    let screen = application
         .wait_for_screen(|screen| read_history(screen).contains("auth.openai.com"))
         .await;
+    let callback = read_login_redirect(&screen);
+    let port = callback
+        .port_or_known_default()
+        .expect("the callback has a port");
     application.press_key(crossterm::event::KeyCode::Esc);
     application
         .wait_for_screen(|screen| {
@@ -257,7 +226,7 @@ async fn user_cancels_login() {
         .await;
     let listener = tokio::time::timeout(std::time::Duration::from_secs(5), async {
         loop {
-            if let Ok(listener) = tokio::net::TcpListener::bind("127.0.0.1:1455").await {
+            if let Ok(listener) = tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
                 break listener;
             }
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
@@ -277,7 +246,6 @@ async fn user_cancels_login() {
 
 #[tokio::test]
 async fn user_sees_login_error() {
-    let _login_port = LOGIN_PORT.lock().await;
     let home_directory = std::env::temp_dir().join(format!("shodan-home-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&home_directory).expect("the home directory can be created");
     let mut application = build_test_app(&home_directory)
@@ -287,10 +255,8 @@ async fn user_sees_login_error() {
     let screen = application
         .wait_for_screen(|screen| read_history(screen).contains("auth.openai.com"))
         .await;
-    let state = get_login_state(&screen);
-    application.send_message(&format!(
-        "http://127.0.0.1:1455/auth/callback?error=access_denied&state={state}"
-    ));
+    let redirect = read_login_redirect(&screen);
+    application.send_message(&format!("{redirect}&error=access_denied"));
     application
         .wait_for_screen(|screen| {
             let history = read_history(screen);
@@ -302,28 +268,7 @@ async fn user_sees_login_error() {
 }
 
 #[tokio::test]
-async fn user_sees_unavailable_callback_error() {
-    let _login_port = LOGIN_PORT.lock().await;
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:1455")
-        .await
-        .expect("the callback port can be occupied");
-    let home_directory = std::env::temp_dir().join(format!("shodan-home-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&home_directory).expect("the home directory can be created");
-    let mut application = build_test_app(&home_directory)
-        .with_arguments(&["login", "openai"])
-        .build_clipboard_command(vec!["true".to_owned()])
-        .run();
-    application
-        .wait_for_screen(|screen| read_history(screen).contains("Cannot start login callback"))
-        .await;
-    drop(application);
-    drop(listener);
-    std::fs::remove_dir_all(home_directory).expect("the home directory can be removed");
-}
-
-#[tokio::test]
 async fn user_continues_login_after_invalid_redirect_url() {
-    let _login_port = LOGIN_PORT.lock().await;
     let home_directory = std::env::temp_dir().join(format!("shodan-home-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&home_directory).expect("the home directory can be created");
     let mut application = build_test_app(&home_directory)
@@ -333,14 +278,23 @@ async fn user_continues_login_after_invalid_redirect_url() {
     let screen = application
         .wait_for_screen(|screen| read_history(screen).contains("auth.openai.com"))
         .await;
-    let state = get_login_state(&screen);
+    let redirect = read_login_redirect(&screen);
     application.send_message("invalid");
     application
         .wait_for_screen(|screen| read_history(screen).contains("Paste the full callback URL"))
         .await;
-    application.send_message(&format!(
-        "http://127.0.0.1:1455/auth/callback?error=access_denied&state={state}"
-    ));
+    let mut wrong_port = redirect.clone();
+    let port = wrong_port
+        .port_or_known_default()
+        .expect("the callback has a port");
+    wrong_port
+        .set_port(Some(if port == 1 { 2 } else { 1 }))
+        .expect("the callback port can be changed");
+    application.send_message(wrong_port.as_str());
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("The redirect URL must start"))
+        .await;
+    application.send_message(&format!("{redirect}&error=access_denied"));
     application
         .wait_for_screen(|screen| {
             read_history(screen).contains("authorization failed: access_denied")
@@ -352,7 +306,6 @@ async fn user_continues_login_after_invalid_redirect_url() {
 
 #[tokio::test]
 async fn user_receives_callback_after_invalid_redirect_url() {
-    let _login_port = LOGIN_PORT.lock().await;
     let home_directory = std::env::temp_dir().join(format!("shodan-home-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&home_directory).expect("the home directory can be created");
     let mut application = build_test_app(&home_directory)
@@ -362,7 +315,7 @@ async fn user_receives_callback_after_invalid_redirect_url() {
     let screen = application
         .wait_for_screen(|screen| read_history(screen).contains("auth.openai.com"))
         .await;
-    let state = get_login_state(&screen);
+    let redirect = read_login_redirect(&screen);
     application.send_message("invalid");
     application
         .wait_for_screen(|screen| read_history(screen).contains("Paste the full callback URL"))
@@ -371,9 +324,7 @@ async fn user_receives_callback_after_invalid_redirect_url() {
         .no_proxy()
         .build()
         .expect("the callback client can be built")
-        .get(format!(
-            "http://127.0.0.1:1455/auth/callback?error=access_denied&state={state}"
-        ))
+        .get(format!("{redirect}&error=access_denied"))
         .send()
         .await
         .expect("the browser reaches the callback");
@@ -388,7 +339,6 @@ async fn user_receives_callback_after_invalid_redirect_url() {
 
 #[tokio::test]
 async fn user_starts_openai_login_with_initial_model() {
-    let _login_port = LOGIN_PORT.lock().await;
     let home_directory = std::env::temp_dir().join(format!("shodan-home-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&home_directory).expect("the home directory can be created");
     let mut application = build_test_app(&home_directory)
@@ -407,7 +357,6 @@ async fn user_starts_openai_login_with_initial_model() {
 
 #[tokio::test]
 async fn user_starts_openai_login_with_configured_model() {
-    let _login_port = LOGIN_PORT.lock().await;
     let home_directory = std::env::temp_dir().join(format!("shodan-home-{}", uuid::Uuid::new_v4()));
     let configuration_directory = home_directory.join(".shodan");
     std::fs::create_dir_all(&configuration_directory)

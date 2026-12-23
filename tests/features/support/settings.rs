@@ -182,29 +182,6 @@ impl AppSnapshotBuilder {
 }
 
 use std::time::Duration;
-use tokio::{net::TcpListener, time::timeout};
-
-pub static LOGIN_PORT: LoginPort = LoginPort(tokio::sync::Mutex::const_new(()));
-
-pub struct LoginPort(tokio::sync::Mutex<()>);
-
-impl LoginPort {
-    pub async fn lock(&self) -> tokio::sync::MutexGuard<'_, ()> {
-        let guard = self.0.lock().await;
-        let port_timeout = Duration::from_secs(5);
-        timeout(port_timeout, async {
-            loop {
-                if TcpListener::bind("127.0.0.1:1455").await.is_ok() {
-                    break;
-                }
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        })
-        .await
-        .expect("the login callback port becomes available");
-        guard
-    }
-}
 
 pub async fn wait_for_session_unlock(home_directory: &std::path::Path) {
     let working_directory = std::env::current_dir().expect("the working directory exists");

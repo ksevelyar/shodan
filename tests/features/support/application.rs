@@ -470,3 +470,32 @@ pub fn read_history(buffer: &Buffer) -> String {
         .map(Cell::symbol)
         .collect()
 }
+
+pub fn read_login_authorization_url(screen: &Buffer) -> reqwest::Url {
+    let history: String = read_history(screen)
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .collect();
+    let authorization_url = history
+        .split('│')
+        .find(|line| line.starts_with("https://auth.openai.com/"))
+        .expect("the authorization URL is displayed");
+    reqwest::Url::parse(authorization_url).expect("the authorization URL is valid")
+}
+
+pub fn read_login_redirect(screen: &Buffer) -> reqwest::Url {
+    let authorization_url = read_login_authorization_url(screen);
+    let state = authorization_url
+        .query_pairs()
+        .find(|(name, _)| name == "state")
+        .expect("the authorization URL contains state")
+        .1;
+    let callback = authorization_url
+        .query_pairs()
+        .find(|(name, _)| name == "redirect_uri")
+        .expect("the authorization URL contains a callback")
+        .1;
+    let mut redirect = reqwest::Url::parse(&callback).expect("the callback URL is valid");
+    redirect.query_pairs_mut().append_pair("state", &state);
+    redirect
+}

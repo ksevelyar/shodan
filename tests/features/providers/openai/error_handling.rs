@@ -110,7 +110,7 @@ async fn interrupted_response_retried() {
         .await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn user_recovers_from_prematurely_ended_response() {
     let response = include_str!("../../fixtures/openai/chat.txt");
     let end = response.find("\n\n").expect("the recorded event ends") + 2;
@@ -137,6 +137,7 @@ async fn user_recovers_from_prematurely_ended_response() {
                 && history.contains("retry 1 of 5")
         })
         .await;
+    tokio::time::advance(Duration::from_secs(4)).await;
     let mut request = receive_request(&mut requests).await;
     assert_eq!(request.body, original_input);
     send_response(&mut request).await;
@@ -355,7 +356,7 @@ async fn user_receives_slow_tool_call_that_continues_making_progress() {
         .await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn failed_proxy_request_retried() {
     let home = tempfile::tempdir().expect("the test home can be created");
     let (address, mut requests) = RecordedProvider::build_openai()
@@ -406,6 +407,7 @@ async fn failed_proxy_request_retried() {
                 && history.contains("retry 1 of 5")
         })
         .await;
+    tokio::time::advance(Duration::from_secs(4)).await;
     let mut request = receive_request(&mut requests).await;
     crate::features::support::send_response(&mut request).await;
     application

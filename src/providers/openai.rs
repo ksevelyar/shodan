@@ -322,6 +322,7 @@ enum LoginError {
 
 fn parse_redirect(
     input: &str,
+    callback_port: u16,
     expected_state: &str,
     expected_client_identifier: Option<&str>,
 ) -> Result<Authorization, LoginError> {
@@ -330,12 +331,12 @@ fn parse_redirect(
     })?;
     if redirect.scheme() != "http"
         || redirect.host_str() != Some("127.0.0.1")
-        || redirect.port() != Some(1455)
+        || redirect.port_or_known_default() != Some(callback_port)
         || redirect.path() != "/auth/callback"
     {
-        return Err(LoginError::Recoverable(
-            "The redirect URL must start with http://127.0.0.1:1455/auth/callback".to_owned(),
-        ));
+        return Err(LoginError::Recoverable(format!(
+            "The redirect URL must start with http://127.0.0.1:{callback_port}/auth/callback"
+        )));
     }
     let parameters = redirect
         .query_pairs()
@@ -381,6 +382,7 @@ type AuthorizationSender = oneshot::Sender<Result<Authorization, String>>;
 
 #[derive(Clone)]
 struct CallbackState {
+    callback_port: u16,
     expected_state: String,
     expected_client_identifier: Option<String>,
     result: Arc<Mutex<Option<AuthorizationSender>>>,
@@ -390,9 +392,10 @@ async fn handle_callback(
     State(state): State<CallbackState>,
     OriginalUri(uri): OriginalUri,
 ) -> (StatusCode, &'static str) {
-    let redirect = format!("http://127.0.0.1:1455{uri}");
+    let redirect = format!("http://127.0.0.1:{}{uri}", state.callback_port);
     match parse_redirect(
         &redirect,
+        state.callback_port,
         &state.expected_state,
         state.expected_client_identifier.as_deref(),
     ) {
@@ -535,9 +538,9 @@ async fn exchange_authorization(
     expected_subject: Option<&str>,
     connection: &super::ProviderConnection,
     authentication_address: &str,
+    callback_uri: &str,
 ) -> Result<Value, String> {
     let resource = "https://api.openai.com/v1";
-    let redirect = "http://127.0.0.1:1455/auth/callback";
     let body = reqwest::Url::parse_with_params(
         "http://localhost",
         [
@@ -545,7 +548,7 @@ async fn exchange_authorization(
             ("client_id", authorization.client_identifier.as_str()),
             ("code", authorization.code.as_str()),
             ("code_verifier", verifier),
-            ("redirect_uri", redirect),
+            ("redirect_uri", callback_uri),
             ("resource", resource),
         ],
     )
@@ -637,6 +640,7 @@ fn build_authorization_url(
     state: &str,
     challenge: &str,
     nonce: &str,
+    callback_uri: &str,
 ) -> Result<String, String> {
     let host = format!("urn:uuid:{identifier}");
     let mut parameters = vec![
@@ -646,7 +650,7 @@ fn build_authorization_url(
         ),
         ("ext_agent_host_id", host.as_str()),
         ("response_type", "code"),
-        ("redirect_uri", "http://127.0.0.1:1455/auth/callback"),
+        ("redirect_uri", callback_uri),
         ("resource", "https://api.openai.com/v1"),
         (
             "scope",
@@ -684,11 +688,17 @@ pub(crate) async fn perform_login(
     let challenge = URL_SAFE_NO_PAD.encode(verifier_digest.as_ref());
     let state = generate_random_value();
     let nonce = generate_random_value();
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:1455")
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
-        .map_err(|error| format!("Cannot start login callback on port 1455: {error}"))?;
+        .map_err(|error| format!("Cannot start login callback: {error}"))?;
+    let callback_port = listener
+        .local_addr()
+        .map_err(|error| format!("Cannot inspect login callback address: {error}"))?
+        .port();
+    let callback_uri = format!("http://127.0.0.1:{callback_port}/auth/callback");
     let (result, callback) = oneshot::channel();
     let callback_state = CallbackState {
+        callback_port,
         expected_state: state.clone(),
         expected_client_identifier: saved_client_identifier.map(str::to_owned),
         result: Arc::new(Mutex::new(Some(result))),
@@ -703,6 +713,7 @@ pub(crate) async fn perform_login(
         &state,
         &challenge,
         &nonce,
+        &callback_uri,
     )?;
     let copied = crate::clipboard::copy_to_clipboard(&authorization_url, clipboard_command).await;
     let mut message = format!(
@@ -723,7 +734,7 @@ pub(crate) async fn perform_login(
             }
             redirect = input.recv() => {
                 let redirect = redirect.ok_or("Login input closed")?;
-                match parse_redirect(&redirect, &state, saved_client_identifier) {
+                match parse_redirect(&redirect, callback_port, &state, saved_client_identifier) {
                     Ok(authorization) => break authorization,
                     Err(LoginError::Recoverable(error)) => {
                         let _ = events
@@ -750,6 +761,7 @@ pub(crate) async fn perform_login(
             .and_then(|credential| credential.subject.as_deref()),
         connection,
         authentication_address,
+        &callback_uri,
     )
     .await?;
     save_login(&directory, &credential).map_err(|error| error.to_string())?;
