@@ -5,6 +5,7 @@ mod find;
 mod grep;
 mod image;
 mod ls;
+mod mcp;
 mod read;
 mod search;
 mod write;
@@ -20,6 +21,9 @@ use std::{
 };
 
 use crate::application::ApplicationError;
+
+pub use mcp::Servers as McpServers;
+pub(crate) use mcp::Status as McpStatus;
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -182,6 +186,41 @@ pub enum ToolOutput {
     },
 }
 
+impl ToolOutput {
+    pub(crate) fn is_successful(&self) -> bool {
+        match self {
+            Self::Bash { successful, .. } | Self::Parts { successful, .. } => *successful,
+            _ => true,
+        }
+    }
+
+    pub(crate) fn display_text(&self) -> String {
+        let content = match self {
+            Self::Text { content }
+            | Self::Bash { content, .. }
+            | Self::ReadText { content, .. }
+            | Self::Write { content, .. }
+            | Self::Edit { content, .. } => content.clone(),
+            Self::ReadImage { content, image, .. } => {
+                format!("{content}\nImage {}x{}", image.width, image.height)
+            }
+            Self::Parts { parts, .. } => parts
+                .iter()
+                .map(|part| match part {
+                    ResultPart::Text(text) => text.clone(),
+                    ResultPart::Image(image) => format!("Image {}x{}", image.width, image.height),
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
+        };
+        if self.is_successful() {
+            content
+        } else {
+            format!("Error: tool failed: {content}")
+        }
+    }
+}
+
 const MAXIMUM_LOCAL_IMAGE_BYTES: usize = 32 * 1024 * 1024;
 const MAXIMUM_MCP_IMAGE_BYTES: usize = 8 * 1024 * 1024;
 
@@ -225,133 +264,217 @@ struct FileArguments {
     byte_offset: Option<usize>,
 }
 
-#[derive(Clone)]
 pub(crate) struct Tools {
     proxy: Option<reqwest::Url>,
     working_directory: PathBuf,
+    mcp: mcp::Mcp,
 }
 
 impl Tools {
-    pub(crate) fn new(proxy: Option<reqwest::Url>, working_directory: PathBuf) -> Self {
+    pub(crate) fn new(
+        proxy: Option<reqwest::Url>,
+        working_directory: PathBuf,
+        servers: std::collections::BTreeMap<String, crate::settings::McpServer>,
+    ) -> Self {
         Self {
             proxy,
+            mcp: mcp::Mcp::new(servers, working_directory.clone()),
             working_directory,
         }
     }
 
-    pub(crate) async fn execute(&self, name: &str, arguments: &str) -> Result<ToolOutput, String> {
-        let result = async {
-            match name {
-                "bash" => {
-                    let arguments: CommandArguments = parse_arguments(arguments)?;
-                    let (content, successful) =
-                        bash::run_command(&arguments.command, Some(&self.working_directory))
-                            .await
-                            .map_err(|error| format!("Failed to run bash command: {error}"))?;
-                    let (plain, ansi) = if content.contains('\u{1b}') {
-                        (bash::strip_ansi_styles(&content), Some(content))
-                    } else {
-                        (content, None)
-                    };
-                    Ok(ToolOutput::Bash {
-                        content: plain,
-                        successful,
-                        ansi,
-                    })
-                }
-                "fetch" => Ok(ToolOutput::Text {
-                    content: fetch::fetch(parse_arguments(arguments)?, self.proxy.as_ref()).await?,
-                }),
-                "grep" => Ok(ToolOutput::Text {
-                    content: grep::search(
-                        parse_arguments(arguments)?,
-                        self.working_directory.clone(),
-                    )
-                    .await?,
-                }),
-                "find" => Ok(ToolOutput::Text {
-                    content: find::find(
-                        parse_arguments(arguments)?,
-                        self.working_directory.clone(),
-                    )
-                    .await?,
-                }),
-                "write" => {
-                    let (path, file_content) = write::write_file(
-                        parse_arguments(arguments)?,
-                        self.working_directory.clone(),
-                    )
-                    .await?;
-                    Ok(ToolOutput::Write {
-                        content: format!("Successfully wrote {path}"),
-                        path,
-                        file_content,
-                    })
-                }
-                "edit" => {
-                    let (path, original, updated) = edit::edit_file(
-                        parse_arguments(arguments)?,
-                        self.working_directory.clone(),
-                    )
-                    .await?;
-                    let diff = similar::TextDiff::from_lines(&original, &updated)
-                        .unified_diff()
-                        .header(&path, &path)
-                        .to_string();
-                    Ok(ToolOutput::Edit {
-                        content: format!("Successfully edited {path}.\n{diff}"),
-                        path,
-                        original,
-                        updated,
-                    })
-                }
-                "read" => self.execute_read(parse_arguments(arguments)?).await,
-                "ls" => {
-                    let arguments: DirectoryArguments = parse_arguments(arguments)?;
-                    let path = resolve_path(
-                        &self.working_directory,
-                        Path::new(arguments.path.as_deref().unwrap_or(".")),
-                    )?;
-                    let content = list_directory(&path)
-                        .await
-                        .map_err(|error| error.to_string())?;
-                    Ok(ToolOutput::Text { content })
-                }
-                _ => Err(format!("unknown tool: {name}")),
-            }
-        }
-        .await;
-        result.map_err(|error: String| format!("Error: {error}"))
+    pub(crate) fn connect_mcp(
+        &mut self,
+        servers: &[String],
+        builtin: &[String],
+        recording_directory: Option<PathBuf>,
+        sender: &crate::application::ApplicationEventSender,
+    ) {
+        self.mcp
+            .connect(servers, builtin, recording_directory, sender);
     }
 
-    async fn execute_read(&self, arguments: FileArguments) -> Result<ToolOutput, String> {
-        let path = resolve_path(&self.working_directory, Path::new(&arguments.path))?;
-        let image = read::read_image(&path)
-            .await
-            .map_err(|error| format!("tool: Failed to read file {}: {error}", arguments.path))?;
-        if let Some((content, image)) = image {
-            Ok(ToolOutput::ReadImage {
-                path: arguments.path,
-                content,
-                image,
-            })
-        } else {
-            let (content, preceding_content, line_count) = read::read_file_with_context(
-                &path,
-                arguments.offset,
-                arguments.limit,
-                arguments.byte_offset,
-            )
-            .await
-            .map_err(|error| format!("tool: Failed to read file {}: {error}", arguments.path))?;
-            Ok(ToolOutput::ReadText {
-                path: arguments.path,
-                content,
-                offset: arguments.offset.unwrap_or(1),
-                line_count,
-                preceding_content,
-            })
+    pub(crate) fn finish_mcp_connection(
+        &mut self,
+        attempt: uuid::Uuid,
+        result: Result<McpServers, ApplicationError>,
+        directory: Option<&Path>,
+        sender: &crate::application::ApplicationEventSender,
+    ) -> Result<Option<ApplicationError>, ApplicationError> {
+        self.mcp
+            .finish_connection(attempt, result, directory, sender)
+    }
+
+    pub(crate) fn set_recording_directory(
+        &self,
+        directory: &Path,
+        sender: &crate::application::ApplicationEventSender,
+    ) -> Result<(), ApplicationError> {
+        self.mcp.set_recording_directory(directory, sender)
+    }
+
+    pub(crate) fn get_mcp_status(&self) -> McpStatus {
+        self.mcp.get_status()
+    }
+
+    pub(crate) fn count_mcp_tools(&self) -> usize {
+        self.mcp.get_servers().map_or(0, McpServers::count_tools)
+    }
+
+    pub(crate) fn describe(&self, selected: &[String]) -> Vec<Value> {
+        let mut descriptions = describe_tools(selected);
+        descriptions.extend(
+            self.mcp
+                .get_servers()
+                .expect("an active response has connected MCP servers")
+                .describe_tools(),
+        );
+        descriptions
+    }
+
+    pub(crate) fn execute(
+        &self,
+        call: ToolCall,
+        selected: &[String],
+    ) -> impl Future<Output = Result<Result<ToolOutput, String>, ApplicationError>> + Send + 'static
+    {
+        let mcp_tool = self
+            .mcp
+            .get_servers()
+            .expect("an active response has connected MCP servers")
+            .select_tool(&call.name);
+        let allowed = selected.contains(&call.name);
+        let proxy = self.proxy.clone();
+        let working_directory = self.working_directory.clone();
+        let name = call.name;
+        let arguments = call.arguments;
+        async move {
+            match mcp_tool {
+                Some(tool) => tool.call(&arguments).await,
+                None if allowed => {
+                    Ok(
+                        execute_builtin(&name, &arguments, &working_directory, proxy.as_ref())
+                            .await,
+                    )
+                }
+                None => Ok(Err(
+                    "Error: tool unavailable for selected system prompt".to_owned()
+                )),
+            }
         }
+    }
+}
+
+async fn execute_builtin(
+    name: &str,
+    arguments: &str,
+    working_directory: &Path,
+    proxy: Option<&reqwest::Url>,
+) -> Result<ToolOutput, String> {
+    let result = async {
+        match name {
+            "bash" => {
+                let arguments: CommandArguments = parse_arguments(arguments)?;
+                let (content, successful) =
+                    bash::run_command(&arguments.command, Some(working_directory))
+                        .await
+                        .map_err(|error| format!("Failed to run bash command: {error}"))?;
+                let (plain, ansi) = if content.contains('\u{1b}') {
+                    (bash::strip_ansi_styles(&content), Some(content))
+                } else {
+                    (content, None)
+                };
+                Ok(ToolOutput::Bash {
+                    content: plain,
+                    successful,
+                    ansi,
+                })
+            }
+            "fetch" => Ok(ToolOutput::Text {
+                content: fetch::fetch(parse_arguments(arguments)?, proxy).await?,
+            }),
+            "grep" => Ok(ToolOutput::Text {
+                content: grep::search(parse_arguments(arguments)?, working_directory.to_path_buf())
+                    .await?,
+            }),
+            "find" => Ok(ToolOutput::Text {
+                content: find::find(parse_arguments(arguments)?, working_directory.to_path_buf())
+                    .await?,
+            }),
+            "write" => {
+                let (path, file_content) =
+                    write::write_file(parse_arguments(arguments)?, working_directory.to_path_buf())
+                        .await?;
+                Ok(ToolOutput::Write {
+                    content: format!("Successfully wrote {path}"),
+                    path,
+                    file_content,
+                })
+            }
+            "edit" => {
+                let (path, original, updated) =
+                    edit::edit_file(parse_arguments(arguments)?, working_directory.to_path_buf())
+                        .await?;
+                let diff = similar::TextDiff::from_lines(&original, &updated)
+                    .unified_diff()
+                    .header(&path, &path)
+                    .to_string();
+                Ok(ToolOutput::Edit {
+                    content: format!("Successfully edited {path}.\n{diff}"),
+                    path,
+                    original,
+                    updated,
+                })
+            }
+            "read" => execute_read(parse_arguments(arguments)?, working_directory).await,
+            "ls" => {
+                let arguments: DirectoryArguments = parse_arguments(arguments)?;
+                let path = resolve_path(
+                    working_directory,
+                    Path::new(arguments.path.as_deref().unwrap_or(".")),
+                )?;
+                let content = list_directory(&path)
+                    .await
+                    .map_err(|error| error.to_string())?;
+                Ok(ToolOutput::Text { content })
+            }
+            _ => Err(format!("unknown tool: {name}")),
+        }
+    }
+    .await;
+    result.map_err(|error: String| format!("Error: {error}"))
+}
+
+async fn execute_read(
+    arguments: FileArguments,
+    working_directory: &Path,
+) -> Result<ToolOutput, String> {
+    let path = resolve_path(working_directory, Path::new(&arguments.path))?;
+    let image = read::read_image(&path)
+        .await
+        .map_err(|error| format!("tool: Failed to read file {}: {error}", arguments.path))?;
+    if let Some((content, image)) = image {
+        Ok(ToolOutput::ReadImage {
+            path: arguments.path,
+            content,
+            image,
+        })
+    } else {
+        let (content, preceding_content, line_count) = read::read_file_with_context(
+            &path,
+            arguments.offset,
+            arguments.limit,
+            arguments.byte_offset,
+        )
+        .await
+        .map_err(|error| format!("tool: Failed to read file {}: {error}", arguments.path))?;
+        Ok(ToolOutput::ReadText {
+            path: arguments.path,
+            content,
+            offset: arguments.offset.unwrap_or(1),
+            line_count,
+            preceding_content,
+        })
     }
 }
 
@@ -365,7 +488,7 @@ pub(crate) fn is_builtin(name: &str) -> bool {
     get_builtin_names().contains(&name)
 }
 
-pub(crate) fn describe_tools(selected: &[String]) -> Vec<Value> {
+fn describe_tools(selected: &[String]) -> Vec<Value> {
     let mut tools = vec![
         edit::describe(),
         bash::describe(),

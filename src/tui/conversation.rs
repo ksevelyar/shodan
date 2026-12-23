@@ -15,8 +15,8 @@ use super::{
     theme::{Palette, get_syntax_theme, get_syntaxes},
 };
 use crate::{
-    sessions::{Message, ToolPresentation},
-    tools::ToolCall,
+    sessions::Message,
+    tools::{ToolCall, ToolOutput},
 };
 
 #[derive(Default)]
@@ -159,8 +159,8 @@ fn find_read_line_range(call: &ToolCall, messages: &[Message]) -> Option<(usize,
     messages.iter().find_map(|message| match message {
         Message::ToolResult { call_id, result } if call_id == &call.id => {
             let result = result.as_ref().ok()?;
-            match &result.presentation {
-                ToolPresentation::ReadText {
+            match result {
+                ToolOutput::ReadText {
                     offset, line_count, ..
                 } if *line_count > 0 => Some((*offset, offset + line_count - 1)),
                 _ => None,
@@ -209,7 +209,7 @@ fn format_tool_calls(
         let result = messages.iter().find(
             |message| matches!(message, Message::ToolResult { call_id, .. } if call_id == &call.id),
         );
-        let successful = !matches!(result, Some(Message::ToolResult { result, .. }) if !result.as_ref().is_ok_and(|output| output.successful));
+        let successful = !matches!(result, Some(Message::ToolResult { result, .. }) if !result.as_ref().is_ok_and(ToolOutput::is_successful));
         let style = get_tool_result_style(successful);
         lines.push(message_padding(style, width));
         let command = if call.name == "bash" {
@@ -282,7 +282,7 @@ fn format_tool_calls(
         }
         if let Some(result) = result {
             let successful_read = call.name == "read"
-                && matches!(result, Message::ToolResult { result: Ok(output), .. } if output.successful);
+                && matches!(result, Message::ToolResult { result: Ok(output), .. } if output.is_successful());
             if !successful_read || expanded_reads.contains(&call.id) {
                 lines.push(Line::default().style(style));
                 lines.extend(format_tool_result(result, width));
@@ -290,7 +290,7 @@ fn format_tool_calls(
         }
         lines.push(message_padding(style, width));
         if call.name == "read"
-            && matches!(result, Some(Message::ToolResult { result: Ok(output), .. }) if output.successful)
+            && matches!(result, Some(Message::ToolResult { result: Ok(output), .. }) if output.is_successful())
         {
             read_calls.push((start..lines.len(), call.id.clone()));
         }
@@ -359,28 +359,27 @@ fn format_file_result(message: &Message, width: usize) -> Option<Vec<Line<'stati
     else {
         return None;
     };
-    match &result.presentation {
-        ToolPresentation::ReadText {
+    match result {
+        ToolOutput::ReadText {
             path,
+            content,
             offset,
             preceding_content,
             ..
         } => Some(format_read_result(
-            result.first_text(),
+            content,
             path,
             *offset,
             preceding_content,
             width,
         )),
-        ToolPresentation::ReadImage { path } => {
-            Some(format_read_result(result.first_text(), path, 1, "", width))
+        ToolOutput::ReadImage { path, content, .. } => {
+            Some(format_read_result(content, path, 1, "", width))
         }
-        ToolPresentation::Write { path, file_content } => {
-            Some(format_read_result(file_content, path, 1, "", width))
-        }
-        ToolPresentation::Standard
-        | ToolPresentation::AnsiText { .. }
-        | ToolPresentation::Edit { .. } => None,
+        ToolOutput::Write {
+            path, file_content, ..
+        } => Some(format_read_result(file_content, path, 1, "", width)),
+        _ => None,
     }
 }
 
@@ -544,13 +543,14 @@ fn format_tool_result(message: &Message, width: usize) -> Vec<Line<'static>> {
         unreachable!("tool results are formatted as tool results")
     };
     if let Ok(result) = result
-        && result.successful
+        && result.is_successful()
     {
-        if let ToolPresentation::Edit {
+        if let ToolOutput::Edit {
             path,
             original,
             updated,
-        } = &result.presentation
+            ..
+        } = result
         {
             return format_edit_result(path, original, updated, width);
         }
@@ -559,9 +559,15 @@ fn format_tool_result(message: &Message, width: usize) -> Vec<Line<'static>> {
         }
     }
     if let Ok(output) = result
-        && let ToolPresentation::AnsiText { content } = &output.presentation
-        && let Some(lines) =
-            ansi::format_output(content, get_tool_result_style(output.successful), width)
+        && let ToolOutput::Bash {
+            ansi: Some(content),
+            ..
+        } = output
+        && let Some(lines) = ansi::format_output(
+            content,
+            get_tool_result_style(output.is_successful()),
+            width,
+        )
     {
         return lines;
     }
@@ -569,7 +575,7 @@ fn format_tool_result(message: &Message, width: usize) -> Vec<Line<'static>> {
         Ok(output) => output.display_text(),
         Err(error) => error.clone(),
     };
-    let successful = result.as_ref().is_ok_and(|output| output.successful);
+    let successful = result.as_ref().is_ok_and(ToolOutput::is_successful);
     wrap_message_section(
         content.trim_end_matches('\n'),
         get_tool_result_style(successful),
@@ -593,8 +599,7 @@ fn format_messages(
             continue;
         }
         if let Message::ToolResult { result, .. } = message {
-            let style =
-                get_tool_result_style(result.as_ref().is_ok_and(|output| output.successful));
+            let style = get_tool_result_style(result.as_ref().is_ok_and(ToolOutput::is_successful));
             lines.push(message_padding(style, width));
             lines.extend(format_tool_result(message, width));
             lines.push(message_padding(style, width));

@@ -8,7 +8,7 @@ use super::ProviderError;
 use crate::{
     application::{ApplicationEvent, ApplicationEventSender, ProviderEvent},
     sessions::Message,
-    tools::{ResultPart, ToolCall},
+    tools::{ResultPart, ToolCall, ToolOutput},
 };
 
 pub(super) trait ResponsesProvider {
@@ -75,25 +75,27 @@ fn build_input(
             }
             Message::ToolResult { call_id, result } => {
                 let output = match result {
-                    Ok(result)
-                        if result
-                            .parts
+                    Ok(ToolOutput::ReadImage { content, image, .. }) => json!([
+                        {"type": "input_text", "text": content},
+                        {"type": "input_image", "detail": "auto", "image_url": image.url}
+                    ]),
+                    Ok(ToolOutput::Parts { parts, successful })
+                        if parts
                             .iter()
-                            .all(|part| matches!(part, ResultPart::Text(_))) =>
+                            .any(|part| matches!(part, ResultPart::Image(_))) =>
                     {
-                        json!(result.display_text())
-                    }
-                    Ok(result) => {
-                        let mut parts = Vec::new();
-                        if !result.successful {
-                            parts.push(json!({"type": "input_text", "text": "Error: tool failed"}));
+                        let mut output = Vec::new();
+                        if !successful {
+                            output
+                                .push(json!({"type": "input_text", "text": "Error: tool failed"}));
                         }
-                        parts.extend(result.parts.iter().map(|part| match part {
+                        output.extend(parts.iter().map(|part| match part {
                             ResultPart::Text(text) => json!({"type": "input_text", "text": text}),
                             ResultPart::Image(image) => json!({"type": "input_image", "detail": "auto", "image_url": image.url}),
                         }));
-                        json!(parts)
+                        json!(output)
                     }
+                    Ok(result) => json!(result.display_text()),
                     Err(error) => json!(error),
                 };
                 input.push(

@@ -14,7 +14,7 @@ use crate::{
     providers,
     sessions::{Message, ResponseStatistics, Session, SessionRecord, SessionStart},
     settings::{self, ApplicationSettings, Mode},
-    tools::{self, ToolCall, ToolOutput},
+    tools::{ToolCall, ToolOutput},
     tui::{self, TerminalMode},
 };
 
@@ -139,7 +139,7 @@ pub enum ProviderEvent {
 pub enum ToolEvent {
     McpConnected {
         attempt: uuid::Uuid,
-        result: Result<crate::mcp::Servers, ApplicationError>,
+        result: Result<crate::tools::McpServers, ApplicationError>,
     },
     McpRecordingFailed(String),
     ToolResult {
@@ -264,22 +264,17 @@ pub struct Application {
     updates: Vec<Update>,
     pub(crate) clipboard_command: Option<Vec<String>>,
     pub(crate) editor: Option<String>,
-    mcp: crate::mcp::Mcp,
     pub(crate) tools: crate::tools::Tools,
     record: bool,
     pub(crate) resumed_session: bool,
 }
 
 impl Application {
-    pub(crate) fn get_mcp_servers(&self) -> Option<&crate::mcp::Servers> {
-        self.mcp.get_servers()
-    }
-
     pub(crate) fn get_mcp_status(&self) -> McpStatus {
-        match self.mcp.get_status() {
-            crate::mcp::Status::Ready => McpStatus::Ready,
-            crate::mcp::Status::Connecting(started) => McpStatus::Connecting(started),
-            crate::mcp::Status::Failed => McpStatus::Failed,
+        match self.tools.get_mcp_status() {
+            crate::tools::McpStatus::Ready => McpStatus::Ready,
+            crate::tools::McpStatus::Connecting(started) => McpStatus::Connecting(started),
+            crate::tools::McpStatus::Failed => McpStatus::Failed,
         }
     }
 
@@ -296,10 +291,7 @@ impl Application {
         DisplayStatus {
             prompt_name: self.session.get_prompt().name.clone(),
             session_start: self.session.get_start(),
-            tool_count: self.session.get_prompt().tools.len()
-                + self
-                    .get_mcp_servers()
-                    .map_or(0, crate::mcp::Servers::count_tools),
+            tool_count: self.session.get_prompt().tools.len() + self.tools.count_mcp_tools(),
             model: format!(
                 "{} {}{thinking}",
                 self.session.selection.provider, self.session.selection.model
@@ -358,8 +350,11 @@ pub async fn build(
         working_directory: settings.working_directory.clone(),
         clipboard_command: settings.clipboard_command,
         editor: settings.editor,
-        mcp: crate::mcp::Mcp::new(settings.mcp_servers, settings.working_directory.clone()),
-        tools: crate::tools::Tools::new(settings.webpage_proxy, settings.working_directory),
+        tools: crate::tools::Tools::new(
+            settings.webpage_proxy,
+            settings.working_directory,
+            settings.mcp_servers,
+        ),
         record,
         resumed_session,
         mode: settings.mode,
@@ -394,7 +389,7 @@ pub(crate) fn stop_interactive(application: &mut Application) {
 
 pub(crate) fn connect_mcp_servers(application: &mut Application) {
     let prompt = application.session.get_prompt();
-    application.mcp.connect(
+    application.tools.connect_mcp(
         &prompt.mcp_servers,
         &prompt.tools,
         application
@@ -412,8 +407,8 @@ pub(crate) async fn run_single_prompt(
     output: &mut impl Write,
 ) -> Result<(), ApplicationError> {
     while matches!(
-        application.mcp.get_status(),
-        crate::mcp::Status::Connecting(_)
+        application.tools.get_mcp_status(),
+        crate::tools::McpStatus::Connecting(_)
     ) {
         let event = application_events
             .recv()
@@ -489,8 +484,10 @@ async fn start_session(
     application: &mut Application,
     prompt_name: Option<&str>,
 ) -> Result<(), ApplicationError> {
-    let retry = matches!(application.mcp.get_status(), crate::mcp::Status::Failed)
-        && prompt_name.is_none_or(|name| name == application.session.get_prompt().name);
+    let retry = matches!(
+        application.tools.get_mcp_status(),
+        crate::tools::McpStatus::Failed
+    ) && prompt_name.is_none_or(|name| name == application.session.get_prompt().name);
     if retry {
         connect_mcp_servers(application);
         return Ok(());
@@ -507,7 +504,7 @@ async fn start_session(
         let last_response = match start {
             SessionStart::CurrentPrompt { last_response } => {
                 if application.record {
-                    application.mcp.set_recording_directory(
+                    application.tools.set_recording_directory(
                         &application.session.get_recording_directory(),
                         &application.event_sender,
                     )?;
@@ -550,7 +547,6 @@ fn record_tool_result(
     call_id: String,
     result: Result<ToolOutput, String>,
 ) -> Result<(), ApplicationError> {
-    let result = result.map(Into::into);
     let update = if matches!(application.mode, Mode::Cli { .. }) {
         None
     } else {
@@ -579,7 +575,10 @@ fn is_active_turn(application: &Application, id: u64) -> bool {
 }
 
 fn submit_message(application: &mut Application, content: String) -> Result<(), ApplicationError> {
-    if application.get_mcp_servers().is_none() {
+    if !matches!(
+        application.tools.get_mcp_status(),
+        crate::tools::McpStatus::Ready
+    ) {
         return Err(ApplicationError::Tool(
             "MCP servers are not ready".to_owned(),
         ));
@@ -623,13 +622,9 @@ fn start_response(
         .as_ref()
         .expect("a response has an active turn");
     let session_identifier = application.session.get_identifier().to_owned();
-    let mut available_tools = tools::describe_tools(&application.session.get_prompt().tools);
-    available_tools.extend(
-        application
-            .get_mcp_servers()
-            .expect("an active response has connected MCP servers")
-            .describe_tools(),
-    );
+    let available_tools = application
+        .tools
+        .describe(&application.session.get_prompt().tools);
     let request = providers::ModelRequest {
         provider: turn.provider.clone(),
         model: turn.model.clone(),
@@ -687,26 +682,18 @@ fn start_next_tool(application: &mut Application) {
     active_turn.active_tool_id = Some(call.id.clone());
     let turn = active_turn.id;
     let event_sender = application.event_sender.clone();
-    let is_allowed = application.session.get_prompt().tools.contains(&call.name);
-    let selected_tool = application
-        .get_mcp_servers()
-        .expect("an active response has connected MCP servers")
-        .select_tool(&call.name);
-    let tools = application.tools.clone();
+    let call_id = call.id.clone();
+    let execution = application
+        .tools
+        .execute(call, &application.session.get_prompt().tools);
     let request = tokio::spawn(async move {
-        let outcome = match selected_tool {
-            Some(tool) => tool.call(&call.arguments).await,
-            None if is_allowed => Ok(tools.execute(&call.name, &call.arguments).await),
-            None => Ok(Err(
-                "Error: tool unavailable for selected system prompt".to_owned()
-            )),
-        };
+        let outcome = execution.await;
         let Ok(result) = outcome else {
             return;
         };
         let _ = event_sender.send(ApplicationEvent::Tool(ToolEvent::ToolResult {
             id: turn,
-            call_id: call.id,
+            call_id,
             result,
         }));
     });
@@ -848,12 +835,12 @@ fn complete_tool_call(
 fn finish_mcp_connection(
     application: &mut Application,
     attempt: uuid::Uuid,
-    result: Result<crate::mcp::Servers, ApplicationError>,
+    result: Result<crate::tools::McpServers, ApplicationError>,
 ) -> Result<(), ApplicationError> {
     let directory = application
         .record
         .then(|| application.session.get_recording_directory());
-    let Some(error) = application.mcp.finish_connection(
+    let Some(error) = application.tools.finish_mcp_connection(
         attempt,
         result,
         directory.as_deref(),
@@ -927,7 +914,12 @@ async fn apply_ux_event(
     event: UxEvent,
 ) -> Result<bool, ApplicationError> {
     match event {
-        UxEvent::MessageSubmitted(message) if application.get_mcp_servers().is_none() => {
+        UxEvent::MessageSubmitted(message)
+            if !matches!(
+                application.tools.get_mcp_status(),
+                crate::tools::McpStatus::Ready
+            ) =>
+        {
             queue_update(application, Update::SubmissionRejected(message));
         }
         UxEvent::MessageSubmitted(message) => submit_message(application, message)?,

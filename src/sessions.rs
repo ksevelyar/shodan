@@ -36,7 +36,7 @@ pub(crate) enum SessionRecord {
     },
     ToolResult {
         call_id: String,
-        result: Result<ToolResult, String>,
+        result: Result<ToolOutput, String>,
     },
     Abort {
         outcome: AbortOutcome,
@@ -72,7 +72,7 @@ use crate::{
     application::ApplicationError,
     providers::ModelSelection,
     settings::{SystemPrompt, SystemPrompts},
-    tools::{ResultPart, ToolCall, ToolOutput},
+    tools::{ToolCall, ToolOutput},
 };
 
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -95,144 +95,10 @@ pub(crate) enum Message {
     },
     ToolResult {
         call_id: String,
-        result: Result<ToolResult, String>,
+        result: Result<ToolOutput, String>,
     },
     FailedResponse(String),
     ApplicationError(String),
-}
-
-#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub(crate) struct ToolResult {
-    pub successful: bool,
-    pub parts: Vec<ResultPart>,
-    pub presentation: ToolPresentation,
-}
-
-#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub(crate) enum ToolPresentation {
-    Standard,
-    AnsiText {
-        content: String,
-    },
-    ReadText {
-        path: String,
-        offset: usize,
-        line_count: usize,
-        preceding_content: String,
-    },
-    ReadImage {
-        path: String,
-    },
-    Write {
-        path: String,
-        file_content: String,
-    },
-    Edit {
-        path: String,
-        original: String,
-        updated: String,
-    },
-}
-
-impl From<ToolOutput> for ToolResult {
-    fn from(output: ToolOutput) -> Self {
-        let successful = match &output {
-            ToolOutput::Bash { successful, .. } | ToolOutput::Parts { successful, .. } => {
-                *successful
-            }
-            _ => true,
-        };
-        let (parts, presentation) = match output {
-            ToolOutput::Text { content } => {
-                (vec![ResultPart::Text(content)], ToolPresentation::Standard)
-            }
-            ToolOutput::Bash { content, ansi, .. } => (
-                vec![ResultPart::Text(content)],
-                ansi.map_or(ToolPresentation::Standard, |content| {
-                    ToolPresentation::AnsiText { content }
-                }),
-            ),
-            ToolOutput::Parts { parts, .. } => (parts, ToolPresentation::Standard),
-            ToolOutput::ReadText {
-                path,
-                content,
-                offset,
-                line_count,
-                preceding_content,
-            } => (
-                vec![ResultPart::Text(content)],
-                ToolPresentation::ReadText {
-                    path,
-                    offset,
-                    line_count,
-                    preceding_content,
-                },
-            ),
-            ToolOutput::ReadImage {
-                path,
-                content,
-                image,
-            } => (
-                vec![ResultPart::Text(content), ResultPart::Image(image)],
-                ToolPresentation::ReadImage { path },
-            ),
-            ToolOutput::Write {
-                path,
-                content,
-                file_content,
-            } => (
-                vec![ResultPart::Text(content)],
-                ToolPresentation::Write { path, file_content },
-            ),
-            ToolOutput::Edit {
-                path,
-                content,
-                original,
-                updated,
-            } => (
-                vec![ResultPart::Text(content)],
-                ToolPresentation::Edit {
-                    path,
-                    original,
-                    updated,
-                },
-            ),
-        };
-        Self {
-            successful,
-            parts,
-            presentation,
-        }
-    }
-}
-
-impl ToolResult {
-    pub(crate) fn display_text(&self) -> String {
-        let content = self
-            .parts
-            .iter()
-            .map(|part| match part {
-                ResultPart::Text(text) => text.clone(),
-                ResultPart::Image(image) => format!("Image {}x{}", image.width, image.height),
-            })
-            .collect::<Vec<_>>()
-            .join("\n");
-        if self.successful {
-            content
-        } else {
-            format!("Error: tool failed: {content}")
-        }
-    }
-
-    pub(crate) fn first_text(&self) -> &str {
-        self.parts
-            .iter()
-            .find_map(|part| match part {
-                ResultPart::Text(text) => Some(text.as_str()),
-                ResultPart::Image(_) => None,
-            })
-            .unwrap_or_default()
-    }
 }
 
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -510,7 +376,7 @@ impl Session {
     pub(crate) fn record_tool_result(
         &mut self,
         call_id: String,
-        result: Result<ToolResult, String>,
+        result: Result<ToolOutput, String>,
     ) -> Result<(), ApplicationError> {
         self.append_record(SessionRecord::ToolResult { call_id, result })
     }
