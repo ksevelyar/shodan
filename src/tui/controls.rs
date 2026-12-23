@@ -136,33 +136,7 @@ fn handle_command(
                 ApplicationAction::StartSession => {
                     Some(InputAction::Ux(UxEvent::SessionStartRequested))
                 }
-                ApplicationAction::SwitchModel => {
-                    let selected = screen
-                        .selected_model
-                        .as_ref()
-                        .expect("the selected model is configured");
-                    let position = screen
-                        .models
-                        .iter()
-                        .position(|model| model == selected)
-                        .expect("the selected model is available");
-                    let next = screen.models[position + 1..]
-                        .iter()
-                        .chain(&screen.models)
-                        .find(|model| model.provider == selected.provider)
-                        .expect("the selected provider has a model")
-                        .clone();
-                    screen.selected_model = Some(next.clone());
-                    Some(InputAction::Ux(UxEvent::ModelSelected {
-                        provider: next.provider,
-                        model: next.model,
-                    }))
-                }
                 ApplicationAction::SelectModel { provider, model } => {
-                    screen.selected_model = Some(crate::providers::ModelSelection {
-                        provider: provider.clone(),
-                        model: model.clone(),
-                    });
                     Some(InputAction::Ux(UxEvent::ModelSelected {
                         provider: provider.clone(),
                         model: model.clone(),

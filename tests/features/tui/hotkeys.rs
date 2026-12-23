@@ -45,6 +45,7 @@ async fn user_reads_hotkeys() {
         .await;
     assert_help_layout(&screen);
     let text = read_screen(&screen);
+    assert!(!text.contains("Ctrl+Space"));
     for key in [
         "Backspace",
         "Ctrl+C",
@@ -54,7 +55,6 @@ async fn user_reads_hotkeys() {
         "Ctrl+L",
         "Ctrl+R",
         "Ctrl+S",
-        "Ctrl+Space",
         "Down",
         "Enter",
         "Escape",

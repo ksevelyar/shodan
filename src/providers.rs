@@ -1,6 +1,7 @@
 mod llama;
 mod openai;
 mod openrouter;
+mod radiance;
 mod responses;
 mod worker;
 
@@ -107,6 +108,9 @@ pub(crate) enum ProviderSelection {
     Llama {
         address: String,
     },
+    Radiance {
+        address: String,
+    },
     Openai {
         address: String,
         authentication_address: String,
@@ -121,6 +125,7 @@ impl ProviderSelection {
     pub fn get_name(&self) -> &'static str {
         match self {
             Self::Llama { .. } => "llama",
+            Self::Radiance { .. } => "radiance",
             Self::Openai { .. } => "openai",
             Self::Openrouter { .. } => "openrouter",
         }
@@ -210,6 +215,7 @@ pub(crate) struct Provider {
 #[derive(Clone)]
 enum ProviderKind {
     Llama(llama::LlamaProvider),
+    Radiance(radiance::RadianceProvider),
     Openai(openai::OpenaiProvider),
     Openrouter(openrouter::OpenrouterProvider),
 }
@@ -224,6 +230,9 @@ impl Provider {
                     .await
             }
             ProviderKind::Llama(llama) => llama.fetch_context_budget(&self.connection, model).await,
+            ProviderKind::Radiance(radiance) => {
+                radiance.fetch_context_budget(&self.connection, model).await
+            }
         }
     }
 
@@ -233,6 +242,9 @@ impl Provider {
     ) -> Result<HttpRequest, ProviderError> {
         match &self.kind {
             ProviderKind::Llama(provider) => {
+                Ok(provider.prepare_request(&self.connection, request))
+            }
+            ProviderKind::Radiance(provider) => {
                 Ok(provider.prepare_request(&self.connection, request))
             }
             ProviderKind::Openai(provider) => {
@@ -254,6 +266,9 @@ impl Provider {
             ProviderKind::Llama(provider) => {
                 responses::stream_events(response, provider, turn, event_sender).await
             }
+            ProviderKind::Radiance(provider) => {
+                responses::stream_events(response, provider, turn, event_sender).await
+            }
             ProviderKind::Openai(provider) => {
                 responses::stream_events(response, provider, turn, event_sender).await
             }
@@ -266,13 +281,16 @@ impl Provider {
     pub(crate) fn get_openai_authentication_address(&self) -> Option<&str> {
         match &self.kind {
             ProviderKind::Openai(provider) => Some(&provider.authentication_address),
-            ProviderKind::Llama(_) | ProviderKind::Openrouter(_) => None,
+            ProviderKind::Llama(_) | ProviderKind::Radiance(_) | ProviderKind::Openrouter(_) => {
+                None
+            }
         }
     }
 
     pub(crate) fn get_name(&self) -> &'static str {
         match self.kind {
             ProviderKind::Llama(_) => "llama",
+            ProviderKind::Radiance(_) => "radiance",
             ProviderKind::Openai(_) => "openai",
             ProviderKind::Openrouter(_) => "openrouter",
         }
@@ -289,6 +307,9 @@ pub(crate) fn build(settings: ProviderSettings) -> Result<Provider, ProviderErro
     let kind = match settings.selection {
         ProviderSelection::Llama { address } => {
             ProviderKind::Llama(llama::LlamaProvider { address })
+        }
+        ProviderSelection::Radiance { address } => {
+            ProviderKind::Radiance(radiance::RadianceProvider { address })
         }
         ProviderSelection::Openrouter { address, api_key } => {
             ProviderKind::Openrouter(openrouter::OpenrouterProvider { address, api_key })

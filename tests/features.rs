@@ -6,6 +6,7 @@ pub mod features {
     mod mcp;
     mod providers;
     mod proxy;
+    mod radiance;
     mod responses_recording;
     mod sessions;
     mod settings;

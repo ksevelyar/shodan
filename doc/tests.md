@@ -55,7 +55,7 @@ let (address, mut provider) = RecordedProvider::build_openai()
     .await;
 ```
 
-Use `build_llama()`, `build_openai()`, or `build_openrouter()` to match the provider configured in the application. The llama and OpenRouter mocks provide model metadata. The OpenAI mock handles authentication. By default, the mock sends each model response when its request arrives. Capture requests when the scenario needs to inspect them:
+Use `build_llama()`, `build_radiance()`, `build_openai()`, or `build_openrouter()` to match the provider configured in the application. The llama, Radiance, and OpenRouter mocks provide model metadata. The OpenAI mock handles authentication. By default, the mock sends each model response when its request arrives. Capture requests when the scenario needs to inspect them:
 
 ```rust
 let request = receive_request(&mut provider).await;

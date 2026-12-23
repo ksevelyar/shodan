@@ -8,7 +8,6 @@
 * **Tab** starts a new session with the current system prompt when the session is saved and no response is in progress. The last response is placed in the input.
 * **Ctrl+S** prepends the handoff request to the input.
 * **Ctrl+R** toggles rendered and raw model responses.
-* **Ctrl+Space** cycles through the current provider's configured models.
 * A configured **model hotkey** selects its model and provider.
 * A configured **system-prompt hotkey** selects its prompt.
 * **Page Up / Page Down** scrolls the conversation.

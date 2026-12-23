@@ -27,6 +27,7 @@ fn user_views_command_line_help() {
         help.lines()
             .any(|line| line.contains("Ctrl+S") && line.contains("Insert handoff template"))
     );
+    assert!(!help.contains("Ctrl+Space"));
     for line in help.lines().skip_while(|line| *line != "Hotkeys:").skip(1) {
         let (_, description) = line
             .trim_start()
@@ -49,7 +50,6 @@ fn user_views_command_line_help() {
         "Ctrl+R",
         "Ctrl+E",
         "Ctrl+L",
-        "Ctrl+Space",
         "Configured hotkey",
         "Page Up",
         "Page Down",

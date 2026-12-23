@@ -16,10 +16,9 @@
 * User sends a message and sees the response stream.
 * User sends another message and receives a response that continues the conversation.
 
-### 2. User cycles to Luna
+### 2. User selects Luna
 
-* User has logged in to OpenAI and starts Shodan with `--provider openai`.
-* User presses ctrl+space.
+* User has logged in to OpenAI and starts Shodan with `--provider openai --model gpt-6-luna`.
 * User sees `openai gpt-6-luna max` in the status panel.
 * User sends a message and receives a response using thinking level `max`.
 

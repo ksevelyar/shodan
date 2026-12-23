@@ -36,6 +36,10 @@ impl RecordedProvider {
         ProviderBuilder::new(ProviderKind::Llama)
     }
 
+    pub fn build_radiance() -> ProviderBuilder {
+        ProviderBuilder::new(ProviderKind::Radiance)
+    }
+
     pub fn build_openai() -> ProviderBuilder {
         ProviderBuilder::new(ProviderKind::Openai)
     }
@@ -118,6 +122,7 @@ pub async fn wait_for_response_disconnect(request: &CapturedRequest) {
 #[derive(Clone, Copy)]
 enum ProviderKind {
     Llama,
+    Radiance,
     Openai,
     Openrouter,
 }
@@ -213,6 +218,9 @@ impl ProviderBuilder {
             ProviderKind::Llama => Router::new()
                 .route("/v1/responses", post(replay_response))
                 .route("/props", get(replay_llama_metadata)),
+            ProviderKind::Radiance => Router::new()
+                .route("/v1/responses", post(replay_response))
+                .route("/v1/models/{model}", get(replay_radiance_metadata)),
             ProviderKind::Openai => Router::new()
                 .route("/v1/responses", post(replay_response))
                 .route(
@@ -311,6 +319,22 @@ async fn replay_llama_metadata(
         )
     } else {
         (StatusCode::NOT_FOUND, "")
+    }
+}
+
+async fn replay_radiance_metadata(
+    axum::extract::Path(model): axum::extract::Path<String>,
+) -> (StatusCode, &'static str) {
+    match model.as_str() {
+        "inkling2-code" => (
+            StatusCode::OK,
+            include_str!("../fixtures/radiance/inkling-model.json"),
+        ),
+        "qwen4-code" => (
+            StatusCode::OK,
+            include_str!("../fixtures/radiance/qwen-model.json"),
+        ),
+        _ => (StatusCode::NOT_FOUND, ""),
     }
 }
 

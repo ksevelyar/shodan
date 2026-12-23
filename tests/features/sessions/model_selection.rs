@@ -6,58 +6,6 @@ use serde_json::json;
 use super::super::support::{RecordedProvider, read_bottom_line, read_screen, receive_request};
 
 #[tokio::test]
-async fn user_cycles_through_configured_models() {
-    let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!(
-            "../fixtures/llama/watch_model_thinking/0001.response.txt"
-        ))
-        .start_paused()
-        .await;
-    let application_home = tempfile::tempdir().expect("the test home can be created");
-    build_app_snapshot(application_home.path())
-        .build_configuration(serde_json::json!({
-            "default_provider": "llama",
-            "providers": {
-                "llama": {
-                    "address": address,
-                    "default_model": "inkling2-code",
-                    "models": [
-                        {
-                            "name": "inkling2-code",
-                            "thinking_level": "low"
-                        },
-                        {
-                            "name": "Qwen3.8-27B-UD-IQ4_XS",
-                            "thinking_level": "low"
-                        }
-                    ]
-                }
-            }
-        }))
-        .write()
-        .expect("the application snapshot can be written");
-    let mut application = build_test_app(application_home.path()).run();
-    application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("inkling2-code"))
-        .await;
-    application.press_control_key(' ');
-    application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("Qwen3.8-27B-UD-IQ4_XS"))
-        .await;
-    application.send_message("Hello");
-    let mut request = receive_request(&mut requests).await;
-    assert_eq!(request.body["model"], "Qwen3.8-27B-UD-IQ4_XS");
-    crate::features::support::send_response(&mut request).await;
-    application
-        .wait_for_screen(|screen| read_screen(screen).contains("Hello! How can I help you today?"))
-        .await;
-    application.press_control_key(' ');
-    application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("inkling2-code"))
-        .await;
-}
-
-#[tokio::test]
 async fn user_selects_model_by_hotkey() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
@@ -88,43 +36,6 @@ async fn user_selects_model_by_hotkey() {
     application
         .wait_for_screen(|screen| read_screen(screen).contains("Hello! How can I help you today?"))
         .await;
-}
-
-#[tokio::test]
-async fn user_cycles_models_while_response_is_in_progress() {
-    let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!(
-            "../fixtures/llama/watch_model_thinking/0001.response.txt"
-        ))
-        .with_response(include_str!(
-            "../fixtures/llama/watch_model_thinking/0001.response.txt"
-        ))
-        .start_paused()
-        .await;
-    let application_home = tempfile::tempdir().expect("the test home can be created");
-    build_app_snapshot(application_home.path())
-        .build_configuration(serde_json::json!({
-        "default_provider": "llama",
-        "providers": {"llama": {"address": address, "default_model": "inkling2-code", "models": [
-            {"name": "inkling2-code", "hotkey": "ctrl+1"},
-            {"name": "Qwen3.8-27B-UD-IQ4_XS", "hotkey": "ctrl+2"}
-        ]}}
-    }))
-        .write()
-        .expect("the application snapshot can be written");
-    let mut application = build_test_app(application_home.path()).run();
-    application.send_message("Hello");
-    let mut request = receive_request(&mut requests).await;
-    assert_eq!(request.body["model"], "inkling2-code");
-    application.press_control_key(' ');
-    crate::features::support::send_response(&mut request).await;
-    application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("Qwen3.8-27B-UD-IQ4_XS"))
-        .await;
-    application.send_message("Hello again");
-    let mut request = receive_request(&mut requests).await;
-    assert_eq!(request.body["model"], "Qwen3.8-27B-UD-IQ4_XS");
-    crate::features::support::send_response(&mut request).await;
 }
 
 #[tokio::test]
@@ -330,26 +241,6 @@ async fn user_selects_model() {
         .run();
     application
         .wait_for_screen(|screen| read_bottom_line(screen).contains("openai gpt-6-luna max"))
-        .await;
-    assert_preserved(&home, &configuration);
-    application.stop().await;
-    std::fs::remove_dir_all(home).expect("the home directory can be removed");
-}
-
-#[tokio::test]
-async fn user_cycles_through_configured_openai_models() {
-    let (home, configuration) = create_configuration("openai");
-    let mut application = build_test_app(&home).run();
-    application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("openai gpt-6.1-terra high"))
-        .await;
-    application.press_control_key(' ');
-    application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("openai gpt-6-luna max"))
-        .await;
-    application.press_control_key(' ');
-    application
-        .wait_for_screen(|screen| read_bottom_line(screen).contains("openai gpt-6.1-terra high"))
         .await;
     assert_preserved(&home, &configuration);
     application.stop().await;
