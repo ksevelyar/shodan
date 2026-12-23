@@ -17,7 +17,8 @@
 
 * User asks the model to read `fibonacci.rs`.
 * The model reads the file and begins responding.
-* User opens the read result and scrolls through the source file.
+* User presses the read result; more of the response arrives and moves the conversation before the user releases the mouse.
+* The read result opens, and the user scrolls through the source file.
 * More of the response arrives, and the conversation stays at the user's scroll position.
 * User presses Ctrl-End and follows the response at the bottom.
 * User aborts the response and sees `Request was aborted`.

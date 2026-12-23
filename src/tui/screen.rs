@@ -12,10 +12,7 @@ use super::{
     conversation::FormattedMessages,
     input::Input,
     markdown::format_markdown,
-    selection::{
-        ScreenSelection, Viewport, begin_selection, draw_selection, get_clicked_row,
-        take_selected_text, update_selection,
-    },
+    selection::{ScreenSelection, Viewport, draw_selection},
     status,
     theme::Palette,
 };
@@ -43,6 +40,7 @@ pub(super) struct Screen {
     scroll_from_bottom: usize,
     maximum_scroll: usize,
     selection: Option<ScreenSelection>,
+    pressed_read: Option<String>,
     expanded_reads: HashSet<String>,
     raw_responses: bool,
     area: Rect,
@@ -63,6 +61,7 @@ impl Default for Screen {
             scroll_from_bottom: usize::MAX,
             maximum_scroll: 0,
             selection: None,
+            pressed_read: None,
             expanded_reads: HashSet::new(),
             raw_responses: false,
             area: Rect::default(),
@@ -101,6 +100,7 @@ impl Screen {
 
     pub(super) fn reset_view(&mut self) {
         self.selection = None;
+        self.pressed_read = None;
         self.expanded_reads.clear();
         self.formatted_messages.clear();
         self.raw_formatted_messages.clear();
@@ -123,39 +123,44 @@ impl Screen {
         self.raw_formatted_messages.clear();
         self.input.clear();
         self.selection = None;
+        self.pressed_read = None;
         self.scroll_to_bottom();
     }
 
     pub(super) fn toggle_raw_responses(&mut self) {
         self.raw_responses = !self.raw_responses;
         self.selection = None;
+        self.pressed_read = None;
     }
 
     pub(super) fn begin_selection(&mut self, mouse: MouseEvent) {
         let viewport = self.get_viewport();
-        begin_selection(&mut self.selection, &viewport, mouse);
-    }
-
-    pub(super) fn extend_selection(&mut self, mouse: MouseEvent) {
-        let viewport = self.get_viewport();
-        update_selection(&mut self.selection, &viewport, mouse, true);
-    }
-
-    pub(super) fn finish_selection(&mut self, mouse: MouseEvent) {
-        let viewport = self.get_viewport();
-        let clicked_row = self
-            .selection
-            .as_ref()
-            .and_then(|selection| get_clicked_row(selection, &viewport, mouse));
-        update_selection(&mut self.selection, &viewport, mouse, false);
         let formatted = if self.raw_responses {
             &self.raw_formatted_messages
         } else {
             &self.formatted_messages
         };
-        if let Some(row) = clicked_row
-            && let Some(call_id) = formatted.read_call_at(row)
-        {
+        self.pressed_read = viewport
+            .get_conversation_row(mouse)
+            .and_then(|row| formatted.read_call_at(row));
+        self.selection = ScreenSelection::begin(&viewport, mouse);
+    }
+
+    pub(super) fn extend_selection(&mut self, mouse: MouseEvent) {
+        let viewport = self.get_viewport();
+        if let Some(selection) = &mut self.selection {
+            selection.drag(&viewport, mouse);
+        }
+    }
+
+    pub(super) fn finish_selection(&mut self, mouse: MouseEvent) {
+        let viewport = self.get_viewport();
+        let clicked = self
+            .selection
+            .as_mut()
+            .is_some_and(|selection| selection.release(&viewport, mouse));
+        let clicked_read = self.pressed_read.take().filter(|_| clicked);
+        if let Some(call_id) = clicked_read {
             self.formatted_messages.invalidate_read(&call_id);
             self.raw_formatted_messages.invalidate_read(&call_id);
             if !self.expanded_reads.remove(&call_id) {
@@ -166,7 +171,9 @@ impl Screen {
     }
 
     pub(super) fn take_selected_text(&mut self) -> Option<String> {
-        self.selection.as_mut().and_then(take_selected_text)
+        self.selection
+            .as_mut()
+            .and_then(ScreenSelection::take_selected_text)
     }
 }
 
@@ -216,8 +223,7 @@ pub(super) fn advance_selection_scroll(screen: &mut Screen) {
     } else {
         return;
     }
-    let viewport = screen.get_viewport();
-    update_selection(&mut screen.selection, &viewport, mouse, true);
+    screen.extend_selection(mouse);
 }
 
 fn draw_prompt_heading(
@@ -359,12 +365,7 @@ fn draw_conversation(frame: &mut Frame<'_>, screen: &mut Screen, display: &super
         status::render(frame, areas[4], &display.status);
     }
     let viewport = screen.get_viewport();
-    draw_selection(
-        frame,
-        &mut screen.selection,
-        viewport.start,
-        viewport.conversation_height,
-    );
+    draw_selection(frame, &mut screen.selection, &viewport);
 }
 
 fn format_help(hotkeys: &Hotkeys) -> String {

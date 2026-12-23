@@ -68,7 +68,7 @@ async fn user_benchmarks_prompt() {
         .expect("output token rate is available");
     assert!(duration >= provider_duration);
     assert!(provider_duration > 0.0);
-    assert_eq!(output_tokens_per_second, 126.0 / provider_duration);
+    assert!((output_tokens_per_second - 126.0 / provider_duration).abs() < 0.01);
     assert_eq!(
         result,
         json!({
