@@ -59,8 +59,6 @@ where
 
 pub(crate) struct Display {
     pub messages: Vec<Message>,
-    retry_start: usize,
-    has_retry_partials: bool,
     pub status: DisplayStatus,
 }
 
@@ -225,24 +223,22 @@ where
 }
 
 fn build_display_messages(history: &[SessionRecord]) -> Vec<Message> {
-    let mut messages: Vec<Option<Message>> = Vec::with_capacity(history.len());
-    let mut retry_partials = Vec::new();
+    let mut messages = Vec::with_capacity(history.len());
     for record in history {
         match record {
             SessionRecord::SystemMessage { content, .. } => {
-                messages.push(Some(Message::System(content.clone())));
+                messages.push(Message::System(content.clone()));
             }
             SessionRecord::UserMessage {
                 content,
                 provider,
                 model,
             } => {
-                retry_partials.clear();
-                messages.push(Some(Message::User {
+                messages.push(Message::User {
                     content: content.clone(),
                     provider: provider.clone(),
                     model: model.clone(),
-                }));
+                });
             }
             SessionRecord::Response {
                 content,
@@ -250,15 +246,12 @@ fn build_display_messages(history: &[SessionRecord]) -> Vec<Message> {
                 tool_calls,
                 ..
             } => {
-                for index in retry_partials.drain(..) {
-                    messages[index] = None;
-                }
-                messages.push(Some(Message::ModelResponse {
+                messages.push(Message::ModelResponse {
                     content: content.clone(),
                     thinking: thinking.clone(),
                     tool_calls: tool_calls.clone(),
                     provider_output: Vec::new(),
-                }));
+                });
             }
             SessionRecord::Retry {
                 partial_response,
@@ -266,48 +259,42 @@ fn build_display_messages(history: &[SessionRecord]) -> Vec<Message> {
                 ..
             } => {
                 if let Some(partial) = partial_response.as_ref().and_then(display_partial) {
-                    retry_partials.push(messages.len());
-                    messages.push(Some(partial));
+                    messages.push(partial);
                 }
-                messages.push(Some(Message::ApplicationError(error.clone())));
+                messages.push(Message::ApplicationError(error.clone()));
             }
             SessionRecord::Failure {
                 partial_response,
                 error,
                 ..
             } => {
-                retry_partials.clear();
                 if let Some(partial) = partial_response.as_ref().and_then(display_partial) {
-                    messages.push(Some(partial));
+                    messages.push(partial);
                 }
                 if let Some(error) = error {
-                    messages.push(Some(Message::ApplicationError(error.clone())));
+                    messages.push(Message::ApplicationError(error.clone()));
                 }
             }
             SessionRecord::Abort {
                 outcome: AbortOutcome::Response { partial_response },
             } => {
-                retry_partials.clear();
                 if let Some(partial) = display_partial(partial_response) {
-                    messages.push(Some(partial));
+                    messages.push(partial);
                 }
-                messages.push(Some(Message::ApplicationError(
-                    "Request was aborted".to_owned(),
-                )));
+                messages.push(Message::ApplicationError("Request was aborted".to_owned()));
             }
             SessionRecord::ToolResult { call_id, result } => {
-                retry_partials.clear();
-                messages.push(Some(Message::ToolResult {
+                messages.push(Message::ToolResult {
                     call_id: call_id.clone(),
                     result: result.clone(),
-                }));
+                });
             }
             SessionRecord::ApplicationError { message } => {
-                messages.push(Some(Message::ApplicationError(message.clone())));
+                messages.push(Message::ApplicationError(message.clone()));
             }
         }
     }
-    messages.into_iter().flatten().collect()
+    messages
 }
 
 fn display_partial(partial: &PartialResponse) -> Option<Message> {
@@ -320,10 +307,7 @@ fn display_partial(partial: &PartialResponse) -> Option<Message> {
     })
 }
 
-fn finish_partial_response(display: &mut Display) -> bool {
-    if display.retry_start >= display.messages.len() {
-        return false;
-    }
+fn finish_partial_response(display: &mut Display) {
     if let Some(Message::ModelResponse { .. }) = display.messages.last() {
         let Some(Message::ModelResponse {
             content, thinking, ..
@@ -336,10 +320,8 @@ fn finish_partial_response(display: &mut Display) -> bool {
             display
                 .messages
                 .push(Message::InterruptedModelResponse { content, thinking });
-            return true;
         }
     }
-    false
 }
 
 fn apply_update<BackendType: Backend, EventSource>(
@@ -349,15 +331,7 @@ fn apply_update<BackendType: Backend, EventSource>(
 ) -> Option<crate::application::UxEvent> {
     match update {
         Update::Status(status) => display.status = status,
-        Update::MessageAdded(message) => {
-            let starts_request =
-                matches!(message, Message::User { .. } | Message::ToolResult { .. });
-            display.messages.push(message);
-            if starts_request {
-                display.retry_start = display.messages.len();
-                display.has_retry_partials = false;
-            }
-        }
+        Update::MessageAdded(message) => display.messages.push(message),
         Update::ResponseStarted => display.messages.push(Message::ModelResponse {
             content: String::new(),
             thinking: String::new(),
@@ -378,20 +352,9 @@ fn apply_update<BackendType: Backend, EventSource>(
             if let Some(Message::ModelResponse { tool_calls, .. }) = display.messages.last_mut() {
                 *tool_calls = calls;
             }
-            if display.has_retry_partials {
-                let mut index = 0;
-                display.messages.retain(|message| {
-                    let keep = index < display.retry_start
-                        || !matches!(message, Message::InterruptedModelResponse { .. });
-                    index += 1;
-                    keep
-                });
-                display.has_retry_partials = false;
-            }
-            display.retry_start = display.messages.len();
         }
         Update::Retry(error) => {
-            display.has_retry_partials |= finish_partial_response(display);
+            finish_partial_response(display);
             display.messages.push(Message::ApplicationError(error));
         }
         Update::ResponseFailed(error) => {
@@ -399,22 +362,16 @@ fn apply_update<BackendType: Backend, EventSource>(
             if let Some(error) = error {
                 display.messages.push(Message::ApplicationError(error));
             }
-            display.retry_start = display.messages.len();
-            display.has_retry_partials = false;
         }
         Update::ResponseAborted => {
             finish_partial_response(display);
             display
                 .messages
                 .push(Message::ApplicationError("Request was aborted".to_owned()));
-            display.retry_start = display.messages.len();
-            display.has_retry_partials = false;
         }
         Update::SessionStarted { message, prefill } => {
             display.messages.clear();
             display.messages.push(message);
-            display.retry_start = display.messages.len();
-            display.has_retry_partials = false;
             tui.screen.reset_view();
             if let Some(text) = prefill {
                 tui.screen.input.prepend_text(&text);
@@ -550,8 +507,6 @@ where
     let display = Display {
         messages: build_display_messages(&application.session.history),
         status: application.get_display_status(),
-        retry_start: 0,
-        has_retry_partials: false,
     };
     let (update_sender, updates) = tokio::sync::mpsc::unbounded_channel();
     let ui = run_interface(

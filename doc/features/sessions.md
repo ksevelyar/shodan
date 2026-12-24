@@ -111,8 +111,7 @@
 * User has an earlier failed request with partial output and a retry error.
 * A later request succeeds after a retry with partial output.
 * Another request is interrupted while a retry is pending.
-* User resumes the session and sees the earlier partial output, retry errors, completed response, and pending partial output.
-* The partial output from the successful retry is absent.
+* User resumes the session and sees the earlier partial output, retry errors, partial output from the successful retry, completed response, and pending partial output.
 * User sends another message and the model receives the completed conversation.
 
 ### 12. User resumes a session in a selected working directory

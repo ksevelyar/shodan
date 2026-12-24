@@ -316,7 +316,7 @@ async fn user_resumes_session_with_interrupted_retries() {
     assert!(history.contains("successful retry error"));
     assert!(history.contains("Hello! How can I help you today?"));
     assert!(history.contains("pending partial"));
-    assert!(!history.contains("discarded partial"));
+    assert!(history.contains("discarded partial"));
     application.send_message("continue");
     let request = receive_request(&mut requests).await;
     let messages = request.body["input"].to_string();

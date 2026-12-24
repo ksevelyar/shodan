@@ -9,7 +9,7 @@
 * Shodan uses its own retry schedule when the provider requests a different delay.
 * Retry errors remain in conversation history, including after a session is restored, but are not included in messages sent to the provider.
 * Retries preserve completed model responses, tool calls and tool results in conversation history and in subsequent requests.
-* Partial output and thinking from failed attempts remain visible while a retry is pending. When a retry succeeds, they are removed, and the successful response appears after the retry errors.
+* Partial output and thinking from failed attempts remain visible while a retry is pending and after a retry succeeds; the successful response appears after the retry errors.
 * Failed attempts do not run tool calls.
 * User can cancel a retry while waiting.
 * After five retries fail, user sees `Request failed after 5 retries` and the last provider error.
