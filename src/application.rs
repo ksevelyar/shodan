@@ -205,7 +205,6 @@ pub(crate) enum Update {
     },
     TurnCompleted,
     TurnStopped,
-    SubmissionRejected(String),
     LoginMessage(String),
     LoginFinished,
     LoginFailed(String),
@@ -393,6 +392,11 @@ pub(crate) async fn run_single_prompt(
             .expect("the application holds an event sender");
         apply_event(application, event).await?;
     }
+    if !matches!(application.mcp_status, McpStatus::Ready) {
+        return Err(ApplicationError::Tool(
+            "MCP servers are not ready".to_owned(),
+        ));
+    }
     application.session.start_prompt_measurement();
     let result = match submit_message(application, prompt) {
         Ok(()) => run_single_prompt_loop(application, application_events).await,
@@ -523,24 +527,7 @@ fn is_active_turn(application: &Application, id: u64) -> bool {
 }
 
 fn submit_message(application: &mut Application, content: String) -> Result<(), ApplicationError> {
-    if !matches!(application.mcp_status, McpStatus::Ready) {
-        return Err(ApplicationError::Tool(
-            "MCP servers are not ready".to_owned(),
-        ));
-    }
-    let update = if matches!(application.mode, Mode::Cli { .. }) {
-        None
-    } else {
-        Some(Update::MessageAdded(Message::User {
-            content: content.clone(),
-            provider: application.session.selection.provider.clone(),
-            model: application.session.selection.model.clone(),
-        }))
-    };
     let messages = application.session.prepare_user_request(content)?;
-    if let Some(update) = update {
-        application.updates.push(update);
-    }
     queue_update(application, Update::ResponseStarted);
     let id = application.next_turn_id;
     application.next_turn_id = application.next_turn_id.wrapping_add(1);
@@ -774,11 +761,6 @@ async fn apply_ux_event(
     event: UxEvent,
 ) -> Result<bool, ApplicationError> {
     match event {
-        UxEvent::MessageSubmitted(message)
-            if !matches!(application.mcp_status, McpStatus::Ready) =>
-        {
-            queue_update(application, Update::SubmissionRejected(message));
-        }
         UxEvent::MessageSubmitted(message) => submit_message(application, message)?,
         UxEvent::ResponseAbortRequested => abort_response(application)?,
         UxEvent::ExitRequested => return Ok(true),

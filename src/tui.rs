@@ -35,6 +35,7 @@ pub struct Tui<BackendType: Backend, EventSource> {
     screen: Screen,
     clipboard_command: Option<Vec<String>>,
     waiting: bool,
+    session_changing: bool,
 }
 
 #[doc = "# Errors\nReturns an error if the terminal cannot be initialized."]
@@ -54,6 +55,7 @@ where
         screen: Screen::default(),
         clipboard_command,
         waiting: false,
+        session_changing: false,
     })
 }
 
@@ -85,8 +87,17 @@ where
     Ok(())
 }
 
+fn push_user_message(display: &mut Display, content: &str) {
+    display.messages.push(Message::User {
+        content: content.to_owned(),
+        provider: String::new(),
+        model: String::new(),
+    });
+}
+
 pub(crate) fn finish_turn<BackendType: Backend, EventSource>(
     tui: &mut Tui<BackendType, EventSource>,
+    display: &mut Display,
     ready: bool,
 ) -> Option<crate::application::UxEvent> {
     tui.waiting = false;
@@ -95,6 +106,7 @@ pub(crate) fn finish_turn<BackendType: Backend, EventSource>(
         return None;
     }
     let message = tui.screen.input.take_queued_message()?;
+    push_user_message(display, &message);
     tui.waiting = true;
     tui.screen.scroll_to_bottom();
     Some(crate::application::UxEvent::MessageSubmitted(message))
@@ -179,7 +191,7 @@ pub(crate) struct InputSettings<'a> {
 pub(crate) async fn handle_input<BackendType: Backend, EventSource>(
     tui: &mut Tui<BackendType, EventSource>,
     input: TerminalInput,
-    messages: &[Message],
+    display: &mut Display,
     hotkeys: &crate::settings::Hotkeys,
     status: SubmissionStatus,
     settings: &InputSettings<'_>,
@@ -194,9 +206,19 @@ where
     } else {
         status
     };
-    match controls::handle_input(&mut tui.screen, input, messages, hotkeys, status) {
-        Some(controls::InputAction::Ux(event @ UxEvent::MessageSubmitted(_))) => {
+    match controls::handle_input(&mut tui.screen, input, &display.messages, hotkeys, status) {
+        Some(controls::InputAction::Ux(UxEvent::MessageSubmitted(message))) => {
+            push_user_message(display, &message);
             tui.waiting = true;
+            Ok(Some(UxEvent::MessageSubmitted(message)))
+        }
+        Some(controls::InputAction::Ux(event)) => {
+            if matches!(
+                event,
+                UxEvent::SessionStartRequested | UxEvent::PromptSelected { .. }
+            ) {
+                tui.session_changing = true;
+            }
             Ok(Some(event))
         }
         Some(controls::InputAction::Edit) => {
@@ -217,7 +239,6 @@ where
             }
             Ok(None)
         }
-        Some(controls::InputAction::Ux(event)) => Ok(Some(event)),
         None => Ok(None),
     }
 }
@@ -330,7 +351,10 @@ fn apply_update<BackendType: Backend, EventSource>(
     update: Update,
 ) -> Option<crate::application::UxEvent> {
     match update {
-        Update::Status(status) => display.status = status,
+        Update::Status(status) => {
+            tui.session_changing = false;
+            display.status = status;
+        }
         Update::MessageAdded(message) => display.messages.push(message),
         Update::ResponseStarted => display.messages.push(Message::ModelResponse {
             content: String::new(),
@@ -378,13 +402,10 @@ fn apply_update<BackendType: Backend, EventSource>(
             }
         }
         Update::TurnCompleted => {
-            return finish_turn(tui, matches!(display.status.mcp, McpStatus::Ready));
+            let ready = matches!(display.status.mcp, McpStatus::Ready);
+            return finish_turn(tui, display, ready);
         }
         Update::TurnStopped => restore_queued_input(tui),
-        Update::SubmissionRejected(message) => {
-            restore_queued_input(tui);
-            tui.screen.input.prepend_text(&message);
-        }
         Update::LoginMessage(message) => tui
             .screen
             .login_messages
@@ -451,7 +472,9 @@ where
             }
             input = wait_for_input(&mut tui) => {
                 let input = match input { Ok(input) => input, Err(error) => break Err(error) };
-                let status = if !matches!(display.status.mcp, McpStatus::Ready) {
+                let status = if tui.session_changing
+                    || !matches!(display.status.mcp, McpStatus::Ready)
+                {
                     SubmissionStatus::Unavailable
                 } else if display.status.response_started.is_some() {
                     SubmissionStatus::Responding
@@ -459,7 +482,7 @@ where
                     SubmissionStatus::Ready
                 };
                 let settings = InputSettings { working_directory: &working_directory, state_directory: &state_directory, editor: editor.as_deref() };
-                match handle_input(&mut tui, input, &display.messages, &hotkeys, status, &settings).await {
+                match handle_input(&mut tui, input, &mut display, &hotkeys, status, &settings).await {
                     Ok(Some(event)) => {
                         let exiting = matches!(event, crate::application::UxEvent::ExitRequested);
                         if application_events.send(crate::application::ApplicationEvent::Ux(event)).is_err() || exiting {

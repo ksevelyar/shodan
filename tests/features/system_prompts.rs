@@ -437,8 +437,8 @@ async fn user_presses_tab_during_response() {
         "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"
     );
     let content = response
-        .find("\"delta\":\"##")
-        .expect("the recorded response starts its content");
+        .find("\"delta\":\" carefully\"")
+        .expect("the recorded response streams its content");
     let end = content
         + response[content..]
             .find(
@@ -473,17 +473,24 @@ async fn user_presses_tab_during_response() {
     let mut request = receive_request(&mut requests).await;
     crate::features::support::send_response(&mut request).await;
     application
-        .wait_for_screen(|screen| read_history(screen).contains("Hello"))
+        .wait_for_screen(|screen| read_history(screen).contains("carefully"))
         .await;
+    let mut draw = application.pause_next_draw();
     application.press_key(KeyCode::Tab);
-    application.wait_for_next_frame().await;
+    draw.wait_until_started().await;
+    draw.resume();
     crate::features::support::send_response(&mut request).await;
     let screen = application
         .wait_for_screen(|screen| read_bottom_line(screen).contains('⌛'))
         .await;
     assert!(read_screen(&screen).starts_with("╰─ inspect "));
     application.press_key(KeyCode::Tab);
-    application.wait_for_next_frame().await;
+    application
+        .wait_for_screen(|screen| {
+            read_screen(screen).starts_with("╰─ inspect ")
+                && !read_history(screen).contains("Hello")
+        })
+        .await;
     application.press_control_key('f');
     application
         .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ change "))
