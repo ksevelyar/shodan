@@ -9,7 +9,7 @@ use std::{
 
 use crate::{
     application::ApplicationError,
-    tools::{self, ResultPart, ToolOutput},
+    tools::{self, Content, Presentation, ToolOutput},
 };
 use rmcp::{
     ServiceExt,
@@ -216,7 +216,7 @@ impl Connection {
     }
 
     pub(crate) async fn call(&self, name: &str, arguments: &str) -> Result<ToolOutput, String> {
-        let result: Result<ToolOutput, String> = async {
+        async {
             let tool = self
                 .tools
                 .iter()
@@ -232,49 +232,33 @@ impl Connection {
                 .await
                 .map_err(|error| format!("MCP tool call failed: {error}"))?;
             let mut successful = !result.is_error.unwrap_or(false);
-            let mut parts = Vec::new();
+            let mut items = Vec::new();
             for block in result.content {
-                let part = match block {
-                    ContentBlock::Text(text) => Ok(ResultPart::Text(text.text)),
+                let item = match block {
+                    ContentBlock::Text(text) => Ok(Content::Text(text.text)),
                     ContentBlock::Image(image) => {
                         tools::process_encoded_image(image.data, image.mime_type)
                             .await
-                            .map(ResultPart::Image)
+                            .map(Content::Image)
                             .map_err(|error| format!("Invalid MCP image: {error}"))
                     }
                     _ => Err("MCP tool returned unsupported content".to_owned()),
                 };
-                match part {
-                    Ok(part) => parts.push(part),
+                match item {
+                    Ok(item) => items.push(item),
                     Err(error) => {
                         successful = false;
-                        parts.push(ResultPart::Text(error));
+                        items.push(Content::Text(error));
                     }
                 }
             }
-            if parts.iter().all(|part| matches!(part, ResultPart::Text(_))) {
-                let content = parts
-                    .into_iter()
-                    .filter_map(|part| match part {
-                        ResultPart::Text(text) => Some(text),
-                        ResultPart::Image(_) => None,
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                if successful {
-                    Ok(ToolOutput::Text { content })
-                } else {
-                    Ok(ToolOutput::Parts {
-                        parts: vec![ResultPart::Text(content)],
-                        successful,
-                    })
-                }
-            } else {
-                Ok(ToolOutput::Parts { parts, successful })
-            }
+            Ok(ToolOutput {
+                items,
+                successful,
+                presentation: Presentation::Plain,
+            })
         }
-        .await;
-        result.map_err(|error| format!("Error: {error}"))
+        .await
     }
 }
 

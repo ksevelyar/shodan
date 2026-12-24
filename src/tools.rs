@@ -21,41 +21,10 @@ use std::{
     },
 };
 
-use crate::application::ApplicationError;
-
 pub(crate) use worker::{Command, ToolsWorker};
 
 use serde::Deserialize;
 use serde_json::Value;
-
-#[doc = "# Errors\nReturns an error if the command cannot be spawned."]
-pub async fn run_bash_command(command: &str) -> Result<String, ApplicationError> {
-    bash::run_command(command, None)
-        .await
-        .map(|(output, _)| output)
-        .map_err(|error| ApplicationError::Tool(format!("Failed to run bash command: {error}")))
-}
-
-#[doc = "# Errors\nReturns an error if the directory cannot be listed."]
-pub async fn list_directory(path: &Path) -> Result<String, ApplicationError> {
-    ls::list_directory(path).await.map_err(|error| {
-        ApplicationError::Tool(format!(
-            "Failed to list directory {}: {error}",
-            path.display()
-        ))
-    })
-}
-
-#[doc = "# Errors\nReturns an error if the file cannot be read or the line range is invalid."]
-pub async fn read_file(
-    path: &Path,
-    offset: Option<usize>,
-    limit: Option<usize>,
-) -> Result<String, ApplicationError> {
-    read::read_file(path, offset, limit).await.map_err(|error| {
-        ApplicationError::Tool(format!("Failed to read file {}: {error}", path.display()))
-    })
-}
 
 static MUTATION_LOCK: Mutex<()> = Mutex::new(());
 
@@ -142,81 +111,64 @@ pub struct Image {
 }
 
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub enum ResultPart {
+pub enum Content {
     Text(String),
     Image(Image),
 }
 
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub enum ToolOutput {
-    Text {
-        content: String,
-    },
-    Bash {
-        content: String,
-        ansi: Option<String>,
-        successful: bool,
-    },
-    Parts {
-        parts: Vec<ResultPart>,
-        successful: bool,
-    },
-    ReadText {
-        path: String,
-        content: String,
+pub enum Presentation {
+    Plain,
+    Ansi(String),
+    Read {
         offset: usize,
         line_count: usize,
         preceding_content: String,
     },
-    ReadImage {
-        path: String,
-        content: String,
-        image: Image,
-    },
-    Write {
-        path: String,
-        content: String,
-        file_content: String,
-    },
-    Edit {
-        path: String,
-        content: String,
+    Diff {
         original: String,
         updated: String,
     },
 }
 
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ToolOutput {
+    pub(crate) items: Vec<Content>,
+    pub(crate) successful: bool,
+    pub(crate) presentation: Presentation,
+}
+
 impl ToolOutput {
-    pub(crate) fn is_successful(&self) -> bool {
-        match self {
-            Self::Bash { successful, .. } | Self::Parts { successful, .. } => *successful,
-            _ => true,
+    fn create_text(content: impl Into<String>) -> Self {
+        Self {
+            items: vec![Content::Text(content.into())],
+            successful: true,
+            presentation: Presentation::Plain,
+        }
+    }
+
+    fn fail(explanation: impl Into<String>) -> Self {
+        Self {
+            items: vec![Content::Text(explanation.into())],
+            successful: false,
+            presentation: Presentation::Plain,
         }
     }
 
     pub(crate) fn display_text(&self) -> String {
-        let content = match self {
-            Self::Text { content }
-            | Self::Bash { content, .. }
-            | Self::ReadText { content, .. }
-            | Self::Write { content, .. }
-            | Self::Edit { content, .. } => content.clone(),
-            Self::ReadImage { content, image, .. } => {
-                format!("{content}\nImage {}x{}", image.width, image.height)
-            }
-            Self::Parts { parts, .. } => parts
-                .iter()
-                .map(|part| match part {
-                    ResultPart::Text(text) => text.clone(),
-                    ResultPart::Image(image) => format!("Image {}x{}", image.width, image.height),
-                })
-                .collect::<Vec<_>>()
-                .join("\n"),
-        };
-        if self.is_successful() {
+        let content = self
+            .items
+            .iter()
+            .map(|item| match item {
+                Content::Text(text) => text.clone(),
+                Content::Image(image) => format!("Image {}x{}", image.width, image.height),
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        if self.successful {
             content
         } else {
-            format!("Error: tool failed: {content}")
+            format!("Error: {content}")
         }
     }
 }
@@ -270,12 +222,12 @@ async fn execute_builtin(
     working_directory: &Path,
     proxy: Option<&reqwest::Url>,
 ) -> Result<ToolOutput, String> {
-    let result = async {
+    async {
         match name {
             "bash" => {
                 let arguments: CommandArguments = parse_arguments(arguments)?;
                 let (content, successful) =
-                    bash::run_command(&arguments.command, Some(working_directory))
+                    bash::run_command(&arguments.command, working_directory)
                         .await
                         .map_err(|error| format!("Failed to run bash command: {error}"))?;
                 let (plain, ansi) = if content.contains('\u{1b}') {
@@ -283,32 +235,28 @@ async fn execute_builtin(
                 } else {
                     (content, None)
                 };
-                Ok(ToolOutput::Bash {
-                    content: plain,
+                Ok(ToolOutput {
+                    items: vec![Content::Text(plain)],
                     successful,
-                    ansi,
+                    presentation: ansi.map_or(Presentation::Plain, Presentation::Ansi),
                 })
             }
-            "fetch" => Ok(ToolOutput::Text {
-                content: fetch::fetch(parse_arguments(arguments)?, proxy).await?,
-            }),
-            "grep" => Ok(ToolOutput::Text {
-                content: grep::search(parse_arguments(arguments)?, working_directory.to_path_buf())
-                    .await?,
-            }),
-            "find" => Ok(ToolOutput::Text {
-                content: find::find(parse_arguments(arguments)?, working_directory.to_path_buf())
-                    .await?,
-            }),
+            "fetch" => Ok(ToolOutput::create_text(
+                fetch::fetch(parse_arguments(arguments)?, proxy).await?,
+            )),
+            "grep" => Ok(ToolOutput::create_text(
+                grep::search(parse_arguments(arguments)?, working_directory.to_path_buf()).await?,
+            )),
+            "find" => Ok(ToolOutput::create_text(
+                find::find(parse_arguments(arguments)?, working_directory.to_path_buf()).await?,
+            )),
             "write" => {
-                let (path, file_content) =
+                let path =
                     write::write_file(parse_arguments(arguments)?, working_directory.to_path_buf())
                         .await?;
-                Ok(ToolOutput::Write {
-                    content: format!("Successfully wrote {path}"),
-                    path,
-                    file_content,
-                })
+                Ok(ToolOutput::create_text(format!(
+                    "Successfully wrote {path}"
+                )))
             }
             "edit" => {
                 let (path, original, updated) =
@@ -318,11 +266,12 @@ async fn execute_builtin(
                     .unified_diff()
                     .header(&path, &path)
                     .to_string();
-                Ok(ToolOutput::Edit {
-                    content: format!("Successfully edited {path}.\n{diff}"),
-                    path,
-                    original,
-                    updated,
+                Ok(ToolOutput {
+                    items: vec![Content::Text(format!(
+                        "Successfully edited {path}.\n{diff}"
+                    ))],
+                    successful: true,
+                    presentation: Presentation::Diff { original, updated },
                 })
             }
             "read" => execute_read(parse_arguments(arguments)?, working_directory).await,
@@ -332,16 +281,21 @@ async fn execute_builtin(
                     working_directory,
                     Path::new(arguments.path.as_deref().unwrap_or(".")),
                 )?;
-                let content = list_directory(&path)
-                    .await
-                    .map_err(|error| error.to_string())?;
-                Ok(ToolOutput::Text { content })
+                let content =
+                    ls::list_directory(&path)
+                        .await
+                        .map_err(|error| match &arguments.path {
+                            Some(requested) => {
+                                format!("Failed to list directory {requested}: {error}")
+                            }
+                            None => format!("Failed to list directory: {error}"),
+                        })?;
+                Ok(ToolOutput::create_text(content))
             }
             _ => Err(format!("unknown tool: {name}")),
         }
     }
-    .await;
-    result.map_err(|error: String| format!("Error: {error}"))
+    .await
 }
 
 async fn execute_read(
@@ -351,30 +305,31 @@ async fn execute_read(
     let path = resolve_path(working_directory, Path::new(&arguments.path))?;
     let image = read::read_image(&path)
         .await
-        .map_err(|error| format!("tool: Failed to read file {}: {error}", arguments.path))?;
-    if let Some((content, image)) = image {
-        Ok(ToolOutput::ReadImage {
-            path: arguments.path,
-            content,
-            image,
-        })
-    } else {
-        let (content, preceding_content, line_count) = read::read_file_with_context(
-            &path,
-            arguments.offset,
-            arguments.limit,
-            arguments.byte_offset,
-        )
-        .await
-        .map_err(|error| format!("tool: Failed to read file {}: {error}", arguments.path))?;
-        Ok(ToolOutput::ReadText {
-            path: arguments.path,
-            content,
+        .map_err(|error| format!("Failed to read file {}: {error}", arguments.path))?;
+    if let Some((description, image)) = image {
+        return Ok(ToolOutput {
+            items: vec![Content::Text(description), Content::Image(image)],
+            successful: true,
+            presentation: Presentation::Plain,
+        });
+    }
+    let (content, preceding_content, line_count) = read::read_file_with_context(
+        &path,
+        arguments.offset,
+        arguments.limit,
+        arguments.byte_offset,
+    )
+    .await
+    .map_err(|error| format!("Failed to read file {}: {error}", arguments.path))?;
+    Ok(ToolOutput {
+        items: vec![Content::Text(content)],
+        successful: true,
+        presentation: Presentation::Read {
             offset: arguments.offset.unwrap_or(1),
             line_count,
             preceding_content,
-        })
-    }
+        },
+    })
 }
 
 pub(crate) fn get_builtin_names() -> &'static [&'static str] {

@@ -21,7 +21,7 @@ pub(super) struct WriteArguments {
 pub(super) async fn write_file(
     arguments: WriteArguments,
     working_directory: std::path::PathBuf,
-) -> Result<(String, String), String> {
+) -> Result<String, String> {
     run_file_mutation(move |cancelled| write_contents(arguments, &working_directory, cancelled))
         .await
 }
@@ -30,7 +30,7 @@ fn write_contents(
     arguments: WriteArguments,
     working_directory: &Path,
     cancelled: &AtomicBool,
-) -> Result<(String, String), String> {
+) -> Result<String, String> {
     let path = resolve_path(working_directory, Path::new(&arguments.path))?;
     let parent = path
         .parent()
@@ -61,5 +61,5 @@ fn write_contents(
         cancelled,
     )
     .map_err(|error| error.to_string())?;
-    Ok((arguments.path, arguments.content))
+    Ok(arguments.path)
 }

@@ -145,7 +145,7 @@ pub enum ToolEvent {
     ToolResult {
         id: u64,
         call_id: String,
-        result: Result<ToolOutput, String>,
+        result: ToolOutput,
     },
     BatchCompleted {
         id: u64,
@@ -493,7 +493,7 @@ fn queue_update(application: &mut Application, update: Update) {
 fn record_tool_result(
     application: &mut Application,
     call_id: String,
-    result: Result<ToolOutput, String>,
+    result: ToolOutput,
 ) -> Result<(), ApplicationError> {
     let update = if matches!(application.mode, Mode::Cli { .. }) {
         None

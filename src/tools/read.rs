@@ -51,16 +51,6 @@ pub(super) async fn read_image(path: &Path) -> io::Result<Option<(String, super:
     Ok(Some((description, processed.image)))
 }
 
-pub(super) async fn read_file(
-    path: &Path,
-    offset: Option<usize>,
-    limit: Option<usize>,
-) -> io::Result<String> {
-    read_file_with_context(path, offset, limit, None)
-        .await
-        .map(|(content, _, _)| content)
-}
-
 pub(super) async fn read_file_with_context(
     path: &Path,
     offset: Option<usize>,

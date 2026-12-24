@@ -237,15 +237,13 @@ impl State {
                     execute_builtin(&name, &arguments, &working_directory, proxy.as_ref()).await
                 });
             } else {
-                let _ =
-                    self.events
-                        .send(ApplicationEvent::Tool(ToolEvent::ToolResult {
-                            id: turn_id,
-                            call_id,
-                            result: Err(
-                                "Error: tool unavailable for selected system prompt".to_owned()
-                            ),
-                        }));
+                let _ = self
+                    .events
+                    .send(ApplicationEvent::Tool(ToolEvent::ToolResult {
+                        id: turn_id,
+                        call_id,
+                        result: ToolOutput::fail("tool unavailable for selected system prompt"),
+                    }));
                 continue;
             }
             self.active_call = Some(call_id);
@@ -267,7 +265,7 @@ impl State {
             .send(ApplicationEvent::Tool(ToolEvent::ToolResult {
                 id: self.turn_id.expect("a tool call has an active turn"),
                 call_id,
-                result,
+                result: result.unwrap_or_else(ToolOutput::fail),
             }));
     }
 
@@ -297,8 +295,8 @@ impl State {
                 .send(ApplicationEvent::Tool(ToolEvent::ToolResult {
                     id: turn_id,
                     call_id,
-                    result: Err(
-                        "The tool call was interrupted. Side effects are unknown.".to_owned()
+                    result: ToolOutput::fail(
+                        "The tool call was interrupted. Side effects are unknown.",
                     ),
                 }));
         }

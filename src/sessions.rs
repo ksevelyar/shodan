@@ -36,7 +36,7 @@ pub(crate) enum SessionRecord {
     },
     ToolResult {
         call_id: String,
-        result: Result<ToolOutput, String>,
+        result: ToolOutput,
     },
     Abort {
         outcome: AbortOutcome,
@@ -95,7 +95,7 @@ pub(crate) enum Message {
     },
     ToolResult {
         call_id: String,
-        result: Result<ToolOutput, String>,
+        result: ToolOutput,
     },
     FailedResponse(String),
     ApplicationError(String),
@@ -367,7 +367,7 @@ impl Session {
     pub(crate) fn record_tool_result(
         &mut self,
         call_id: String,
-        result: Result<ToolOutput, String>,
+        result: ToolOutput,
     ) -> Result<(), ApplicationError> {
         self.append_record(SessionRecord::ToolResult { call_id, result })?;
         self.statistics.tool_calls += 1;

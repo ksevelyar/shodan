@@ -16,7 +16,7 @@ use super::{
 };
 use crate::{
     sessions::Message,
-    tools::{ToolCall, ToolOutput},
+    tools::{Presentation, ToolCall, ToolOutput},
 };
 
 #[derive(Default)]
@@ -155,36 +155,28 @@ fn format_read_result(
         .collect()
 }
 
-fn find_read_line_range(call: &ToolCall, messages: &[Message]) -> Option<(usize, usize)> {
-    messages.iter().find_map(|message| match message {
-        Message::ToolResult { call_id, result } if call_id == &call.id => {
-            let result = result.as_ref().ok()?;
-            match result {
-                ToolOutput::ReadText {
-                    offset, line_count, ..
-                } if *line_count > 0 => Some((*offset, offset + line_count - 1)),
-                _ => None,
-            }
-        }
-        _ => None,
-    })
+fn parse_call_arguments(call: &ToolCall) -> serde_json::Value {
+    serde_json::from_str(&call.arguments).unwrap_or_default()
 }
 
-fn format_search_call(call: &ToolCall) -> String {
-    let Ok(serde_json::Value::Object(mut arguments)) = serde_json::from_str(&call.arguments) else {
+fn get_string_argument(arguments: &serde_json::Value, name: &str) -> Option<String> {
+    arguments.get(name)?.as_str().map(str::to_owned)
+}
+
+fn format_search_call(call: &ToolCall, arguments: &serde_json::Value) -> String {
+    let serde_json::Value::Object(arguments) = arguments else {
         return format!("{} {}", call.name, call.arguments);
     };
-    let mut formatted_arguments = Vec::new();
-    for name in ["pattern", "path"] {
-        if let Some(value) = arguments.remove(name) {
-            formatted_arguments.push(format!("{name}={value}"));
-        }
-    }
-    formatted_arguments.extend(
-        arguments
-            .into_iter()
-            .map(|(name, value)| format!("{name}={value}")),
-    );
+    let formatted_arguments = ["pattern", "path"]
+        .into_iter()
+        .filter_map(|name| arguments.get(name).map(|value| format!("{name}={value}")))
+        .chain(
+            arguments
+                .iter()
+                .filter(|(name, _)| *name != "pattern" && *name != "path")
+                .map(|(name, value)| format!("{name}={value}")),
+        )
+        .collect::<Vec<_>>();
     if formatted_arguments.is_empty() {
         call.name.clone()
     } else {
@@ -206,16 +198,17 @@ fn format_tool_calls(
     let mut lines = Vec::new();
     for call in tool_calls {
         let start = lines.len();
-        let result = messages.iter().find(
-            |message| matches!(message, Message::ToolResult { call_id, .. } if call_id == &call.id),
-        );
-        let successful = !matches!(result, Some(Message::ToolResult { result, .. }) if !result.as_ref().is_ok_and(ToolOutput::is_successful));
+        let arguments = parse_call_arguments(call);
+        let result = messages.iter().find_map(|message| match message {
+            Message::ToolResult { call_id, result } if call_id == &call.id => Some(result),
+            _ => None,
+        });
+        let successful = result.is_none_or(|output| output.successful);
+        let successful_read = call.name == "read" && result.is_some() && successful;
         let style = get_tool_result_style(successful);
         lines.push(message_padding(style, width));
         let command = if call.name == "bash" {
-            serde_json::from_str::<serde_json::Value>(&call.arguments)
-                .ok()
-                .and_then(|arguments| arguments["command"].as_str().map(str::to_owned))
+            get_string_argument(&arguments, "command")
         } else {
             None
         };
@@ -223,21 +216,21 @@ fn format_tool_calls(
             lines.extend(format_bash_command(&command, successful, width));
         } else {
             let path = matches!(call.name.as_str(), "edit" | "read" | "ls" | "write")
-                .then(|| serde_json::from_str::<serde_json::Value>(&call.arguments).ok())
-                .flatten()
-                .and_then(|arguments| arguments["path"].as_str().map(str::to_owned));
+                .then(|| get_string_argument(&arguments, "path"))
+                .flatten();
             let content = if call.name == "read" {
                 let path = path.as_deref().unwrap_or(&call.arguments);
-                let mut content = match find_read_line_range(call, messages) {
-                    Some((first_line, last_line)) => {
-                        format!("read {path} {first_line}-{last_line}")
+                let read = result.map(|output| &output.presentation);
+                let mut content = match read {
+                    Some(Presentation::Read {
+                        offset, line_count, ..
+                    }) if *line_count > 0 => {
+                        format!("read {path} {offset}-{}", offset + line_count - 1)
                     }
-                    None => format!("read {path}"),
+                    _ => format!("read {path}"),
                 };
-                if let Ok(serde_json::Value::Object(arguments)) =
-                    serde_json::from_str(&call.arguments)
-                {
-                    for (name, value) in arguments {
+                if let serde_json::Value::Object(fields) = &arguments {
+                    for (name, value) in fields {
                         if name != "path" && name != "offset" {
                             write!(content, " {name}={value}")
                                 .expect("writing to a string succeeds");
@@ -248,11 +241,9 @@ fn format_tool_calls(
             } else if call.name == "ls" && path.is_none() {
                 "ls".to_owned()
             } else if matches!(call.name.as_str(), "find" | "grep") {
-                format_search_call(call)
+                format_search_call(call, &arguments)
             } else if call.name == "fetch" {
-                let url = serde_json::from_str::<serde_json::Value>(&call.arguments)
-                    .ok()
-                    .and_then(|arguments| arguments["url"].as_str().map(str::to_owned));
+                let url = get_string_argument(&arguments, "url");
                 format!("fetch {}", url.as_deref().unwrap_or(&call.arguments))
             } else {
                 format!(
@@ -280,18 +271,14 @@ fn format_tool_calls(
             }
             lines.extend(call_lines);
         }
-        if let Some(result) = result {
-            let successful_read = call.name == "read"
-                && matches!(result, Message::ToolResult { result: Ok(output), .. } if output.is_successful());
-            if !successful_read || expanded_reads.contains(&call.id) {
-                lines.push(Line::default().style(style));
-                lines.extend(format_tool_result(result, width));
-            }
+        if let Some(result) = result
+            && (!successful_read || expanded_reads.contains(&call.id))
+        {
+            lines.push(Line::default().style(style));
+            lines.extend(format_tool_result(Some(call), result, width));
         }
         lines.push(message_padding(style, width));
-        if call.name == "read"
-            && matches!(result, Some(Message::ToolResult { result: Ok(output), .. }) if output.is_successful())
-        {
+        if successful_read {
             read_calls.push((start..lines.len(), call.id.clone()));
         }
         lines.push(Line::default());
@@ -352,33 +339,35 @@ fn format_conversation_section(
     }
 }
 
-fn format_file_result(message: &Message, width: usize) -> Option<Vec<Line<'static>>> {
-    let Message::ToolResult {
-        result: Ok(result), ..
-    } = message
-    else {
-        return None;
-    };
-    match result {
-        ToolOutput::ReadText {
-            path,
-            content,
+fn format_file_result(
+    call: &ToolCall,
+    output: &ToolOutput,
+    width: usize,
+) -> Option<Vec<Line<'static>>> {
+    let arguments = parse_call_arguments(call);
+    let path = get_string_argument(&arguments, "path")?;
+    match &output.presentation {
+        Presentation::Read {
             offset,
             preceding_content,
             ..
         } => Some(format_read_result(
-            content,
-            path,
+            &output.display_text(),
+            &path,
             *offset,
             preceding_content,
             width,
         )),
-        ToolOutput::ReadImage { path, content, .. } => {
-            Some(format_read_result(content, path, 1, "", width))
+        Presentation::Diff { original, updated } => {
+            Some(format_edit_result(&path, original, updated, width))
         }
-        ToolOutput::Write {
-            path, file_content, ..
-        } => Some(format_read_result(file_content, path, 1, "", width)),
+        _ if call.name == "write" => Some(format_read_result(
+            &get_string_argument(&arguments, "content")?,
+            &path,
+            1,
+            "",
+            width,
+        )),
         _ => None,
     }
 }
@@ -538,49 +527,24 @@ fn format_edit_result(
     lines
 }
 
-fn format_tool_result(message: &Message, width: usize) -> Vec<Line<'static>> {
-    let Message::ToolResult { result, .. } = message else {
-        unreachable!("tool results are formatted as tool results")
-    };
-    if let Ok(result) = result
-        && result.is_successful()
-    {
-        if let ToolOutput::Edit {
-            path,
-            original,
-            updated,
-            ..
-        } = result
-        {
-            return format_edit_result(path, original, updated, width);
-        }
-        if let Some(lines) = format_file_result(message, width) {
-            return lines;
-        }
-    }
-    if let Ok(output) = result
-        && let ToolOutput::Bash {
-            ansi: Some(content),
-            ..
-        } = output
-        && let Some(lines) = ansi::format_output(
-            content,
-            get_tool_result_style(output.is_successful()),
-            width,
-        )
+fn format_tool_result(
+    call: Option<&ToolCall>,
+    output: &ToolOutput,
+    width: usize,
+) -> Vec<Line<'static>> {
+    let style = get_tool_result_style(output.successful);
+    if output.successful
+        && let Some(call) = call
+        && let Some(lines) = format_file_result(call, output, width)
     {
         return lines;
     }
-    let content = match result {
-        Ok(output) => output.display_text(),
-        Err(error) => error.clone(),
-    };
-    let successful = result.as_ref().is_ok_and(ToolOutput::is_successful);
-    wrap_message_section(
-        content.trim_end_matches('\n'),
-        get_tool_result_style(successful),
-        width,
-    )
+    if let Presentation::Ansi(content) = &output.presentation
+        && let Some(lines) = ansi::format_output(content, style, width)
+    {
+        return lines;
+    }
+    wrap_message_section(output.display_text().trim_end_matches('\n'), style, width)
 }
 
 fn format_messages(
@@ -599,9 +563,9 @@ fn format_messages(
             continue;
         }
         if let Message::ToolResult { result, .. } = message {
-            let style = get_tool_result_style(result.as_ref().is_ok_and(ToolOutput::is_successful));
+            let style = get_tool_result_style(result.successful);
             lines.push(message_padding(style, width));
-            lines.extend(format_tool_result(message, width));
+            lines.extend(format_tool_result(None, result, width));
             lines.push(message_padding(style, width));
             lines.push(Line::default());
             continue;

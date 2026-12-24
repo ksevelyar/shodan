@@ -213,7 +213,7 @@ async fn user_aborts_running_command() {
     assert_eq!(request.body["model"], "inkling2-code");
     wait_for_tool_process_start("sleep 30").await;
     application.press_key(KeyCode::Esc);
-    let interruption = "The tool call was interrupted. Side effects are unknown.";
+    let interruption = "Error: The tool call was interrupted. Side effects are unknown.";
     let screen = application
         .wait_for_screen(|screen| read_history(screen).contains(interruption))
         .await;

@@ -8,7 +8,7 @@ use super::ProviderError;
 use crate::{
     application::{ApplicationEvent, ApplicationEventSender, ProviderEvent},
     sessions::Message,
-    tools::{ResultPart, ToolCall, ToolOutput},
+    tools::{Content, ToolCall, ToolOutput},
 };
 
 pub(super) trait ResponsesProvider {
@@ -74,33 +74,7 @@ fn build_input(
                 }
             }
             Message::ToolResult { call_id, result } => {
-                let output = match result {
-                    Ok(ToolOutput::ReadImage { content, image, .. }) => json!([
-                        {"type": "input_text", "text": content},
-                        {"type": "input_image", "detail": "auto", "image_url": image.url}
-                    ]),
-                    Ok(ToolOutput::Parts { parts, successful })
-                        if parts
-                            .iter()
-                            .any(|part| matches!(part, ResultPart::Image(_))) =>
-                    {
-                        let mut output = Vec::new();
-                        if !successful {
-                            output
-                                .push(json!({"type": "input_text", "text": "Error: tool failed"}));
-                        }
-                        output.extend(parts.iter().map(|part| match part {
-                            ResultPart::Text(text) => json!({"type": "input_text", "text": text}),
-                            ResultPart::Image(image) => json!({"type": "input_image", "detail": "auto", "image_url": image.url}),
-                        }));
-                        json!(output)
-                    }
-                    Ok(result) => json!(result.display_text()),
-                    Err(error) => json!(error),
-                };
-                input.push(
-                    json!({"type": "function_call_output", "call_id": call_id, "output": output}),
-                );
+                input.push(json!({"type": "function_call_output", "call_id": call_id, "output": encode_tool_output(result)}));
             }
             Message::InterruptedModelResponse { .. }
             | Message::FailedResponse(_)
@@ -108,6 +82,27 @@ fn build_input(
         }
     }
     (instructions, input)
+}
+
+fn encode_tool_output(output: &ToolOutput) -> Value {
+    if !output
+        .items
+        .iter()
+        .any(|item| matches!(item, Content::Image(_)))
+    {
+        return json!(output.display_text());
+    }
+    let mut content = Vec::new();
+    if !output.successful {
+        content.push(json!({"type": "input_text", "text": "Error: tool failed"}));
+    }
+    content.extend(output.items.iter().map(|item| match item {
+        Content::Text(text) => json!({"type": "input_text", "text": text}),
+        Content::Image(image) => {
+            json!({"type": "input_image", "detail": "auto", "image_url": image.url})
+        }
+    }));
+    json!(content)
 }
 
 fn describe_response_tools(tools: &[Value]) -> Vec<Value> {

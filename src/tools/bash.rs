@@ -12,15 +12,13 @@ pub(super) fn describe() -> serde_json::Value {
 
 pub(super) async fn run_command(
     command: &str,
-    working_directory: Option<&std::path::Path>,
+    working_directory: &std::path::Path,
 ) -> io::Result<(String, bool)> {
     let (writer, reader) = tokio::net::unix::pipe::pipe()?;
     let standard_output = writer.into_blocking_fd()?;
     let standard_error = standard_output.try_clone()?;
     let mut process = Command::new("bash");
-    if let Some(directory) = working_directory {
-        process.current_dir(directory);
-    }
+    process.current_dir(working_directory);
     let mut child = process
         .arg("-c")
         .arg(command)

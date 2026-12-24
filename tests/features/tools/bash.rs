@@ -291,10 +291,7 @@ async fn user_reads_colored_output_from_failed_command() {
         .expect("the model receives the tool result")["output"]
         .as_str()
         .expect("the tool result is text");
-    assert_eq!(
-        result,
-        "Error: tool failed: failed\n\nCommand failed with exit code 3"
-    );
+    assert_eq!(result, "Error: failed\n\nCommand failed with exit code 3");
     crate::features::support::send_response(&mut request).await;
     let output = process.wait_with_output().await.expect("Shodan exits");
     assert!(
