@@ -4,7 +4,8 @@
 
 * User can use tools from an MCP server when the selected system prompt enables it.
 * User sees MCP tool calls and their results in the conversation.
-* User sees images returned by MCP tools in the conversation.
+* When a model configured with `image: false` receives an image from an MCP tool, the model and user see a text placeholder instead of the image.
+* User sees images returned by MCP tools when the model is not configured with `image: false`.
 * MCP images are limited to 8 MiB and 8,000 pixels in width and height.
 * User is informed when the MCP connection or a tool call fails.
 * User can interact with the conversation while enabled MCP servers connect.
@@ -78,3 +79,11 @@
 2. Blender fails to connect.
 3. User sees a connection error.
 4. The application exits unsuccessfully without sending the message.
+
+### 7. User receives an MCP image with an image-disabled model
+
+* User configures a model with `image: false`.
+* User asks the model to use an MCP tool that returns text and an image.
+* The model receives the text and `Image omitted: the selected model does not support image input.`
+* The model does not receive the image.
+* User sees the text and the placeholder in the tool result.

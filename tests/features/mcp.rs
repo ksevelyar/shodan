@@ -123,6 +123,82 @@ async fn user_creates_character_blockout_from_reference_image() {
 }
 
 #[tokio::test]
+async fn user_receives_mcp_image_with_image_disabled_model() {
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(RESPONSES[0])
+        .with_response(RESPONSES[1])
+        .with_response(RESPONSES[2])
+        .with_response(RESPONSES[3])
+        .start_paused()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let settings_path = home.path().join(".shodan/settings.json");
+    let mut settings: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&settings_path).expect("the settings can be read"))
+            .expect("the settings are JSON");
+    settings["providers"]["openai"]["models"][0]["image"] = false.into();
+    std::fs::write(&settings_path, settings.to_string()).expect("the settings can be written");
+    let transcript = get_blender_transcript();
+    let blender = MockedMcp::new(&transcript);
+    configure_blender_server(home.path(), blender.command());
+    let mut application = build_test_app(home.path())
+        .with_arguments(&[
+            "--system-prompt",
+            "blank",
+            "--tools",
+            "read",
+            "--mcp",
+            "blender",
+        ])
+        .with_terminal_size(160, 80)
+        .run();
+    application
+        .wait_for_screen(super::support::is_mcp_status_hidden)
+        .await;
+    application.send_message(PROMPT);
+    for _ in 0..3 {
+        let mut request = receive_request(&mut requests).await;
+        crate::features::support::send_response(&mut request).await;
+    }
+    let mut request = receive_request(&mut requests).await;
+    let input = request.body["input"]
+        .as_array()
+        .expect("provider input exists");
+    let call = input
+        .iter()
+        .find(|item| {
+            item["type"] == "function_call"
+                && item["name"] == "blender_get_screenshot_of_area_as_image"
+        })
+        .expect("the model requests the viewport");
+    let result = input
+        .iter()
+        .find(|item| item["type"] == "function_call_output" && item["call_id"] == call["call_id"])
+        .expect("the provider receives the viewport result");
+    assert_eq!(
+        result["output"],
+        "Image omitted: the selected model does not support image input."
+    );
+    assert!(input.iter().any(|item| {
+        item["type"] == "function_call_output"
+            && item["output"]
+                .as_str()
+                .is_some_and(|text| text.contains("akira_character.blend"))
+    }));
+    application
+        .wait_for_screen(|screen| {
+            read_history(screen)
+                .contains("Image omitted: the selected model does not support image input.")
+        })
+        .await;
+    crate::features::support::send_response(&mut request).await;
+}
+
+#[tokio::test]
 async fn user_records_mcp_interactions() {
     let (address, mut requests) = RecordedProvider::build_openai()
         .with_response(RESPONSES[0])

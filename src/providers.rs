@@ -146,12 +146,6 @@ pub(crate) struct ProviderConnection {
     provider_name: &'static str,
 }
 
-#[derive(Clone, PartialEq, Eq)]
-pub struct ModelSelection {
-    pub provider: String,
-    pub model: String,
-}
-
 pub(crate) struct Providers {
     configured: Vec<Provider>,
 }
@@ -177,25 +171,6 @@ impl Providers {
             .find(|provider| provider.get_name() == name)
     }
 
-    pub(crate) fn get_models(
-        &self,
-    ) -> Vec<(ModelSelection, Option<crate::settings::ThinkingLevel>)> {
-        self.configured
-            .iter()
-            .flat_map(|provider| {
-                provider.models.iter().map(|model| {
-                    (
-                        ModelSelection {
-                            provider: provider.get_name().to_owned(),
-                            model: model.name.clone(),
-                        },
-                        model.thinking_level,
-                    )
-                })
-            })
-            .collect()
-    }
-
     pub(crate) fn set_recording_directory(&mut self, directory: PathBuf) {
         let recording = Arc::new(Mutex::new(SessionRecording::new(directory)));
         for provider in &mut self.configured {
@@ -206,7 +181,6 @@ impl Providers {
 
 #[derive(Clone)]
 pub(crate) struct Provider {
-    pub models: Vec<crate::settings::Model>,
     kind: ProviderKind,
     pub(crate) connection: ProviderConnection,
 }
@@ -322,11 +296,7 @@ pub(crate) fn build(settings: ProviderSettings) -> Result<Provider, ProviderErro
             state_directory: settings.state_directory,
         }),
     };
-    Ok(Provider {
-        models: settings.models,
-        kind,
-        connection,
-    })
+    Ok(Provider { kind, connection })
 }
 
 struct Recording {

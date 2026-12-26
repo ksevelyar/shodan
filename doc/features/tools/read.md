@@ -8,6 +8,7 @@
 * Text results contain at most 1,000 lines and 20 KiB, including when a line limit is requested.
 * When text remains, the result tells the model how to continue.
 * A leading `~` path component refers to the user’s home directory.
+* When a model configured with `image: false` reads an image, the model and user see a text placeholder instead of the image.
 * User is informed when an image exceeds 32 MiB or 8,000 pixels in width or height.
 * Images exceeding 2000 pixels in either dimension are sent as JPEG images fitting within 2000 by 2000 pixels.
 * Image files exceeding 2 MB are sent as JPEG images.
@@ -118,3 +119,12 @@ fn fibonacci(number: u32) -> u64 {
 * User asks the model to read the entire file.
 * The model receives a bounded result and instructions to continue within the line.
 * The model continues reading until it receives the entire line without splitting a character.
+
+### 13. User asks an image-disabled model to read an image
+* User configures inkling2-code with `image: false`.
+* The image `tests/features/fixtures/assets/molecule.png` is available in the project.
+* User asks the model to read the image.
+* The model calls `read` for the image file.
+* The model receives `Image omitted: the selected model does not support image input.`
+* The model does not receive the image.
+* User opens the read result and sees the placeholder.

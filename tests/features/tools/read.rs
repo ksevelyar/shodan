@@ -740,6 +740,51 @@ async fn user_asks_model_to_describe_image_with_one_word() {
         .await;
 }
 
+#[tokio::test]
+async fn user_asks_image_disabled_model_to_read_image() {
+    let (address, mut requests) = RecordedProvider::build_openai()
+        .with_response(include_str!(
+            "../fixtures/openai/describe_image/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/openai/describe_image/0002.response.txt"
+        ))
+        .start_paused()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let settings_path = home.path().join(".shodan/settings.json");
+    let mut settings: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&settings_path).expect("the settings can be read"))
+            .expect("the settings are JSON");
+    settings["providers"]["openai"]["default_model"] = "inkling2-code".into();
+    settings["providers"]["openai"]["models"][0]["name"] = "inkling2-code".into();
+    settings["providers"]["openai"]["models"][0]["image"] = false.into();
+    std::fs::write(&settings_path, settings.to_string()).expect("the settings can be written");
+
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--tools", "read"])
+        .run();
+    let path = "tests/features/fixtures/assets/molecule.png";
+    application.send_message(&format!("Read {path} using the read tool."));
+    let mut first_request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut first_request).await;
+    let mut second_request = receive_request(&mut requests).await;
+    let result = get_last_read_result(&second_request);
+    assert!(result.contains("Image omitted: the selected model does not support image input."));
+    application.click_read(path).await;
+    application
+        .wait_for_screen(|screen| {
+            read_history(screen)
+                .contains("Image omitted: the selected model does not support image input.")
+        })
+        .await;
+    crate::features::support::send_response(&mut second_request).await;
+}
+
 async fn verify_converted_image(
     path: &str,
     original_dimensions: &str,

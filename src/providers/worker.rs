@@ -7,8 +7,7 @@ use tokio::{
 };
 
 use super::{
-    ModelSelection, Provider, ProviderError, Providers, ResponseRequest, perform_openai_login,
-    request_response,
+    Provider, ProviderError, Providers, ResponseRequest, perform_openai_login, request_response,
 };
 use crate::{
     application::{ApplicationError, ApplicationEvent, ApplicationEventSender, ProviderEvent},
@@ -25,7 +24,7 @@ const RETRY_DELAYS: [Duration; 5] = [
 
 pub(crate) struct ModelRequest {
     pub provider: String,
-    pub model: String,
+    pub model: crate::settings::Model,
     pub history: Vec<SessionRecord>,
     pub session_identifier: String,
     pub id: u64,
@@ -34,7 +33,10 @@ pub(crate) struct ModelRequest {
 pub(crate) enum Command {
     Request(ModelRequest),
     Cancel,
-    ContextBudget(ModelSelection),
+    ContextBudget {
+        provider: String,
+        model: String,
+    },
     Login {
         state_directory: PathBuf,
         clipboard_command: Option<Vec<String>>,
@@ -107,7 +109,7 @@ async fn run(mut commands: mpsc::UnboundedReceiver<Command>, mut state: State) {
                 match command {
                     Command::Request(request) => state.handle_request(request),
                     Command::Cancel => state.abort_activity(),
-                    Command::ContextBudget(selection) => state.handle_context_budget(selection),
+                    Command::ContextBudget { provider, model } => state.handle_context_budget(provider, model),
                     Command::Login { state_directory, clipboard_command } => {
                         state.handle_login(state_directory, clipboard_command);
                     }
@@ -148,32 +150,27 @@ impl State {
                 }));
             return;
         };
-        let thinking_level = provider
-            .models
-            .iter()
-            .find(|model| model.name == request.model)
-            .and_then(|model| model.thinking_level);
+
         let app_events = self.events.clone();
         let task = self.tasks.spawn(async move {
-            if let Some(event) =
-                stream_response(&provider, &request, thinking_level, &app_events).await
-            {
+            if let Some(event) = stream_response(&provider, &request, &app_events).await {
                 let _ = app_events.send(ApplicationEvent::Provider(event));
             }
         });
         self.activity = Some(Activity::Response { task });
     }
 
-    fn handle_context_budget(&mut self, selection: ModelSelection) {
-        let Some(provider) = self.providers.provider(&selection.provider).cloned() else {
+    fn handle_context_budget(&mut self, provider_name: String, model: String) {
+        let Some(provider) = self.providers.provider(&provider_name).cloned() else {
             return;
         };
         let app_events = self.events.clone();
         self.tasks.spawn(async move {
-            if let Some(budget) = provider.fetch_context_budget(&selection.model).await {
+            if let Some(budget) = provider.fetch_context_budget(&model).await {
                 let _ =
                     app_events.send(ApplicationEvent::Provider(ProviderEvent::ContextResolved {
-                        selection,
+                        provider: provider_name,
+                        model,
                         budget,
                     }));
             }
@@ -239,13 +236,12 @@ impl State {
 async fn stream_response(
     provider: &Provider,
     request: &ModelRequest,
-    thinking_level: Option<crate::settings::ThinkingLevel>,
     events: &ApplicationEventSender,
 ) -> Option<ProviderEvent> {
     let response_request = ResponseRequest {
         provider: &request.provider,
-        model: &request.model,
-        thinking_level,
+        model: &request.model.name,
+        thinking_level: request.model.thinking_level,
         history: &request.history,
         session_identifier: &request.session_identifier,
         id: request.id,

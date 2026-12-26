@@ -19,7 +19,7 @@ See this [example configuration](https://github.com/ksevelyar/idempotent-desktop
       "address": "http://127.0.0.1:8080",
       "default_model": "inkling2-code",
       "models": [
-        { "name": "inkling2-code", "hotkey": "ctrl+3", "thinking_level": "low" }
+        { "name": "inkling2-code", "hotkey": "ctrl+3", "thinking_level": "low", "image": false }
       ]
     },
     "radiance": {
@@ -49,6 +49,8 @@ See this [example configuration](https://github.com/ksevelyar/idempotent-desktop
 
 ## Providers
 `default_provider` selects the provider used for new sessions. Each configured provider has a `default_model` and a `models` list. A model can specify a `thinking_level` (`minimal`, `low`, `medium`, `high`, `xhigh`, or `max`) and a `hotkey`. Use a model's hotkey to select it and its provider.
+
+Set a model's `image` to `false` to replace images returned by tools with a text placeholder. This is useful when image processing is disabled to reduce VRAM usage, but the model was trained to use images and may still request them. The setting defaults to `true`.
 
 Model and system-prompt hotkeys consist of `alt` or `ctrl` and one lowercase ASCII letter or digit, such as `alt+b` or `ctrl+1`. Hotkeys must be unique across models and prompts and cannot conflict with Shodan controls. Terminals and multiplexers may intercept hotkeys.
 

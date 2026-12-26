@@ -139,7 +139,8 @@ pub enum ApplicationEvent {
 
 pub enum ProviderEvent {
     ContextResolved {
-        selection: providers::ModelSelection,
+        provider: String,
+        model: String,
         budget: u64,
     },
     LoginMessage(String),
@@ -247,7 +248,7 @@ impl Error for ApplicationError {}
 struct ActiveTurn {
     id: u64,
     provider: String,
-    model: String,
+    model: settings::Model,
     aborted: bool,
 }
 
@@ -255,10 +256,7 @@ pub struct Application {
     session: Session,
     next_turn_id: u64,
     hotkeys: crate::settings::Hotkeys,
-    models: Vec<(
-        providers::ModelSelection,
-        Option<crate::settings::ThinkingLevel>,
-    )>,
+    models: Vec<(String, settings::Model)>,
     active_turn: Option<ActiveTurn>,
     event_sender: ApplicationEventSender,
     provider_worker: providers::ProviderWorker,
@@ -277,11 +275,9 @@ pub struct Application {
 impl Application {
     fn get_display_status(&self) -> DisplayStatus {
         let thinking = self
-            .models
-            .iter()
-            .find(|(selection, _)| *selection == self.session.selection)
-            .expect("selected model is configured")
-            .1
+            .session
+            .model
+            .thinking_level
             .map_or_else(String::new, |level| {
                 format!(" {}", level.as_provider_value())
             });
@@ -291,7 +287,7 @@ impl Application {
             tool_count: self.session.get_prompt().tools.len() + self.mcp_tools.len(),
             model: format!(
                 "{} {}{thinking}",
-                self.session.selection.provider, self.session.selection.model
+                self.session.provider, self.session.model.name
             ),
             statistics: self.session.statistics.clone(),
             context_budget: self.session.get_context_budget(),
@@ -307,17 +303,27 @@ pub async fn build(
 ) -> Result<(Application, ApplicationEvents), ApplicationError> {
     let record = settings.record;
     let resumed_session = settings.selected_session.is_some();
+    let models = std::iter::once(&settings.provider)
+        .chain(&settings.other_providers)
+        .flat_map(|provider| {
+            provider
+                .models
+                .iter()
+                .cloned()
+                .map(|model| (provider.selection.get_name().to_owned(), model))
+        })
+        .collect();
     let providers = providers::Providers::build(settings.provider, settings.other_providers)?;
     let session = Session::build(
         &settings.state_directory,
         &settings.working_directory,
         settings.selected_session,
-        settings.initial_selection,
+        settings.initial_provider,
+        settings.initial_model,
         settings.system_prompts,
         settings.selected_prompt,
     )
     .await?;
-    let models = providers.get_models();
     let (event_sender, application_events) = mpsc::unbounded_channel();
     let provider_worker = providers::ProviderWorker::start(
         providers,
@@ -527,8 +533,8 @@ fn submit_message(application: &mut Application, content: String) -> Result<(), 
     application.next_turn_id = application.next_turn_id.wrapping_add(1);
     application.active_turn = Some(ActiveTurn {
         id,
-        provider: application.session.selection.provider.clone(),
-        model: application.session.selection.model.clone(),
+        provider: application.session.provider.clone(),
+        model: application.session.model.clone(),
         aborted: false,
     });
     application
@@ -645,9 +651,10 @@ fn complete_model_response(
     if application.session.take_context_budget_retry() {
         application
             .provider_worker
-            .send(providers::Command::ContextBudget(
-                application.session.selection.clone(),
-            ))?;
+            .send(providers::Command::ContextBudget {
+                provider: application.session.provider.clone(),
+                model: application.session.model.name.clone(),
+            })?;
     }
     if calls.is_empty() {
         complete_turn(application);
@@ -659,6 +666,7 @@ fn complete_model_response(
         .expect("the response belongs to an active turn");
     application.tools.send(crate::tools::Command::Execute {
         turn_id: turn.id,
+        image: turn.model.image,
         calls,
     })
 }
@@ -694,16 +702,26 @@ fn refresh_context_budget(application: &mut Application) -> Result<(), Applicati
     application.session.reset_context_budget();
     application
         .provider_worker
-        .send(providers::Command::ContextBudget(
-            application.session.selection.clone(),
-        ))
+        .send(providers::Command::ContextBudget {
+            provider: application.session.provider.clone(),
+            model: application.session.model.name.clone(),
+        })
 }
 
 fn select_model(
     application: &mut Application,
-    selection: providers::ModelSelection,
+    provider: String,
+    model: &str,
 ) -> Result<(), ApplicationError> {
-    application.session.selection = selection;
+    let selected = application
+        .models
+        .iter()
+        .find(|(name, configured)| name == &provider && configured.name == model)
+        .expect("selected model is configured")
+        .1
+        .clone();
+    application.session.provider = provider;
+    application.session.model = selected;
     refresh_context_budget(application)
 }
 
@@ -767,7 +785,7 @@ async fn apply_ux_event(
                 .send(providers::Command::LoginInput(input))?;
         }
         UxEvent::ModelSelected { provider, model } => {
-            select_model(application, providers::ModelSelection { provider, model })?;
+            select_model(application, provider, &model)?;
         }
         UxEvent::LoginInputSubmitted(_) => {}
     }
@@ -792,10 +810,14 @@ fn apply_provider_event(
         return Ok(());
     }
     match event {
-        ProviderEvent::ContextResolved { selection, budget } => {
+        ProviderEvent::ContextResolved {
+            provider,
+            model,
+            budget,
+        } => {
             application
                 .session
-                .resolve_context_budget(&selection, budget);
+                .resolve_context_budget(&provider, &model, budget);
         }
         ProviderEvent::LoginMessage(message) if application.login => {
             application.updates.push(Update::LoginMessage(message));

@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use crate::{
     application::ApplicationError,
     cli::Arguments,
-    providers::{self, ModelSelection, ProviderSelection as ProviderChoice, ProviderSettings},
+    providers::{self, ProviderSelection as ProviderChoice, ProviderSettings},
     sessions::Session,
 };
 
@@ -53,6 +53,12 @@ pub(crate) struct Model {
     pub name: String,
     pub thinking_level: Option<ThinkingLevel>,
     pub hotkey: Option<Hotkey>,
+    #[serde(default = "enable_images_by_default")]
+    pub image: bool,
+}
+
+fn enable_images_by_default() -> bool {
+    true
 }
 
 #[derive(Clone, Deserialize)]
@@ -110,24 +116,18 @@ impl ProxySettings {
 }
 
 #[derive(Deserialize)]
-struct ModelConfiguration {
-    default_model: String,
-    models: Vec<Model>,
-}
-
-#[derive(Deserialize)]
 struct LocalProviderConfiguration {
     address: String,
-    #[serde(flatten)]
-    models: ModelConfiguration,
+    default_model: String,
+    models: Vec<Model>,
 }
 
 #[derive(Deserialize)]
 struct OpenaiConfiguration {
     address: Option<String>,
     authentication_address: Option<String>,
-    #[serde(flatten)]
-    models: ModelConfiguration,
+    default_model: String,
+    models: Vec<Model>,
 }
 
 #[derive(Deserialize)]
@@ -142,8 +142,8 @@ struct ProvidersConfiguration {
 struct OpenrouterConfiguration {
     address: Option<String>,
     api_key: Option<String>,
-    #[serde(flatten)]
-    models: ModelConfiguration,
+    default_model: String,
+    models: Vec<Model>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -173,7 +173,8 @@ pub struct ApplicationSettings {
     pub(crate) working_directory: PathBuf,
     pub(crate) provider: ProviderSettings,
     pub(crate) other_providers: Vec<ProviderSettings>,
-    pub(crate) initial_selection: ModelSelection,
+    pub(crate) initial_provider: String,
+    pub(crate) initial_model: Model,
     pub(crate) record: bool,
     pub(crate) mode: Mode,
     pub(crate) login: bool,
@@ -194,25 +195,16 @@ struct ProviderSelection {
 }
 
 impl ProviderSelection {
-    fn resolve_model(
-        &self,
-        override_model: Option<&str>,
-    ) -> Result<ModelSelection, ApplicationError> {
+    fn resolve_model(&self, override_model: Option<&str>) -> Result<Model, ApplicationError> {
         let model = override_model.unwrap_or(&self.default_model);
         let provider = self.kind.get_name();
-        if !self
-            .models
+        self.models
             .iter()
-            .any(|configured| configured.name == model)
-        {
-            return Err(ApplicationError::Configuration(format!(
+            .find(|configured| configured.name == model)
+            .cloned()
+            .ok_or_else(|| ApplicationError::Configuration(format!(
                 "Invalid provider or model selection: model not configured for {provider}: {model}"
-            )));
-        }
-        Ok(ModelSelection {
-            provider: provider.to_owned(),
-            model: model.to_owned(),
-        })
+            )))
     }
 }
 
@@ -294,7 +286,7 @@ fn build_hotkeys(
                 .providers
                 .llama
                 .as_ref()
-                .map(|provider| &provider.models.models),
+                .map(|provider| &provider.models),
         ),
         (
             "radiance",
@@ -302,7 +294,7 @@ fn build_hotkeys(
                 .providers
                 .radiance
                 .as_ref()
-                .map(|provider| &provider.models.models),
+                .map(|provider| &provider.models),
         ),
         (
             "openai",
@@ -310,7 +302,7 @@ fn build_hotkeys(
                 .providers
                 .openai
                 .as_ref()
-                .map(|provider| &provider.models.models),
+                .map(|provider| &provider.models),
         ),
         (
             "openrouter",
@@ -318,7 +310,7 @@ fn build_hotkeys(
                 .providers
                 .openrouter
                 .as_ref()
-                .map(|provider| &provider.models.models),
+                .map(|provider| &provider.models),
         ),
     ] {
         if let Some(models) = models {
@@ -389,14 +381,12 @@ pub(crate) fn load_application_settings(
         .map_err(|error| {
             ApplicationError::Configuration(format!("Invalid provider or model selection: {error}"))
         })?;
-    let mode = if let Some(prompt) = arguments.prompt {
-        Mode::SinglePrompt {
+    let mode = arguments
+        .prompt
+        .map_or(Mode::Tui, |prompt| Mode::SinglePrompt {
             prompt,
             benchmark: arguments.benchmark,
-        }
-    } else {
-        Mode::Tui
-    };
+        });
     let mut other_providers = Vec::new();
     for provider_name in ["llama", "radiance", "openai", "openrouter"] {
         if provider_name == selection.kind.get_name() {
@@ -427,11 +417,12 @@ pub(crate) fn load_application_settings(
             });
         }
     }
-    let initial_selection = selection.resolve_model(
+    let initial_model = selection.resolve_model(
         saved_selection
             .map(|(_, model)| model)
             .or(arguments.model.as_deref()),
     )?;
+    let initial_provider = selection.kind.get_name().to_owned();
     Ok(ApplicationSettings {
         working_directory,
         state_directory: state_directory.clone(),
@@ -446,7 +437,8 @@ pub(crate) fn load_application_settings(
             selection: selection.kind,
         },
         other_providers,
-        initial_selection,
+        initial_provider,
+        initial_model,
         record: arguments.record,
         mode,
         login: arguments.login,
@@ -478,7 +470,7 @@ impl Settings {
             None
         };
         let provider = provider.unwrap_or(&self.default_provider);
-        let (kind, configuration) = match provider {
+        let (kind, models, default_model) = match provider {
             "llama" => {
                 let configuration = self.providers.llama.as_ref().ok_or_else(|| {
                     io::Error::new(
@@ -491,6 +483,7 @@ impl Settings {
                         address: configuration.address.clone(),
                     },
                     &configuration.models,
+                    &configuration.default_model,
                 )
             }
             "radiance" => {
@@ -505,6 +498,7 @@ impl Settings {
                         address: configuration.address.clone(),
                     },
                     &configuration.models,
+                    &configuration.default_model,
                 )
             }
             "openai" => {
@@ -531,6 +525,7 @@ impl Settings {
                             .unwrap_or_else(|| "https://auth.openai.com".to_owned()),
                     },
                     &configuration.models,
+                    &configuration.default_model,
                 )
             }
             "openrouter" => {
@@ -549,6 +544,7 @@ impl Settings {
                             .unwrap_or_else(|| "https://openrouter.ai/api".to_owned()),
                     },
                     &configuration.models,
+                    &configuration.default_model,
                 )
             }
             _ => {
@@ -560,8 +556,8 @@ impl Settings {
         };
         Ok(ProviderSelection {
             kind,
-            models: configuration.models.clone(),
-            default_model: configuration.default_model.clone(),
+            models: models.clone(),
+            default_model: default_model.clone(),
         })
     }
 }

@@ -11,7 +11,7 @@ use tokio::{
     task::{JoinHandle, JoinSet},
 };
 
-use super::{ToolCall, ToolOutput, execute_builtin, mcp};
+use super::{Content, ToolCall, ToolOutput, execute_builtin, mcp};
 use crate::{
     application::{ApplicationError, ApplicationEvent, ApplicationEventSender, ToolEvent},
     settings::McpServer,
@@ -25,6 +25,7 @@ pub(crate) enum Command {
     },
     Execute {
         turn_id: u64,
+        image: bool,
         calls: Vec<ToolCall>,
     },
     Cancel,
@@ -55,6 +56,7 @@ impl ToolsWorker {
             connection: JoinSet::new(),
             connection_session: None,
             turn_id: None,
+            image: true,
             calls: VecDeque::new(),
             execution: JoinSet::new(),
             active_call: None,
@@ -104,6 +106,7 @@ struct State {
     connection: JoinSet<Result<mcp::Servers, ApplicationError>>,
     connection_session: Option<String>,
     turn_id: Option<u64>,
+    image: bool,
     calls: VecDeque<ToolCall>,
     execution: JoinSet<Result<ToolOutput, String>>,
     active_call: Option<String>,
@@ -118,8 +121,8 @@ async fn run(mut commands: mpsc::UnboundedReceiver<Command>, mut state: State) {
                         state.builtin_tools = builtin_tools;
                         state.connect_mcp_servers(session_id, mcp_servers);
                     }
-                    Some(Command::Execute { turn_id, calls }) => {
-                        state.execute_batch(turn_id, calls);
+                    Some(Command::Execute { turn_id, image, calls }) => {
+                        state.execute_batch(turn_id, image, calls);
                     }
                     Some(Command::Cancel) => state.interrupt_tool_calls(),
                     None => return,
@@ -207,8 +210,9 @@ impl State {
         }
     }
 
-    fn execute_batch(&mut self, turn_id: u64, calls: Vec<ToolCall>) {
+    fn execute_batch(&mut self, turn_id: u64, image: bool, calls: Vec<ToolCall>) {
         self.turn_id = Some(turn_id);
+        self.image = image;
         self.calls = calls.into();
         self.execute_next_tool_call();
     }
@@ -260,12 +264,23 @@ impl State {
 
     fn complete_tool_call(&mut self, result: Result<ToolOutput, String>) {
         let call_id = self.active_call.take().expect("tool call is active");
+        let mut result = result.unwrap_or_else(ToolOutput::fail);
+        if !self.image {
+            for item in &mut result.items {
+                if matches!(item, Content::Image(_)) {
+                    *item = Content::Text(
+                        "Image omitted: the selected model does not support image input."
+                            .to_owned(),
+                    );
+                }
+            }
+        }
         let _ = self
             .events
             .send(ApplicationEvent::Tool(ToolEvent::ToolResult {
                 id: self.turn_id.expect("a tool call has an active turn"),
                 call_id,
-                result: result.unwrap_or_else(ToolOutput::fail),
+                result,
             }));
     }
 

@@ -71,8 +71,7 @@ pub(crate) enum AbortOutcome {
 
 use crate::{
     application::ApplicationError,
-    providers::ModelSelection,
-    settings::{SystemPrompt, SystemPrompts},
+    settings::{Model, SystemPrompt, SystemPrompts},
     tools::{ToolCall, ToolOutput},
 };
 
@@ -111,7 +110,8 @@ enum ContextBudget {
 }
 
 pub(crate) struct Session {
-    pub selection: ModelSelection,
+    pub provider: String,
+    pub model: Model,
     pub history: Vec<SessionRecord>,
     active_response: Option<PartialResponse>,
     pub statistics: Statistics,
@@ -134,12 +134,13 @@ pub(crate) struct SelectedSession {
     path: std::path::PathBuf,
     lock_file: std::fs::File,
     records: Vec<SessionRecord>,
-    selection: ModelSelection,
+    provider: String,
+    model: String,
 }
 
 impl SelectedSession {
     pub(crate) fn get_selection(&self) -> (&str, &str) {
-        (&self.selection.provider, &self.selection.model)
+        (&self.provider, &self.model)
     }
 }
 
@@ -148,7 +149,8 @@ impl Session {
         state_directory: &std::path::Path,
         working_directory: &std::path::Path,
         selected_session: Option<SelectedSession>,
-        selection: ModelSelection,
+        provider: String,
+        model: Model,
         system_prompts: SystemPrompts,
         selected_prompt: Option<String>,
     ) -> Result<Self, ApplicationError> {
@@ -168,7 +170,8 @@ impl Session {
             .unwrap_or_else(|| system_prompts.get_default())
             .clone();
         let mut session = Self {
-            selection,
+            provider,
+            model,
             history: Vec::new(),
             active_response: None,
             statistics: Statistics::default(),
@@ -263,16 +266,13 @@ impl Session {
                 path.display()
             ))
         })?;
-        let selection = records
+        let (provider, model) = records
             .iter()
             .rev()
             .find_map(|record| match record {
                 SessionRecord::UserMessage {
                     provider, model, ..
-                } => Some(ModelSelection {
-                    provider: provider.clone(),
-                    model: model.clone(),
-                }),
+                } => Some((provider.clone(), model.clone())),
                 _ => None,
             })
             .expect("a validated session has a user message");
@@ -280,7 +280,8 @@ impl Session {
             path,
             lock_file,
             records,
-            selection,
+            provider,
+            model,
         })
     }
 
@@ -302,8 +303,8 @@ impl Session {
         }
         self.append_record(SessionRecord::UserMessage {
             content,
-            provider: self.selection.provider.clone(),
-            model: self.selection.model.clone(),
+            provider: self.provider.clone(),
+            model: self.model.name.clone(),
         })
     }
 
@@ -537,8 +538,8 @@ impl Session {
         self.context_budget = ContextBudget::Unresolved;
     }
 
-    pub(crate) fn resolve_context_budget(&mut self, selection: &ModelSelection, budget: u64) {
-        if &self.selection == selection {
+    pub(crate) fn resolve_context_budget(&mut self, provider: &str, model: &str, budget: u64) {
+        if self.provider == provider && self.model.name == model {
             self.context_budget = ContextBudget::Resolved(budget);
         }
     }
