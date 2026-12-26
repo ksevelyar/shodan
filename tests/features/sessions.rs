@@ -5,6 +5,51 @@ use super::support::{RecordedProvider, read_bottom_line, read_screen, receive_re
 use crossterm::event::KeyCode;
 
 #[tokio::test]
+async fn user_resumes_session_with_saved_tool_definitions() {
+    let (address, mut provider) = RecordedProvider::build_llama()
+        .with_response(include_str!(
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
+        ))
+        .start_paused()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    let mut records: Vec<serde_json::Value> =
+        include_str!("fixtures/llama/session-original-prompt.jsonl")
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("the session record is valid"))
+            .collect();
+    records[0]["system_message"]["tool_definitions"][0]["function"]["description"] =
+        serde_json::json!("Previously saved read description");
+    let session = records
+        .iter()
+        .map(|record| serde_json::to_string(record).expect("the record can be serialized"))
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
+    build_app_snapshot(home.path())
+        .build_llama(&address)
+        .build_file(
+            super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl"),
+            session,
+        )
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .run();
+    application
+        .wait_for_screen(super::support::is_mcp_status_hidden)
+        .await;
+    application.send_message("Continue");
+    let request = receive_request(&mut provider).await;
+    assert_eq!(request.body["tools"][0]["name"], "read");
+    assert_eq!(
+        request.body["tools"][0]["description"],
+        "Previously saved read description"
+    );
+}
+
+#[tokio::test]
 async fn user_resumes_session_in_selected_working_directory() {
     let (address, _provider) = RecordedProvider::build_llama().start().await;
     let home = tempfile::tempdir().expect("the test home can be created");

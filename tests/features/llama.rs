@@ -116,8 +116,9 @@ async fn user_resumes_conversation_with_tool_result() {
         .kill_on_drop(true)
         .spawn()
         .expect("Shodan starts");
-    receive_request(&mut requests).await;
-    receive_request(&mut requests).await;
+    let first_request = receive_request(&mut requests).await;
+    let tool_request = receive_request(&mut requests).await;
+    assert_eq!(first_request.body["tools"], tool_request.body["tools"]);
     let output = process.wait_with_output().await.expect("Shodan exits");
     assert!(
         output.status.success(),
@@ -140,6 +141,7 @@ async fn user_resumes_conversation_with_tool_result() {
         .spawn()
         .expect("Shodan resumes");
     let request = receive_request(&mut requests).await;
+    assert_eq!(first_request.body["tools"], request.body["tools"]);
     let input = request.body["input"]
         .as_array()
         .expect("history is present");

@@ -7,7 +7,7 @@ use tokio::time::{Duration, Instant, timeout_at};
 use super::ProviderError;
 use crate::{
     application::{ApplicationEvent, ApplicationEventSender, ProviderEvent},
-    sessions::Message,
+    sessions::SessionRecord,
     tools::{Content, ToolCall, ToolOutput},
 };
 
@@ -34,7 +34,7 @@ pub(super) trait ResponsesProvider {
 }
 
 fn build_input(
-    messages: &[Message],
+    history: &[SessionRecord],
     provider_name: &str,
     model_name: &str,
 ) -> (String, Vec<Value>) {
@@ -42,10 +42,10 @@ fn build_input(
     let mut input = Vec::new();
     let mut turn_provider = "";
     let mut turn_model = "";
-    for message in messages {
-        match message {
-            Message::System(content) => instructions.push_str(content),
-            Message::User {
+    for record in history {
+        match record {
+            SessionRecord::SystemMessage { content, .. } => instructions.push_str(content),
+            SessionRecord::UserMessage {
                 content,
                 provider,
                 model,
@@ -54,7 +54,7 @@ fn build_input(
                 turn_model = model;
                 input.push(json!({"role": "user", "content": content}));
             }
-            Message::ModelResponse {
+            SessionRecord::Response {
                 provider_output,
                 content,
                 tool_calls,
@@ -73,12 +73,13 @@ fn build_input(
                     }
                 }
             }
-            Message::ToolResult { call_id, result } => {
+            SessionRecord::ToolResult { call_id, result } => {
                 input.push(json!({"type": "function_call_output", "call_id": call_id, "output": encode_tool_output(result)}));
             }
-            Message::InterruptedModelResponse { .. }
-            | Message::FailedResponse(_)
-            | Message::ApplicationError(_) => {}
+            SessionRecord::Retry { .. }
+            | SessionRecord::Failure { .. }
+            | SessionRecord::Abort { .. }
+            | SessionRecord::ApplicationError { .. } => {}
         }
     }
     (instructions, input)
@@ -315,9 +316,15 @@ async fn classify_error_response(
 }
 
 fn build_request(request: &super::ResponseRequest<'_>, provider: &impl ResponsesProvider) -> Value {
-    let (instructions, input) = build_input(request.messages, request.provider, request.model);
+    let (instructions, input) = build_input(request.history, request.provider, request.model);
+    let Some(SessionRecord::SystemMessage {
+        tool_definitions, ..
+    }) = request.history.first()
+    else {
+        unreachable!("a session starts with a system message")
+    };
     let mut body = json!({"model": request.model, "instructions": instructions, "input": input,
-            "tools": describe_response_tools(request.tools), "store": false, "stream": true});
+            "tools": describe_response_tools(tool_definitions), "store": false, "stream": true});
     provider.configure_request(&mut body, request.thinking_level);
     body
 }

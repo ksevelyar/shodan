@@ -527,7 +527,9 @@ fn is_active_turn(application: &Application, id: u64) -> bool {
 }
 
 fn submit_message(application: &mut Application, content: String) -> Result<(), ApplicationError> {
-    let messages = application.session.prepare_user_request(content)?;
+    application
+        .session
+        .record_user_message(content, &application.mcp_tools)?;
     queue_update(application, Update::ResponseStarted);
     let id = application.next_turn_id;
     application.next_turn_id = application.next_turn_id.wrapping_add(1);
@@ -538,27 +540,22 @@ fn submit_message(application: &mut Application, content: String) -> Result<(), 
         started: Instant::now(),
         aborted: false,
     });
-    start_response(application, messages)?;
+    start_response(application)?;
     Ok(())
 }
 
-fn start_response(
-    application: &mut Application,
-    messages: Vec<Message>,
-) -> Result<(), ApplicationError> {
+fn start_response(application: &mut Application) -> Result<(), ApplicationError> {
+    application.session.start_model_response();
     application.session.start_response_measurement();
     let turn = application
         .active_turn
         .as_ref()
         .expect("a response has an active turn");
     let session_identifier = application.session.get_identifier().to_owned();
-    let mut available_tools = crate::tools::describe_tools(&application.session.get_prompt().tools);
-    available_tools.extend(application.mcp_tools.iter().cloned());
     let request = providers::ModelRequest {
         provider: turn.provider.clone(),
         model: turn.model.clone(),
-        messages,
-        tools: available_tools,
+        history: application.session.history.clone(),
         session_identifier,
         id: turn.id,
     };
@@ -913,9 +910,8 @@ fn apply_tool_event(
                     application.active_turn = None;
                     queue_update(application, Update::TurnStopped);
                 } else {
-                    let messages = application.session.prepare_model_request();
                     queue_update(application, Update::ResponseStarted);
-                    start_response(application, messages)?;
+                    start_response(application)?;
                 }
             }
         }

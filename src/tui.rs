@@ -88,11 +88,7 @@ where
 }
 
 fn push_user_message(display: &mut Display, content: &str) {
-    display.messages.push(Message::User {
-        content: content.to_owned(),
-        provider: String::new(),
-        model: String::new(),
-    });
+    display.messages.push(Message::User(content.to_owned()));
 }
 
 pub(crate) fn finish_turn<BackendType: Backend, EventSource>(
@@ -250,16 +246,8 @@ fn build_display_messages(history: &[SessionRecord]) -> Vec<Message> {
             SessionRecord::SystemMessage { content, .. } => {
                 messages.push(Message::System(content.clone()));
             }
-            SessionRecord::UserMessage {
-                content,
-                provider,
-                model,
-            } => {
-                messages.push(Message::User {
-                    content: content.clone(),
-                    provider: provider.clone(),
-                    model: model.clone(),
-                });
+            SessionRecord::UserMessage { content, .. } => {
+                messages.push(Message::User(content.clone()));
             }
             SessionRecord::Response {
                 content,
@@ -271,7 +259,6 @@ fn build_display_messages(history: &[SessionRecord]) -> Vec<Message> {
                     content: content.clone(),
                     thinking: thinking.clone(),
                     tool_calls: tool_calls.clone(),
-                    provider_output: Vec::new(),
                 });
             }
             SessionRecord::Retry {
@@ -360,7 +347,6 @@ fn apply_update<BackendType: Backend, EventSource>(
             content: String::new(),
             thinking: String::new(),
             tool_calls: Vec::new(),
-            provider_output: Vec::new(),
         }),
         Update::TextAdded(text) => {
             if let Some(Message::ModelResponse { content, .. }) = display.messages.last_mut() {

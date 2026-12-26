@@ -10,9 +10,13 @@ use criterion::Criterion;
 use crossterm::event::{KeyCode, MouseButton, MouseEventKind};
 use ratatui::{buffer::Buffer, style::Color};
 use support::{
-    BLENDER_TOOLS_TRANSCRIPT, MockedMcp, TestApplication, build_app_snapshot, build_test_app,
-    configure_blender_server, get_project_session_path, read_screen,
+    RecordedProvider, TestApplication, build_app_snapshot, build_test_app,
+    get_project_session_path, is_mcp_status_hidden, read_bottom_line, read_history, read_screen,
+    receive_request, send_response,
 };
+
+const LONG_CONVERSATION: &str =
+    include_str!("../tests/features/fixtures/tui/long_conversation/session.jsonl");
 
 async fn run_restored_history(home: &Path) -> TestApplication {
     let mut application = build_test_app(home)
@@ -21,8 +25,8 @@ async fn run_restored_history(home: &Path) -> TestApplication {
     let frame = application.wait_for_next_frame().await;
     let screen = read_screen(&frame);
     assert!(
-        screen.contains("akira_preview.png"),
-        "the restored response appears in the first frame: {screen}"
+        screen.contains("read src/tools/mcp.rs"),
+        "the restored conversation appears in the first frame: {screen}"
     );
     application
 }
@@ -33,12 +37,10 @@ fn prepare_history() -> tempfile::TempDir {
         .build_openai("http://127.0.0.1:1")
         .build_file(
             get_project_session_path("26-01-01_00-00-00-000.jsonl"),
-            include_str!("../tests/features/fixtures/openai/akira_blockout/session.jsonl"),
+            LONG_CONVERSATION,
         )
         .write()
         .expect("the benchmark snapshot can be written");
-    let blender = MockedMcp::new(Path::new(BLENDER_TOOLS_TRANSCRIPT));
-    configure_blender_server(home.path(), blender.command());
     home
 }
 
@@ -195,7 +197,9 @@ fn benchmark_resize_history(criterion: &mut Criterion) {
 
 fn benchmark_restore_history(criterion: &mut Criterion) {
     let mut history = None;
-    criterion.bench_function("restore_history", |benchmark| {
+    let mut group = criterion.benchmark_group("conversation");
+    group.sample_size(10);
+    group.bench_function("restore_history", |benchmark| {
         let history = history.get_or_insert_with(prepare_history);
         benchmark.iter_custom(|iterations| {
             let mut elapsed = std::time::Duration::ZERO;
@@ -221,6 +225,54 @@ fn benchmark_restore_history(criterion: &mut Criterion) {
             elapsed
         });
     });
+    group.finish();
+}
+
+fn benchmark_send_message(criterion: &mut Criterion) {
+    let runtime = tokio::runtime::Runtime::new().expect("the benchmark runtime starts");
+    let mut group = criterion.benchmark_group("conversation");
+    group.sample_size(10);
+    group.bench_function("send_message", |benchmark| {
+        benchmark.iter_custom(|iterations| {
+            runtime.block_on(async {
+                let mut elapsed = Duration::ZERO;
+                for _ in 0..iterations {
+                    let (address, mut provider) = RecordedProvider::build_openai()
+                        .with_response(include_str!("../tests/features/fixtures/openai/chat.txt"))
+                        .start_paused()
+                        .await;
+                    let home = tempfile::tempdir().expect("the benchmark home can be created");
+                    build_app_snapshot(home.path())
+                        .build_openai(&address)
+                        .build_file(
+                            get_project_session_path("26-01-01_00-00-00-000.jsonl"),
+                            LONG_CONVERSATION,
+                        )
+                        .write()
+                        .expect("the benchmark snapshot can be written");
+                    let mut application = build_test_app(home.path())
+                        .with_arguments(&["--session", "0"])
+                        .run();
+                    application
+                        .wait_for_screen(|screen| {
+                            is_mcp_status_hidden(screen)
+                                && read_bottom_line(screen).contains("gpt-6.1-terra")
+                        })
+                        .await;
+                    let started = Instant::now();
+                    application.send_message("Summarize the conversation.");
+                    let mut request = receive_request(&mut provider).await;
+                    send_response(&mut request).await;
+                    application
+                        .wait_for_screen(|screen| read_history(screen).contains("Hello, world!"))
+                        .await;
+                    elapsed += started.elapsed();
+                }
+                elapsed
+            })
+        });
+    });
+    group.finish();
 }
 
 fn measure_restore_history(home: &Path) {
@@ -238,6 +290,7 @@ fn main() {
         benchmark_scroll_history(&mut criterion);
         benchmark_drag_selection(&mut criterion);
         benchmark_resize_history(&mut criterion);
+        benchmark_send_message(&mut criterion);
         benchmark_restore_history(&mut criterion);
         criterion.final_summary();
     }

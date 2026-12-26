@@ -12,7 +12,7 @@ use super::{
 };
 use crate::{
     application::{ApplicationError, ApplicationEvent, ApplicationEventSender, ProviderEvent},
-    sessions::Message,
+    sessions::SessionRecord,
 };
 
 const RETRY_DELAYS: [Duration; 5] = [
@@ -26,8 +26,7 @@ const RETRY_DELAYS: [Duration; 5] = [
 pub(crate) struct ModelRequest {
     pub provider: String,
     pub model: String,
-    pub messages: Vec<Message>,
-    pub tools: Vec<serde_json::Value>,
+    pub history: Vec<SessionRecord>,
     pub session_identifier: String,
     pub id: u64,
 }
@@ -247,8 +246,7 @@ async fn stream_response(
         provider: &request.provider,
         model: &request.model,
         thinking_level,
-        messages: &request.messages,
-        tools: &request.tools,
+        history: &request.history,
         session_identifier: &request.session_identifier,
         id: request.id,
     };

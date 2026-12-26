@@ -313,11 +313,10 @@ fn draw_conversation(frame: &mut Frame<'_>, screen: &mut Screen, display: &super
     ])
     .split(panels[2]);
     let width = usize::from(areas[0].width).max(1);
-    let queued_message = screen.input.queued_message().map(|message| Message::User {
-        content: message.to_owned(),
-        provider: String::new(),
-        model: String::new(),
-    });
+    let queued_message = screen
+        .input
+        .queued_message()
+        .map(|message| Message::User(message.to_owned()));
     let messages = if matches!(screen.view, View::ProviderLogin) {
         &screen.login_messages
     } else {

@@ -11,6 +11,7 @@ pub(crate) enum SessionRecord {
         content: String,
         tools: Vec<String>,
         mcp_servers: Vec<String>,
+        tool_definitions: Vec<serde_json::Value>,
     },
     UserMessage {
         content: String,
@@ -75,19 +76,14 @@ use crate::{
     tools::{ToolCall, ToolOutput},
 };
 
-#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, PartialEq)]
 pub(crate) enum Message {
     System(String),
-    User {
-        content: String,
-        provider: String,
-        model: String,
-    },
+    User(String),
     ModelResponse {
         content: String,
         thinking: String,
         tool_calls: Vec<ToolCall>,
-        provider_output: Vec<serde_json::Value>,
     },
     InterruptedModelResponse {
         content: String,
@@ -309,59 +305,34 @@ impl Session {
         })
     }
 
-    pub(crate) fn prepare_user_request(
+    pub(crate) fn record_user_message(
         &mut self,
         content: String,
-    ) -> Result<Vec<Message>, ApplicationError> {
+        mcp_tools: &[serde_json::Value],
+    ) -> Result<(), ApplicationError> {
+        if !self.saved {
+            let mut definitions = crate::tools::describe_tools(&self.prompt.tools);
+            definitions.extend_from_slice(mcp_tools);
+            let Some(SessionRecord::SystemMessage {
+                tool_definitions, ..
+            }) = self.history.first_mut()
+            else {
+                unreachable!("a session starts with a system message")
+            };
+            *tool_definitions = definitions;
+        }
         self.append_record(SessionRecord::UserMessage {
             content,
             provider: self.selection.provider.clone(),
             model: self.selection.model.clone(),
-        })?;
-        Ok(self.prepare_model_request())
+        })
     }
 
-    pub(crate) fn prepare_model_request(&mut self) -> Vec<Message> {
-        let messages = self
-            .history
-            .iter()
-            .filter_map(|record| match record {
-                SessionRecord::SystemMessage { content, .. } => {
-                    Some(Message::System(content.clone()))
-                }
-                SessionRecord::UserMessage {
-                    content,
-                    provider,
-                    model,
-                } => Some(Message::User {
-                    content: content.clone(),
-                    provider: provider.clone(),
-                    model: model.clone(),
-                }),
-                SessionRecord::Response {
-                    content,
-                    thinking,
-                    tool_calls,
-                    provider_output,
-                    ..
-                } => Some(Message::ModelResponse {
-                    content: content.clone(),
-                    thinking: thinking.clone(),
-                    tool_calls: tool_calls.clone(),
-                    provider_output: provider_output.clone(),
-                }),
-                SessionRecord::ToolResult { call_id, result } => Some(Message::ToolResult {
-                    call_id: call_id.clone(),
-                    result: result.clone(),
-                }),
-                _ => None,
-            })
-            .collect();
+    pub(crate) fn start_model_response(&mut self) {
         self.active_response = Some(PartialResponse {
             content: String::new(),
             thinking: String::new(),
         });
-        messages
     }
 
     pub(crate) fn record_tool_result(
@@ -563,6 +534,7 @@ impl Session {
             content: self.prompt.get_system_message(&self.working_directory),
             tools: self.prompt.tools.clone(),
             mcp_servers: self.prompt.mcp_servers.clone(),
+            tool_definitions: Vec::new(),
         }];
         self.active_response = None;
     }

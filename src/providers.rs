@@ -66,8 +66,7 @@ pub(crate) struct ResponseRequest<'a> {
     pub provider: &'a str,
     pub model: &'a str,
     pub thinking_level: Option<crate::settings::ThinkingLevel>,
-    pub messages: &'a [crate::sessions::Message],
-    pub tools: &'a [serde_json::Value],
+    pub history: &'a [crate::sessions::SessionRecord],
     pub session_identifier: &'a str,
     pub id: u64,
 }

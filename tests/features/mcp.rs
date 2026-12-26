@@ -52,8 +52,10 @@ async fn user_creates_character_blockout_from_reference_image() {
     application.press_key(crossterm::event::KeyCode::Enter);
 
     let mut request = receive_request(&mut requests).await;
+    let tool_definitions = request.body["tools"].clone();
     crate::features::support::send_response(&mut request).await;
     let mut request = receive_request(&mut requests).await;
+    assert_eq!(request.body["tools"], tool_definitions);
     assert!(
         request.body["input"]
             .as_array()

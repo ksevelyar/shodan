@@ -193,7 +193,7 @@ fn handle_interface_action(screen: &mut Screen, action: InterfaceAction, message
             let history = messages
                 .iter()
                 .filter_map(|message| {
-                    if let Message::User { content, .. } = message {
+                    if let Message::User(content) = message {
                         Some(content.as_str())
                     } else {
                         None

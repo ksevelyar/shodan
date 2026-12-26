@@ -1,4 +1,4 @@
-{"system_message":{"system_prompt_name":"blank","content":"","tools":[],"mcp_servers":[]}}
+{"system_message":{"system_prompt_name":"blank","content":"","tools":[],"mcp_servers":[],"tool_definitions":[]}}
 {"user_message":{"content":"Hello","provider":"llama","model":"inkling2-code"}}
 {"response":{"content":"Hello! How can I help you today?","thinking":"","tool_calls":[],"provider_output":[],"statistics":{"input_tokens":0,"cached_tokens":0,"output_tokens":0,"usage_available":false,"response_duration":null,"cost":null}}}
 {"user_message":{"content":"Follow up","provider":"openai","model":"gpt-6.1-terra"}}

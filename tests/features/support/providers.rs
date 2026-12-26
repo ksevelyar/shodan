@@ -2,7 +2,7 @@ use super::{TestApplication, read_screen};
 use axum::{
     Json, Router,
     body::{Body, Bytes},
-    extract::State,
+    extract::{DefaultBodyLimit, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::Response,
     routing::{get, post},
@@ -231,7 +231,8 @@ impl ProviderBuilder {
                 .route("/v1/responses", post(replay_response))
                 .route("/v1/models", get(replay_openrouter_metadata)),
         }
-        .with_state(state);
+        .with_state(state)
+        .layer(DefaultBodyLimit::disable());
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
             .expect("the mock server binds to a local port");

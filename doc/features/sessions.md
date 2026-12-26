@@ -10,7 +10,8 @@
 * Shodan saves user messages, completed model messages, tool results, and application errors as they occur.
 * User can resume a session after an incomplete final save and continue from the last complete saved activity.
 * User sees application errors in the conversation and the model does not receive them.
-* Shodan saves the selected system prompt, built-in tools, and MCP servers with the session.
+* Shodan saves the selected system prompt, built-in tools, MCP servers, and available tool definitions with the session.
+* Resuming a session sends its saved tool definitions to the model.
 * When user sends a message, Shodan saves the selected provider and model with the session.
 * User can resume a session with `--session <number>`.
 * Session `0` is the most recently updated session for the current working directory.
@@ -125,3 +126,10 @@
 * User starts Shodan at 17:28 local time on 10 December 2026.
 * User sends the first message.
 * User sees a session filename beginning with `26-12-10_17-28-`.
+
+### 14. User resumes a session with saved tool definitions
+
+* User has an existing session with a saved tool definition.
+* The current tool definition has since changed.
+* User resumes the session and sends another message.
+* Model receives the saved tool definition.
