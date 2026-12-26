@@ -108,6 +108,7 @@ pub(crate) enum InterfaceAction {
     MoveDown,
     ScrollUp,
     ScrollDown,
+    ScrollToTop,
     ScrollToBottom,
 }
 
@@ -151,6 +152,9 @@ impl fmt::Display for Command {
             }
             Self::Interface(Ui::ScrollUp) => formatter.write_str("Scroll the conversation up"),
             Self::Interface(Ui::ScrollDown) => formatter.write_str("Scroll the conversation down"),
+            Self::Interface(Ui::ScrollToTop) => {
+                formatter.write_str("Scroll to the beginning of the conversation")
+            }
             Self::Interface(Ui::ScrollToBottom) => {
                 formatter.write_str("Scroll to the bottom of the conversation")
             }
@@ -203,7 +207,7 @@ const fn bind(key: KeyCode, modifiers: ModifierMatch, command: Command) -> Fixed
     }
 }
 
-static FIXED_BINDINGS: [FixedBinding; 18] = [
+static FIXED_BINDINGS: [FixedBinding; 19] = [
     bind(
         KeyCode::Char('h'),
         Exact(KeyModifiers::CONTROL),
@@ -254,6 +258,11 @@ static FIXED_BINDINGS: [FixedBinding; 18] = [
         KeyCode::Char('s'),
         Exact(KeyModifiers::CONTROL),
         Command::Application(App::PrepareHandoff),
+    ),
+    bind(
+        KeyCode::Home,
+        Contains(KeyModifiers::CONTROL),
+        Command::Interface(Ui::ScrollToTop),
     ),
     bind(
         KeyCode::End,

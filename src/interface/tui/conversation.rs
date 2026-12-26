@@ -29,6 +29,13 @@ struct FormattedMessage {
     lines: Vec<Line<'static>>,
     read_calls: Vec<(Range<usize>, String)>,
     dirty: bool,
+    pending_edits: Vec<PendingEdit>,
+}
+
+struct PendingEdit {
+    call_id: String,
+    path: String,
+    lines: Range<usize>,
 }
 
 fn format_model_message(content: &str, thinking: &str) -> Vec<(String, Style)> {
@@ -192,8 +199,9 @@ fn format_tool_calls(
     width: usize,
     expanded_reads: &HashSet<String>,
     read_calls: &mut Vec<(Range<usize>, String)>,
-) -> Vec<Line<'static>> {
-    let mut lines = Vec::new();
+    pending_edits: &mut Vec<PendingEdit>,
+    lines: &mut Vec<Line<'static>>,
+) {
     for call in tool_calls {
         let start = lines.len();
         let arguments = parse_call_arguments(call);
@@ -273,7 +281,18 @@ fn format_tool_calls(
             && (!successful_read || expanded_reads.contains(&call.id))
         {
             lines.push(Line::default().style(style));
+            let start = lines.len();
             lines.extend(format_tool_result(Some(call), result, width));
+            if result.successful
+                && matches!(result.presentation, Presentation::Diff { .. })
+                && let Some(path) = get_string_argument(&arguments, "path")
+            {
+                pending_edits.push(PendingEdit {
+                    call_id: call.id.clone(),
+                    path,
+                    lines: start..lines.len(),
+                });
+            }
         }
         lines.push(message_padding(style, width));
         if successful_read {
@@ -281,7 +300,6 @@ fn format_tool_calls(
         }
         lines.push(Line::default());
     }
-    lines
 }
 
 fn format_conversation_section(
@@ -357,7 +375,7 @@ fn format_file_result(
             width,
         )),
         Presentation::Diff { original, updated } => {
-            Some(format_edit_result(&path, original, updated, width))
+            Some(format_edit_result(&path, original, updated, width, false))
         }
         _ if call.name == "write" => Some(format_read_result(
             &get_string_argument(&arguments, "content")?,
@@ -462,14 +480,26 @@ fn format_edit_result(
     original: &str,
     updated: &str,
     width: usize,
+    highlight_edits: bool,
 ) -> Vec<Line<'static>> {
     let diff = TextDiff::from_lines(original, updated);
-    let original = highlight_source(original, path, "");
-    let updated = highlight_source(updated, path, "");
-    let number_width = original.len().max(updated.len()).to_string().len();
+    let original_highlights = highlight_edits.then(|| highlight_source(original, path, ""));
+    let updated_highlights = highlight_edits.then(|| highlight_source(updated, path, ""));
+    let number_width = diff
+        .old_slices()
+        .len()
+        .max(diff.new_slices().len())
+        .to_string()
+        .len();
+    let plain_style = syntect::highlighting::Style {
+        foreground: get_syntax_theme()
+            .settings
+            .foreground
+            .expect("the syntax theme has a foreground"),
+        ..syntect::highlighting::Style::default()
+    };
     let mut lines = Vec::new();
-    let context_lines = 3;
-    for (group_number, group) in diff.grouped_ops(context_lines).iter().enumerate() {
+    for (group_number, group) in diff.grouped_ops(3).iter().enumerate() {
         if group_number > 0 {
             lines.push(
                 Line::from("...").style(Style::default().bg(Color::from(Palette::DarkGrayPurple))),
@@ -477,15 +507,15 @@ fn format_edit_result(
         }
         for operation in group {
             for change in diff.iter_changes(operation) {
-                let (marker, number, segments, foreground, background) = match change.tag() {
+                let (marker, index, highlights, foreground, background) = match change.tag() {
                     ChangeTag::Delete => {
                         let index = change
                             .old_index()
                             .expect("deleted lines have original positions");
                         (
                             '-',
-                            index + 1,
-                            &original[index],
+                            index,
+                            original_highlights.as_ref(),
                             Color::from(Palette::Red),
                             Color::from(Palette::DarkRed),
                         )
@@ -496,8 +526,8 @@ fn format_edit_result(
                             .expect("added lines have updated positions");
                         (
                             '+',
-                            index + 1,
-                            &updated[index],
+                            index,
+                            updated_highlights.as_ref(),
                             Color::from(Palette::MutedGreen),
                             Color::from(Palette::DarkGreen),
                         )
@@ -508,13 +538,16 @@ fn format_edit_result(
                             .expect("context lines have original positions");
                         (
                             ' ',
-                            index + 1,
-                            &original[index],
+                            index,
+                            original_highlights.as_ref(),
                             Color::from(Palette::MutedBlueGray),
                             Color::from(Palette::DarkGrayPurple),
                         )
                     }
                 };
+                let plain = [(plain_style, change.value())];
+                let segments = highlights.map_or(plain.as_slice(), |lines| lines[index].as_slice());
+                let number = index + 1;
                 let prefix = format!("{marker} {number:>number_width$}  ");
                 lines.extend(format_source_line(
                     &prefix, segments, foreground, background, width,
@@ -545,95 +578,94 @@ fn format_tool_result(
     wrap_message_section(output.display_text().trim_end_matches('\n'), style, width)
 }
 
-fn format_messages(
-    messages: &[Message],
+fn format_message(
+    message: &Message,
     conversation: &[Message],
     width: usize,
     expanded_reads: &HashSet<String>,
     read_calls: &mut Vec<(Range<usize>, String)>,
+    pending_edits: &mut Vec<PendingEdit>,
     raw_responses: bool,
 ) -> Vec<Line<'static>> {
-    let mut lines = Vec::new();
-    for message in messages {
-        if let Message::ToolResult { call_id, .. } = message
-            && conversation.iter().any(|candidate| matches!(candidate, Message::ModelResponse { tool_calls, .. } if tool_calls.iter().any(|call| &call.id == call_id)))
-        {
-            continue;
-        }
-        if let Message::ToolResult { result, .. } = message {
-            let style = get_tool_result_style(result.successful);
-            lines.push(message_padding(style, width));
-            lines.extend(format_tool_result(None, result, width));
-            lines.push(message_padding(style, width));
-            lines.push(Line::default());
-            continue;
-        }
-        let (sections, user) = match message {
-            Message::System(content) => (
-                vec![(content.trim_end_matches('\n').to_owned(), Style::default())],
-                false,
-            ),
-            Message::User(content) => (vec![(content.clone(), Style::default())], true),
-            Message::FailedResponse(content) | Message::ApplicationError(content) => (
-                vec![(
-                    content.clone(),
-                    Style::default().fg(Color::from(Palette::Red)),
-                )],
-                false,
-            ),
-            Message::ToolResult { .. } => unreachable!("tool results are formatted separately"),
-            Message::ModelResponse {
-                content, thinking, ..
-            }
-            | Message::InterruptedModelResponse { content, thinking } => {
-                (format_model_message(content, thinking), false)
-            }
-        };
-        for (position, (content, style)) in sections.into_iter().enumerate() {
-            if position > 0 {
-                lines.push(Line::default());
-            }
-            lines.extend(format_conversation_section(
-                &content,
-                style,
-                user,
-                message,
-                width,
-                raw_responses,
-            ));
-        }
-        if let Message::ModelResponse { tool_calls, .. } = message {
-            if !tool_calls.is_empty() && !lines.is_empty() {
-                lines.push(Line::default());
-            }
-            let start = lines.len();
-            let mut calls = Vec::new();
-            lines.extend(format_tool_calls(
-                tool_calls,
-                conversation,
-                width,
-                expanded_reads,
-                &mut calls,
-            ));
-            read_calls.extend(
-                calls
-                    .into_iter()
-                    .map(|(range, call_id)| (range.start + start..range.end + start, call_id)),
-            );
-        }
-        if !matches!(message, Message::InterruptedModelResponse { .. })
-            && lines.last().is_some_and(|line| !line.spans.is_empty())
-        {
-            lines.push(Line::default());
-        }
+    if let Message::ToolResult { call_id, .. } = message
+        && conversation.iter().any(|candidate| matches!(candidate, Message::ModelResponse { tool_calls, .. } if tool_calls.iter().any(|call| &call.id == call_id)))
+    {
+        return Vec::new();
     }
-    for line in &mut lines {
+    let mut lines = Vec::new();
+    if let Message::ToolResult { result, .. } = message {
+        let style = get_tool_result_style(result.successful);
+        lines.push(message_padding(style, width));
+        lines.extend(format_tool_result(None, result, width));
+        lines.push(message_padding(style, width));
+        lines.push(Line::default());
+        pad_backgrounds(&mut lines, width);
+        return lines;
+    }
+    let (sections, user) = match message {
+        Message::System(content) => (
+            vec![(content.trim_end_matches('\n').to_owned(), Style::default())],
+            false,
+        ),
+        Message::User(content) => (vec![(content.clone(), Style::default())], true),
+        Message::FailedResponse(content) | Message::ApplicationError(content) => (
+            vec![(
+                content.clone(),
+                Style::default().fg(Color::from(Palette::Red)),
+            )],
+            false,
+        ),
+        Message::ToolResult { .. } => unreachable!("tool results are formatted separately"),
+        Message::ModelResponse {
+            content, thinking, ..
+        }
+        | Message::InterruptedModelResponse { content, thinking } => {
+            (format_model_message(content, thinking), false)
+        }
+    };
+    for (position, (content, style)) in sections.into_iter().enumerate() {
+        if position > 0 {
+            lines.push(Line::default());
+        }
+        lines.extend(format_conversation_section(
+            &content,
+            style,
+            user,
+            message,
+            width,
+            raw_responses,
+        ));
+    }
+    if let Message::ModelResponse { tool_calls, .. } = message {
+        if !tool_calls.is_empty() && !lines.is_empty() {
+            lines.push(Line::default());
+        }
+        format_tool_calls(
+            tool_calls,
+            conversation,
+            width,
+            expanded_reads,
+            read_calls,
+            pending_edits,
+            &mut lines,
+        );
+    }
+    if !matches!(message, Message::InterruptedModelResponse { .. })
+        && lines.last().is_some_and(|line| !line.spans.is_empty())
+    {
+        lines.push(Line::default());
+    }
+    pad_backgrounds(&mut lines, width);
+    lines
+}
+
+fn pad_backgrounds(lines: &mut [Line<'static>], width: usize) {
+    for line in lines {
         if line.style.bg.is_some() {
             let padding = width.saturating_sub(line.width());
             line.spans.push(Span::raw(" ".repeat(padding)));
         }
     }
-    lines
 }
 
 impl FormattedMessages {
@@ -656,6 +688,62 @@ impl FormattedMessages {
             .take(height)
             .cloned()
             .collect()
+    }
+
+    pub(super) fn highlight_window(
+        &mut self,
+        start: usize,
+        height: usize,
+    ) -> Result<(), &'static str> {
+        let mut result = Ok(());
+        let mut row = 0;
+        let range_start = start.saturating_sub(height);
+        let range_end = start.saturating_add(height.saturating_mul(2));
+        for formatted in &mut self.messages {
+            let end = row + formatted.lines.len();
+            if end > range_start && row < range_end {
+                for edit in std::mem::take(&mut formatted.pending_edits) {
+                    let Some(Presentation::Diff { original, updated }) = formatted
+                        .tool_results
+                        .iter()
+                        .find_map(|message| match message {
+                            Message::ToolResult { call_id, result } if call_id == &edit.call_id => {
+                                Some(&result.presentation)
+                            }
+                            _ => None,
+                        })
+                    else {
+                        result = Err("Failed to highlight an edit");
+                        continue;
+                    };
+                    let mut lines =
+                        format_edit_result(&edit.path, original, updated, self.width, true);
+                    pad_backgrounds(&mut lines, self.width);
+                    let original_lines = &formatted.lines[edit.lines.clone()];
+                    let same_layout = original_lines.len() == lines.len()
+                        && original_lines
+                            .iter()
+                            .zip(&lines)
+                            .all(|(original, highlighted)| {
+                                original
+                                    .spans
+                                    .iter()
+                                    .flat_map(|span| span.content.chars())
+                                    .eq(highlighted
+                                        .spans
+                                        .iter()
+                                        .flat_map(|span| span.content.chars()))
+                            });
+                    if same_layout {
+                        formatted.lines.splice(edit.lines, lines);
+                    } else {
+                        result = Err("Failed to highlight an edit");
+                    }
+                }
+            }
+            row = end;
+        }
+        result
     }
 
     pub(super) fn read_call_at(&self, row: usize) -> Option<String> {
@@ -717,12 +805,14 @@ impl FormattedMessages {
                 continue;
             }
             let mut read_calls = Vec::new();
-            let lines = format_messages(
-                std::slice::from_ref(message),
+            let mut pending_edits = Vec::new();
+            let lines = format_message(
+                message,
                 messages,
                 width,
                 expanded_reads,
                 &mut read_calls,
+                &mut pending_edits,
                 raw_responses,
             );
             let formatted = FormattedMessage {
@@ -735,6 +825,7 @@ impl FormattedMessages {
                 lines,
                 read_calls,
                 dirty: false,
+                pending_edits,
             };
             if position == self.messages.len() {
                 self.messages.push(formatted);

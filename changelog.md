@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+* optimize restored conversation rendering
+* unify application event loop across interfaces
+* refactor providers and tools to actors
+* add --benchmark option
+* add radiance support
+
 ## 0.40.0
 * show preview, line count and size for large fetch results
 * split tui and application

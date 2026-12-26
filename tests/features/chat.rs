@@ -1190,6 +1190,33 @@ async fn user_exits_with_ctrl_c() {
 }
 
 #[tokio::test]
+async fn user_jumps_to_beginning_and_end_of_conversation() {
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_openai("http://127.0.0.1:1")
+        .build_file(
+            super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl"),
+            include_str!("fixtures/tui/long_conversation/session.jsonl"),
+        )
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--session", "0"])
+        .run();
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("read src/tools/mcp.rs"))
+        .await;
+    application.press_control_home();
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("Research relevant source code"))
+        .await;
+    application.press_control_end();
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("read src/tools/mcp.rs"))
+        .await;
+}
+
+#[tokio::test]
 async fn user_starts_session_and_scrolls_through_long_response() {
     let response = include_str!(
         "fixtures/llama/start_session_and_scroll_through_long_response/0001.response.txt"

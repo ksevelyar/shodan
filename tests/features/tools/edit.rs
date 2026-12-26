@@ -15,6 +15,17 @@ fn prepare_file(scenario: &str, file: &str, content: Option<&str>) -> std::path:
     path
 }
 
+fn find_diff_row(screen: &ratatui::buffer::Buffer, text: &str) -> u16 {
+    (0..screen.area.height)
+        .find(|row| {
+            (0..screen.area.width)
+                .map(|column| screen[(column, *row)].symbol())
+                .collect::<String>()
+                .contains(text)
+        })
+        .expect("the diff line is visible")
+}
+
 #[tokio::test]
 async fn user_edits_file() {
     let original = "fn fibonacci(number: u32) -> u64 {\n    match number {\n        0 => 0,\n        1 => 1,\n        _ => fibonacci(number - 1) + fibonacci(number - 2),\n    }\n}\n";
@@ -73,17 +84,7 @@ async fn user_edits_file() {
     assert!(
         read_history(&screen).contains("edit target/edit-scenarios/user_edits_file/fibonacci.rs")
     );
-    let find_row = |text: &str| {
-        (0..screen.area.height)
-            .find(|row| {
-                (0..screen.area.width)
-                    .map(|column| screen[(column, *row)].symbol())
-                    .collect::<String>()
-                    .contains(text)
-            })
-            .expect("the diff line is visible")
-    };
-    let row = find_row("+ 2      let mut previous = 0;");
+    let row = find_diff_row(&screen, "+ 2      let mut previous = 0;");
     let line = (0..screen.area.width)
         .map(|column| screen[(column, row)].symbol())
         .collect::<String>();
@@ -97,11 +98,11 @@ async fn user_edits_file() {
     for (row, background) in [
         (row, ratatui::style::Color::Rgb(30, 52, 39)),
         (
-            find_row("- 2      match number {"),
+            find_diff_row(&screen, "- 2      match number {"),
             ratatui::style::Color::Rgb(73, 30, 39),
         ),
         (
-            find_row("  1  fn fibonacci"),
+            find_diff_row(&screen, "  1  fn fibonacci"),
             ratatui::style::Color::Rgb(38, 34, 41),
         ),
     ] {
@@ -109,6 +110,19 @@ async fn user_edits_file() {
             assert_eq!(screen[(column, row)].bg, background);
         }
     }
+    application.resize_terminal(100, 24);
+    let screen = application
+        .wait_for_screen(|screen| {
+            screen.area.width == 100
+                && read_history(screen).contains("+ 2      let mut previous = 0;")
+        })
+        .await;
+    let row = find_diff_row(&screen, "+ 2      let mut previous = 0;");
+    assert_eq!(
+        screen[(0, row)].fg,
+        ratatui::style::Color::Rgb(87, 161, 109)
+    );
+    assert_ne!(screen[(keyword, row)].fg, screen[(keyword + 8, row)].fg);
 }
 
 #[tokio::test]

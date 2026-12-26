@@ -51,6 +51,7 @@ async fn user_reads_hotkeys() {
         "Ctrl+C",
         "Ctrl+E",
         "Ctrl+End",
+        "Ctrl+Home",
         "Ctrl+H",
         "Ctrl+L",
         "Ctrl+R",

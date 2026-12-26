@@ -443,6 +443,13 @@ impl TestApplication {
             .expect("the application receives terminal input");
     }
 
+    pub fn press_control_home(&self) {
+        let key = KeyEvent::new(KeyCode::Home, KeyModifiers::CONTROL);
+        self.events
+            .send(Ok(Event::Key(key)))
+            .expect("the application receives terminal input");
+    }
+
     pub fn press_control_end(&self) {
         let key = KeyEvent::new(KeyCode::End, KeyModifiers::CONTROL);
         self.events

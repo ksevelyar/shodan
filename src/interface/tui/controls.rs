@@ -206,6 +206,7 @@ fn handle_interface_action(screen: &mut Screen, action: InterfaceAction, message
         }
         InterfaceAction::ScrollUp => scroll_up(screen, 8),
         InterfaceAction::ScrollDown => scroll_down(screen, 8),
+        InterfaceAction::ScrollToTop => screen.scroll_to_top(),
         InterfaceAction::ScrollToBottom => screen.scroll_to_bottom(),
     }
 }

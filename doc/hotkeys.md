@@ -11,6 +11,7 @@
 * A configured **model hotkey** selects its model and provider.
 * A configured **system-prompt hotkey** selects its prompt.
 * **Page Up / Page Down** scrolls the conversation.
+* **Ctrl+Home** scrolls to the beginning of the conversation.
 * **Ctrl+End** scrolls to the bottom of the conversation.
 
 ## Input

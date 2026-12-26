@@ -94,6 +94,10 @@ impl Screen {
         self.error = None;
     }
 
+    pub(super) fn scroll_to_top(&mut self) {
+        self.scroll_from_bottom = self.maximum_scroll;
+    }
+
     pub(super) fn scroll_to_bottom(&mut self) {
         self.scroll_from_bottom = 0;
     }
@@ -286,24 +290,21 @@ pub(super) fn draw_screen(
     }
 }
 
-fn draw_conversation(frame: &mut Frame<'_>, screen: &mut Screen, display: &super::Display) {
-    let formatted_messages = if screen.raw_responses {
-        &mut screen.raw_formatted_messages
-    } else {
-        &mut screen.formatted_messages
-    };
-    let input_height = screen
-        .input
-        .get_height(frame.area().width, frame.area().height);
-    let scroll_from_bottom = &mut screen.scroll_from_bottom;
-    let maximum_scroll = &mut screen.maximum_scroll;
+struct ConversationAreas {
+    heading: Rect,
+    history: Rect,
+    input: Rect,
+    status: Rect,
+}
+
+fn calculate_conversation_areas(area: Rect, input: &Input) -> ConversationAreas {
+    let input_height = input.get_height(area.width, area.height);
     let panels = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(1),
         Constraint::Min(0),
     ])
-    .split(frame.area());
-    draw_prompt_heading(frame, panels[0], &display.status);
+    .split(area);
     let areas = Layout::vertical([
         Constraint::Min(0),
         Constraint::Length(1),
@@ -312,7 +313,45 @@ fn draw_conversation(frame: &mut Frame<'_>, screen: &mut Screen, display: &super
         Constraint::Length(1),
     ])
     .split(panels[2]);
-    let width = usize::from(areas[0].width).max(1);
+    ConversationAreas {
+        heading: panels[0],
+        history: areas[0],
+        input: Rect::new(
+            areas[1].x,
+            areas[1].y,
+            areas[1].width,
+            areas[1].height + areas[2].height + areas[3].height,
+        ),
+        status: areas[4],
+    }
+}
+
+fn draw_conversation(frame: &mut Frame<'_>, screen: &mut Screen, display: &super::Display) {
+    let areas = calculate_conversation_areas(frame.area(), &screen.input);
+    draw_prompt_heading(frame, areas.heading, &display.status);
+    draw_conversation_history(frame, screen, display, areas.history);
+    draw_input(frame, &mut screen.input, areas.input);
+    draw_status(
+        frame,
+        screen.error.as_deref(),
+        &display.status,
+        areas.status,
+    );
+    let viewport = screen.get_viewport();
+    draw_selection(frame, &mut screen.selection, &viewport);
+}
+
+fn draw_conversation_history(
+    frame: &mut Frame<'_>,
+    screen: &mut Screen,
+    display: &super::Display,
+    area: Rect,
+) {
+    let formatted_messages = if screen.raw_responses {
+        &mut screen.raw_formatted_messages
+    } else {
+        &mut screen.formatted_messages
+    };
     let queued_message = screen
         .input
         .queued_message()
@@ -325,46 +364,65 @@ fn draw_conversation(frame: &mut Frame<'_>, screen: &mut Screen, display: &super
     formatted_messages.update(
         messages,
         queued_message.as_ref(),
-        width,
+        usize::from(area.width).max(1),
         &screen.expanded_reads,
         screen.raw_responses,
     );
-    let line_count = formatted_messages.get_line_count();
-    let height = usize::from(areas[0].height);
-    let previous_maximum_scroll = *maximum_scroll;
+    let height = usize::from(area.height);
+    let start = update_scroll_position(
+        &mut screen.scroll_from_bottom,
+        &mut screen.maximum_scroll,
+        formatted_messages.get_line_count(),
+        height,
+    );
+    if let Err(error) = formatted_messages.highlight_window(start, height) {
+        screen.error.get_or_insert_with(|| error.to_owned());
+    }
+    let visible = formatted_messages.get_visible_lines(start, height);
+    frame.render_widget(Paragraph::new(visible), area);
+}
+
+fn update_scroll_position(
+    scroll_from_bottom: &mut usize,
+    maximum_scroll: &mut usize,
+    line_count: usize,
+    height: usize,
+) -> usize {
+    let previous_maximum = *maximum_scroll;
     *maximum_scroll = line_count.saturating_sub(height);
     if *scroll_from_bottom > 0 && *scroll_from_bottom != usize::MAX {
         *scroll_from_bottom = scroll_from_bottom
-            .saturating_add(maximum_scroll.saturating_sub(previous_maximum_scroll))
-            .saturating_sub(previous_maximum_scroll.saturating_sub(*maximum_scroll));
+            .saturating_add(maximum_scroll.saturating_sub(previous_maximum))
+            .saturating_sub(previous_maximum.saturating_sub(*maximum_scroll));
     }
     *scroll_from_bottom = (*scroll_from_bottom).min(*maximum_scroll);
-    let start = maximum_scroll.saturating_sub(*scroll_from_bottom);
-    let visible = formatted_messages.get_visible_lines(start, height);
-    frame.render_widget(Paragraph::new(visible), areas[0]);
-    let input_area = Rect::new(
-        areas[1].x,
-        areas[1].y,
-        areas[1].width,
-        areas[1].height + areas[2].height + areas[3].height,
-    );
-    let input_border = Block::default()
+    maximum_scroll.saturating_sub(*scroll_from_bottom)
+}
+
+fn draw_input(frame: &mut Frame<'_>, input: &mut Input, area: Rect) {
+    let border = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(Color::from(Palette::DeepBlueGray)));
-    let input_content = input_border.inner(input_area);
-    frame.render_widget(input_border, input_area);
-    screen.input.draw(frame, input_content);
-    if let Some(error) = &screen.error {
+    let content = border.inner(area);
+    frame.render_widget(border, area);
+    input.draw(frame, content);
+}
+
+fn draw_status(
+    frame: &mut Frame<'_>,
+    error: Option<&str>,
+    status: &crate::interface::DisplayStatus,
+    area: Rect,
+) {
+    if let Some(error) = error {
         frame.render_widget(
-            Paragraph::new(error.as_str()).style(Style::default().fg(Color::from(Palette::Red))),
-            areas[4],
+            Paragraph::new(error).style(Style::default().fg(Color::from(Palette::Red))),
+            area,
         );
     } else {
-        status::render(frame, areas[4], &display.status);
+        status::render(frame, area, status);
     }
-    let viewport = screen.get_viewport();
-    draw_selection(frame, &mut screen.selection, &viewport);
 }
 
 fn format_help(hotkeys: &Hotkeys) -> String {

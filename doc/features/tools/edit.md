@@ -74,6 +74,7 @@ fn fibonacci(number: u32) -> u64 {
 ```
 
 * Model reports the change.
+* User resizes the terminal and still sees the syntax-highlighted diff.
 
 ### 3. User edits multiple parts of a file
 

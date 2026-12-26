@@ -5,6 +5,7 @@
 * User can chat with a configured model in a console session.
 * Conversation history is retained during the session.
 * User can scroll conversation history one line at a time with the mouse wheel anywhere in the terminal.
+* User can jump to the beginning or end of the conversation.
 * Model responses stream as they are generated.
 * User sees model thinking in grey with Markdown formatting as it streams, without a label.
 * One empty line separates thinking from the preceding and following conversation sections.
@@ -82,7 +83,13 @@
 * User presses Ctrl-C.
 * Application exits successfully.
 
-### 9. User aborts a response after a completed tool
+### 9. User jumps to the beginning and end of a conversation
+
+* User resumes a long conversation at its end.
+* User presses Ctrl+Home and sees the beginning of the conversation.
+* User presses Ctrl+End and sees the end of the conversation.
+
+### 10. User aborts a response after a completed tool
 
 * User asks the model to read a file.
 * The model reads the file and begins responding.
