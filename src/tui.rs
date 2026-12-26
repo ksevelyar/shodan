@@ -91,16 +91,11 @@ fn push_user_message(display: &mut Display, content: &str) {
     display.messages.push(Message::User(content.to_owned()));
 }
 
-pub(crate) fn finish_turn<BackendType: Backend, EventSource>(
+fn submit_queued_message<BackendType: Backend, EventSource>(
     tui: &mut Tui<BackendType, EventSource>,
     display: &mut Display,
-    ready: bool,
 ) -> Option<crate::application::UxEvent> {
     tui.waiting = false;
-    if !ready {
-        tui.screen.input.restore_queued_message();
-        return None;
-    }
     let message = tui.screen.input.take_queued_message()?;
     push_user_message(display, &message);
     tui.waiting = true;
@@ -108,7 +103,7 @@ pub(crate) fn finish_turn<BackendType: Backend, EventSource>(
     Some(crate::application::UxEvent::MessageSubmitted(message))
 }
 
-pub(crate) fn restore_queued_input<BackendType: Backend, EventSource>(
+fn restore_queued_input<BackendType: Backend, EventSource>(
     tui: &mut Tui<BackendType, EventSource>,
 ) {
     tui.waiting = false;
@@ -387,10 +382,7 @@ fn apply_update<BackendType: Backend, EventSource>(
                 tui.screen.input.prepend_text(&text);
             }
         }
-        Update::TurnCompleted => {
-            let ready = matches!(display.status.mcp, McpStatus::Ready);
-            return finish_turn(tui, display, ready);
-        }
+        Update::ReadyForNextTurn => return submit_queued_message(tui, display),
         Update::TurnStopped => restore_queued_input(tui),
         Update::LoginMessage(message) => tui
             .screen

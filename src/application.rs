@@ -203,7 +203,7 @@ pub(crate) enum Update {
         message: Message,
         prefill: Option<String>,
     },
-    TurnCompleted,
+    ReadyForNextTurn,
     TurnStopped,
     LoginMessage(String),
     LoginFinished,
@@ -516,7 +516,12 @@ fn record_tool_result(
 
 fn complete_turn(application: &mut Application) {
     application.active_turn = None;
-    queue_update(application, Update::TurnCompleted);
+    let update = if matches!(application.mcp_status, McpStatus::Ready) {
+        Update::ReadyForNextTurn
+    } else {
+        Update::TurnStopped
+    };
+    queue_update(application, update);
 }
 
 fn is_active_turn(application: &Application, id: u64) -> bool {
