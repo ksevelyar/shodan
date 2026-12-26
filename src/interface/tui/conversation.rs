@@ -1,5 +1,3 @@
-mod ansi;
-
 use std::{collections::HashSet, fmt::Write as _, ops::Range, path::Path};
 
 use ratatui::{
@@ -11,11 +9,11 @@ use syntect::easy::HighlightLines;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use super::{
-    markdown,
+    ansi, markdown,
     theme::{Palette, get_syntax_theme, get_syntaxes},
 };
 use crate::{
-    sessions::Message,
+    interface::Message,
     tools::{Presentation, ToolCall, ToolOutput},
 };
 

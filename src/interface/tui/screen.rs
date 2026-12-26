@@ -17,7 +17,7 @@ use super::{
     theme::Palette,
 };
 use crate::{
-    sessions::Message,
+    interface::Message,
     settings::{ApplicationAction, Command, Hotkeys, InterfaceAction},
 };
 
@@ -229,7 +229,7 @@ pub(super) fn advance_selection_scroll(screen: &mut Screen) {
 fn draw_prompt_heading(
     frame: &mut Frame<'_>,
     heading: Rect,
-    status: &crate::application::DisplayStatus,
+    status: &crate::interface::DisplayStatus,
 ) {
     frame.render_widget(
         Paragraph::new("─".repeat(usize::from(heading.width)))

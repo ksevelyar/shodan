@@ -2,7 +2,7 @@ use std::{fmt::Write, io, path::PathBuf};
 
 use crate::{
     application::ApplicationError,
-    sessions::Session,
+    sessions::Statistics,
     settings::{CONFIGURED_HOTKEY_DESCRIPTION, Hotkeys},
 };
 
@@ -67,23 +67,19 @@ struct BenchmarkReport {
 }
 
 pub(crate) fn write_benchmark_report(
-    session: &Session,
-    result: &Result<String, ApplicationError>,
+    statistics: &Statistics,
+    result: Result<&str, &ApplicationError>,
     output: &mut impl io::Write,
 ) -> Result<(), ApplicationError> {
     let (final_message, error) = match result {
-        Ok(response) => (Some(response.clone()), None),
-        Err(error) => (
-            session.get_final_response().map(str::to_owned),
-            Some(error.to_string()),
-        ),
+        Ok(response) => (Some(response.to_owned()), None),
+        Err(error) => (None, Some(error.to_string())),
     };
     let status = if error.is_some() {
         "failed"
     } else {
         "completed"
     };
-    let statistics = &session.statistics;
     let usage_available = statistics.peak_context_tokens.is_some();
     let output_tokens = usage_available.then_some(statistics.total_output_tokens);
     let provider_duration = statistics.total_response_duration.as_secs_f64();

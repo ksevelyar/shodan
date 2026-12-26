@@ -2,7 +2,7 @@ use std::io;
 
 use crossterm::event::EventStream;
 use ratatui::backend::CrosstermBackend;
-use shdn::{application::run, tui::TerminalMode};
+use shdn::{application::run, interface::TerminalMode};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {

@@ -1,3 +1,4 @@
+mod ansi;
 mod controls;
 mod conversation;
 mod input;
@@ -18,9 +19,9 @@ use futures_util::{Stream, StreamExt};
 use ratatui::backend::Backend;
 
 use crate::{
-    application::{ApplicationError, DisplayStatus, McpStatus, Update},
+    application::{ApplicationError, ApplicationEvent, ApplicationEventSender},
     clipboard::copy_to_clipboard,
-    sessions::{AbortOutcome, Message, PartialResponse, SessionRecord},
+    interface::{Display, McpStatus, Message, ResponseDelta, ResponseOutcome, TurnOutcome, Update},
 };
 
 #[derive(Clone, Copy)]
@@ -34,8 +35,15 @@ pub struct Tui<BackendType: Backend, EventSource> {
     events: EventSource,
     screen: Screen,
     clipboard_command: Option<Vec<String>>,
-    waiting: bool,
-    session_changing: bool,
+    turn: TurnState,
+    pending_session_requests: usize,
+}
+
+enum TurnState {
+    Idle,
+    Responding,
+    ReadyForNextTurn,
+    Stopped,
 }
 
 #[doc = "# Errors\nReturns an error if the terminal cannot be initialized."]
@@ -54,14 +62,9 @@ where
         events,
         screen: Screen::default(),
         clipboard_command,
-        waiting: false,
-        session_changing: false,
+        turn: TurnState::Idle,
+        pending_session_requests: 0,
     })
-}
-
-pub(crate) struct Display {
-    pub messages: Vec<Message>,
-    pub status: DisplayStatus,
 }
 
 pub(crate) fn draw<BackendType: Backend, EventSource>(
@@ -94,19 +97,19 @@ fn push_user_message(display: &mut Display, content: &str) {
 fn submit_queued_message<BackendType: Backend, EventSource>(
     tui: &mut Tui<BackendType, EventSource>,
     display: &mut Display,
-) -> Option<crate::application::UxEvent> {
-    tui.waiting = false;
+) -> Option<crate::interface::UxEvent> {
+    tui.turn = TurnState::Idle;
     let message = tui.screen.input.take_queued_message()?;
     push_user_message(display, &message);
-    tui.waiting = true;
+    tui.turn = TurnState::Responding;
     tui.screen.scroll_to_bottom();
-    Some(crate::application::UxEvent::MessageSubmitted(message))
+    Some(crate::interface::UxEvent::MessageSubmitted(message))
 }
 
 fn restore_queued_input<BackendType: Backend, EventSource>(
     tui: &mut Tui<BackendType, EventSource>,
 ) {
-    tui.waiting = false;
+    tui.turn = TurnState::Idle;
     tui.screen.input.restore_queued_message();
 }
 
@@ -186,21 +189,16 @@ pub(crate) async fn handle_input<BackendType: Backend, EventSource>(
     hotkeys: &crate::settings::Hotkeys,
     status: SubmissionStatus,
     settings: &InputSettings<'_>,
-) -> Result<Option<crate::application::UxEvent>, ApplicationError>
+) -> Result<Option<crate::interface::UxEvent>, ApplicationError>
 where
     BackendType::Error: Send + Sync + 'static,
 {
-    use crate::application::UxEvent;
+    use crate::interface::UxEvent;
 
-    let status = if tui.waiting {
-        SubmissionStatus::Responding
-    } else {
-        status
-    };
     match controls::handle_input(&mut tui.screen, input, &display.messages, hotkeys, status) {
         Some(controls::InputAction::Ux(UxEvent::MessageSubmitted(message))) => {
             push_user_message(display, &message);
-            tui.waiting = true;
+            tui.turn = TurnState::Responding;
             Ok(Some(UxEvent::MessageSubmitted(message)))
         }
         Some(controls::InputAction::Ux(event)) => {
@@ -208,7 +206,7 @@ where
                 event,
                 UxEvent::SessionStartRequested | UxEvent::PromptSelected { .. }
             ) {
-                tui.session_changing = true;
+                tui.pending_session_requests += 1;
             }
             Ok(Some(event))
         }
@@ -234,82 +232,6 @@ where
     }
 }
 
-fn build_display_messages(history: &[SessionRecord]) -> Vec<Message> {
-    let mut messages = Vec::with_capacity(history.len());
-    for record in history {
-        match record {
-            SessionRecord::SystemMessage { content, .. } => {
-                messages.push(Message::System(content.clone()));
-            }
-            SessionRecord::UserMessage { content, .. } => {
-                messages.push(Message::User(content.clone()));
-            }
-            SessionRecord::Response {
-                content,
-                thinking,
-                tool_calls,
-                ..
-            } => {
-                messages.push(Message::ModelResponse {
-                    content: content.clone(),
-                    thinking: thinking.clone(),
-                    tool_calls: tool_calls.clone(),
-                });
-            }
-            SessionRecord::Retry {
-                partial_response,
-                error,
-                ..
-            } => {
-                if let Some(partial) = partial_response.as_ref().and_then(display_partial) {
-                    messages.push(partial);
-                }
-                messages.push(Message::ApplicationError(error.clone()));
-            }
-            SessionRecord::Failure {
-                partial_response,
-                error,
-                ..
-            } => {
-                if let Some(partial) = partial_response.as_ref().and_then(display_partial) {
-                    messages.push(partial);
-                }
-                if let Some(error) = error {
-                    messages.push(Message::ApplicationError(error.clone()));
-                }
-            }
-            SessionRecord::Abort {
-                outcome: AbortOutcome::Response { partial_response },
-            } => {
-                if let Some(partial) = display_partial(partial_response) {
-                    messages.push(partial);
-                }
-                messages.push(Message::ApplicationError("Request was aborted".to_owned()));
-            }
-            SessionRecord::ToolResult { call_id, result } => {
-                messages.push(Message::ToolResult {
-                    call_id: call_id.clone(),
-                    result: result.clone(),
-                });
-            }
-            SessionRecord::ApplicationError { message } => {
-                messages.push(Message::ApplicationError(message.clone()));
-            }
-        }
-    }
-    messages
-}
-
-fn display_partial(partial: &PartialResponse) -> Option<Message> {
-    if partial.content.is_empty() && partial.thinking.is_empty() {
-        return None;
-    }
-    Some(Message::InterruptedModelResponse {
-        content: partial.content.clone(),
-        thinking: partial.thinking.clone(),
-    })
-}
-
 fn finish_partial_response(display: &mut Display) {
     if let Some(Message::ModelResponse { .. }) = display.messages.last() {
         let Some(Message::ModelResponse {
@@ -331,59 +253,55 @@ fn apply_update<BackendType: Backend, EventSource>(
     tui: &mut Tui<BackendType, EventSource>,
     display: &mut Display,
     update: Update,
-) -> Option<crate::application::UxEvent> {
+) -> Result<Option<crate::interface::UxEvent>, ApplicationError> {
     match update {
         Update::Status(status) => {
-            tui.session_changing = false;
             display.status = status;
         }
+        Update::Fatal(error) => return Err(error),
         Update::MessageAdded(message) => display.messages.push(message),
-        Update::ResponseStarted => display.messages.push(Message::ModelResponse {
-            content: String::new(),
-            thinking: String::new(),
-            tool_calls: Vec::new(),
-        }),
-        Update::TextAdded(text) => {
+        Update::ResponseDelta(ResponseDelta::Text(text)) => {
             if let Some(Message::ModelResponse { content, .. }) = display.messages.last_mut() {
                 content.push_str(&text);
             }
         }
-        Update::ThinkingAdded(text) => {
+        Update::ResponseDelta(ResponseDelta::Thinking(text)) => {
             if let Some(Message::ModelResponse { thinking, .. }) = display.messages.last_mut() {
                 thinking.push_str(&text);
             }
         }
-        Update::ResponseCompleted { calls } => {
+        Update::ResponseFinished(ResponseOutcome::Completed { calls }) => {
             if let Some(Message::ModelResponse { tool_calls, .. }) = display.messages.last_mut() {
                 *tool_calls = calls;
             }
         }
-        Update::Retry(error) => {
-            finish_partial_response(display);
-            display.messages.push(Message::ApplicationError(error));
-        }
-        Update::ResponseFailed(error) => {
+        Update::ResponseFinished(ResponseOutcome::Interrupted { error }) => {
             finish_partial_response(display);
             if let Some(error) = error {
                 display.messages.push(Message::ApplicationError(error));
             }
         }
-        Update::ResponseAborted => {
-            finish_partial_response(display);
-            display
-                .messages
-                .push(Message::ApplicationError("Request was aborted".to_owned()));
-        }
-        Update::SessionStarted { message, prefill } => {
-            display.messages.clear();
-            display.messages.push(message);
+        Update::SessionStarted { messages, prefill } => {
+            tui.screen.input.take_queued_message();
+            tui.turn = TurnState::Idle;
+            display.messages = messages;
             tui.screen.reset_view();
             if let Some(text) = prefill {
                 tui.screen.input.prepend_text(&text);
             }
         }
-        Update::ReadyForNextTurn => return submit_queued_message(tui, display),
-        Update::TurnStopped => restore_queued_input(tui),
+        Update::SessionRequestFinished => {
+            tui.pending_session_requests = tui
+                .pending_session_requests
+                .checked_sub(1)
+                .expect("a session request is awaiting acknowledgement");
+        }
+        Update::TurnFinished(TurnOutcome::Completed { .. }) => {
+            tui.turn = TurnState::ReadyForNextTurn;
+        }
+        Update::TurnFinished(TurnOutcome::Failed { .. } | TurnOutcome::Aborted) => {
+            tui.turn = TurnState::Stopped;
+        }
         Update::LoginMessage(message) => tui
             .screen
             .login_messages
@@ -396,7 +314,17 @@ fn apply_update<BackendType: Backend, EventSource>(
                 .push(Message::ApplicationError(error));
         }
     }
-    None
+    if tui.pending_session_requests > 0 {
+        return Ok(None);
+    }
+    Ok(match (&tui.turn, &display.status.mcp) {
+        (TurnState::ReadyForNextTurn, McpStatus::Ready) => submit_queued_message(tui, display),
+        (TurnState::ReadyForNextTurn, McpStatus::Failed(_)) | (TurnState::Stopped, _) => {
+            restore_queued_input(tui);
+            None
+        }
+        _ => None,
+    })
 }
 
 pub(crate) struct Settings {
@@ -404,13 +332,16 @@ pub(crate) struct Settings {
     pub working_directory: std::path::PathBuf,
     pub state_directory: std::path::PathBuf,
     pub editor: Option<String>,
+    pub clipboard_command: Option<Vec<String>>,
+    pub resumed_session: bool,
+    pub login: bool,
 }
 
 async fn run_interface<BackendType, EventSource>(
     mut tui: Tui<BackendType, EventSource>,
     mut display: Display,
     settings: Settings,
-    application_events: crate::application::ApplicationEventSender,
+    events: ApplicationEventSender,
     mut updates: tokio::sync::mpsc::UnboundedReceiver<Update>,
 ) -> Result<(), ApplicationError>
 where
@@ -423,8 +354,9 @@ where
         working_directory,
         state_directory,
         editor,
+        ..
     } = settings;
-    let result = loop {
+    let result = 'interface: loop {
         let job = tokio::task::spawn_blocking(move || {
             let result = draw(&mut tui, &display, &hotkeys);
             (tui, display, hotkeys, result)
@@ -438,32 +370,35 @@ where
         tokio::select! {
             biased;
             update = updates.recv() => {
-                let Some(update) = update else { break Ok(()); };
-                if let Some(event) = apply_update(&mut tui, &mut display, update) {
-                    let _ = application_events.send(crate::application::ApplicationEvent::Ux(event));
-                }
-                while let Ok(update) = updates.try_recv() {
-                    if let Some(event) = apply_update(&mut tui, &mut display, update) {
-                        let _ = application_events.send(crate::application::ApplicationEvent::Ux(event));
+                let Some(mut update) = update else { break Ok(()); };
+                loop {
+                    match apply_update(&mut tui, &mut display, update) {
+                        Ok(Some(event)) => { let _ = events.send(ApplicationEvent::Ux(event)); }
+                        Ok(None) => {}
+                        Err(error) => break 'interface Err(error),
+                    }
+                    match updates.try_recv() {
+                        Ok(next) => update = next,
+                        Err(_) => break,
                     }
                 }
             }
             input = wait_for_input(&mut tui) => {
                 let input = match input { Ok(input) => input, Err(error) => break Err(error) };
-                let status = if tui.session_changing
-                    || !matches!(display.status.mcp, McpStatus::Ready)
-                {
+                let status = if tui.pending_session_requests > 0 {
                     SubmissionStatus::Unavailable
-                } else if display.status.response_started.is_some() {
-                    SubmissionStatus::Responding
                 } else {
-                    SubmissionStatus::Ready
+                    match (&tui.turn, &display.status.mcp) {
+                        (TurnState::Responding, _) => SubmissionStatus::Responding,
+                        (TurnState::Idle, McpStatus::Ready) => SubmissionStatus::Ready,
+                        _ => SubmissionStatus::Unavailable,
+                    }
                 };
                 let settings = InputSettings { working_directory: &working_directory, state_directory: &state_directory, editor: editor.as_deref() };
                 match handle_input(&mut tui, input, &mut display, &hotkeys, status, &settings).await {
                     Ok(Some(event)) => {
-                        let exiting = matches!(event, crate::application::UxEvent::ExitRequested);
-                        if application_events.send(crate::application::ApplicationEvent::Ux(event)).is_err() || exiting {
+                        let exiting = matches!(event, crate::interface::UxEvent::ExitRequested);
+                        if events.send(ApplicationEvent::Ux(event)).is_err() || exiting {
                             break Ok(());
                         }
                     }
@@ -471,7 +406,7 @@ where
                     Err(error) => break Err(error),
                 }
             }
-            () = tokio::time::sleep(std::time::Duration::from_millis(80)), if display.status.response_started.is_some() || matches!(display.status.mcp, McpStatus::Connecting(_)) || screen::is_selection_dragging(&tui.screen) => {
+            () = tokio::time::sleep(std::time::Duration::from_millis(80)), if display.status.turn_started.is_some() || matches!(&display.status.mcp, McpStatus::Connecting(_)) || screen::is_selection_dragging(&tui.screen) => {
                 screen::advance_selection_scroll(&mut tui.screen);
             }
         }
@@ -480,63 +415,30 @@ where
     result.and(restoration)
 }
 
-pub(crate) async fn run_interactive<BackendType, EventSource>(
-    mut application: crate::application::Application,
-    mut application_events: crate::application::ApplicationEvents,
+pub(crate) async fn run_tui<BackendType, EventSource>(
     create_terminal_resources: impl FnOnce() -> (BackendType, EventSource, TerminalMode),
-    login: bool,
+    display: Display,
+    settings: Settings,
+    events: ApplicationEventSender,
+    updates: tokio::sync::mpsc::UnboundedReceiver<Update>,
 ) -> Result<(), ApplicationError>
 where
     BackendType: Backend + Send + 'static,
     BackendType::Error: Send + Sync + 'static,
     EventSource: Stream<Item = io::Result<crossterm::event::Event>> + Unpin + Send + 'static,
 {
-    let (backend, events, terminal_mode) = create_terminal_resources();
+    let (backend, terminal_events, terminal_mode) = create_terminal_resources();
     let mut tui = build_tui(
         backend,
-        events,
+        terminal_events,
         terminal_mode,
-        application.clipboard_command.clone(),
+        settings.clipboard_command.clone(),
     )?;
-    if application.resumed_session {
+    if settings.resumed_session {
         tui.screen.scroll_to_bottom();
     }
-    if login {
+    if settings.login {
         tui.screen.start_login();
-        crate::application::start_login(&mut application)?;
     }
-    let display = Display {
-        messages: build_display_messages(&application.session.history),
-        status: application.get_display_status(),
-    };
-    let (update_sender, updates) = tokio::sync::mpsc::unbounded_channel();
-    let ui = run_interface(
-        tui,
-        display,
-        Settings {
-            hotkeys: application.hotkeys.clone(),
-            working_directory: application.working_directory.clone(),
-            state_directory: application.state_directory.clone(),
-            editor: application.editor.clone(),
-        },
-        application.event_sender.clone(),
-        updates,
-    );
-    let mut tasks = tokio::task::JoinSet::new();
-    tasks.spawn(async move {
-        crate::application::run_interactive_application(
-            &mut application,
-            &mut application_events,
-            update_sender,
-        )
-        .await
-    });
-    tokio::select! {
-        result = tasks.join_next() => match result.expect("the application task is running") {
-            Ok(result) => result,
-            Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
-            Err(error) => Err(ApplicationError::Output(format!("Application task failed: {error}"))),
-        },
-        result = ui => result,
-    }
+    run_interface(tui, display, settings, events, updates).await
 }

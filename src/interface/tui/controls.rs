@@ -5,8 +5,8 @@ use super::{
     screen::{Screen, View, scroll_down, scroll_up},
 };
 use crate::{
-    application::UxEvent,
-    sessions::Message,
+    interface::Message,
+    interface::UxEvent,
     settings::{ApplicationAction, Command, Hotkeys, InterfaceAction},
 };
 

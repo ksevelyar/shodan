@@ -162,9 +162,10 @@ pub(crate) struct Settings {
     mcp: BTreeMap<String, McpServer>,
 }
 
+#[derive(Clone)]
 pub(crate) enum Mode {
     Tui,
-    Cli { prompt: String, benchmark: bool },
+    SinglePrompt { prompt: String, benchmark: bool },
 }
 
 pub struct ApplicationSettings {
@@ -389,7 +390,7 @@ pub(crate) fn load_application_settings(
             ApplicationError::Configuration(format!("Invalid provider or model selection: {error}"))
         })?;
     let mode = if let Some(prompt) = arguments.prompt {
-        Mode::Cli {
+        Mode::SinglePrompt {
             prompt,
             benchmark: arguments.benchmark,
         }

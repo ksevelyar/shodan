@@ -5,7 +5,7 @@ use ratatui::{
     buffer::{Buffer, Cell},
     layout::{Position, Size},
 };
-use shdn::{application::run, tui::TerminalMode};
+use shdn::{application::run, interface::TerminalMode};
 use std::{
     convert::Infallible,
     io,

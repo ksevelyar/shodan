@@ -76,27 +76,6 @@ use crate::{
     tools::{ToolCall, ToolOutput},
 };
 
-#[derive(Clone, PartialEq)]
-pub(crate) enum Message {
-    System(String),
-    User(String),
-    ModelResponse {
-        content: String,
-        thinking: String,
-        tool_calls: Vec<ToolCall>,
-    },
-    InterruptedModelResponse {
-        content: String,
-        thinking: String,
-    },
-    ToolResult {
-        call_id: String,
-        result: ToolOutput,
-    },
-    FailedResponse(String),
-    ApplicationError(String),
-}
-
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Statistics {
     pub total_input_tokens: u64,
@@ -137,7 +116,7 @@ pub(crate) struct Session {
     active_response: Option<PartialResponse>,
     pub statistics: Statistics,
     response_started: Option<Instant>,
-    prompt_started: Option<Instant>,
+    turn_started: Option<Instant>,
     context_budget: ContextBudget,
     prompt: SystemPrompt,
     system_prompts: SystemPrompts,
@@ -194,7 +173,7 @@ impl Session {
             active_response: None,
             statistics: Statistics::default(),
             response_started: None,
-            prompt_started: None,
+            turn_started: None,
             context_budget: ContextBudget::default(),
             prompt,
             system_prompts,
@@ -489,12 +468,16 @@ impl Session {
         }
     }
 
-    pub(crate) fn start_prompt_measurement(&mut self) {
-        self.prompt_started = Some(Instant::now());
+    pub(crate) fn start_turn_measurement(&mut self) {
+        self.turn_started = Some(Instant::now());
     }
 
-    pub(crate) fn finish_prompt_measurement(&mut self) {
-        if let Some(started) = self.prompt_started.take() {
+    pub(crate) fn get_turn_started(&self) -> Option<Instant> {
+        self.turn_started
+    }
+
+    pub(crate) fn finish_turn_measurement(&mut self) {
+        if let Some(started) = self.turn_started.take() {
             self.statistics.duration = started.elapsed();
         }
     }
