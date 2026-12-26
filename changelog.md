@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.41.0
 * optimize restored conversation rendering
 * unify application event loop across interfaces
 * refactor providers and tools to actors
