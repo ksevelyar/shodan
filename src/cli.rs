@@ -85,10 +85,11 @@ pub(crate) fn write_benchmark_report(
     let provider_duration = statistics.total_response_duration.as_secs_f64();
     let output_tokens_per_second = output_tokens.and_then(|tokens| {
         (provider_duration > 0.0).then(|| {
-            serde_json::Number::from(tokens)
+            let rate = serde_json::Number::from(tokens)
                 .as_f64()
                 .expect("an output token count converts to f64")
-                / provider_duration
+                / provider_duration;
+            (rate * 10.0).round() / 10.0
         })
     });
     let report = BenchmarkReport {

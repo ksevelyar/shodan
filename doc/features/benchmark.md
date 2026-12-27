@@ -10,7 +10,7 @@
 * `tool_calls` counts attempted tool invocations, including failures.
 * `input_tokens`, `output_tokens`, and `cached_tokens` total the usage reported by completed responses. Cached tokens are included in input tokens.
 * `peak_context_tokens` is the largest input-plus-output token count reported by one completed response.
-* `output_tokens_per_second` is output tokens divided by `provider_duration`. It measures provider throughput, including prefill and protocol overhead, not pure decoding speed.
+* `output_tokens_per_second` is output tokens divided by `provider_duration`, rounded to one fractional digit.
 * Unavailable token-derived values are `null`; reported zero values remain zero.
 * When a benchmarked run fails, user receives an error and available measurements, and Shodan exits unsuccessfully.
 
