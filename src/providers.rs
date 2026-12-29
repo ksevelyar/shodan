@@ -3,6 +3,7 @@ mod openai;
 mod openrouter;
 mod radiance;
 mod responses;
+mod strata;
 mod worker;
 
 pub(crate) use worker::{Command, ModelRequest, ProviderWorker};
@@ -110,6 +111,9 @@ pub(crate) enum ProviderSelection {
     Radiance {
         address: String,
     },
+    Strata {
+        address: String,
+    },
     Openai {
         address: String,
         authentication_address: String,
@@ -125,6 +129,7 @@ impl ProviderSelection {
         match self {
             Self::Llama { .. } => "llama",
             Self::Radiance { .. } => "radiance",
+            Self::Strata { .. } => "strata",
             Self::Openai { .. } => "openai",
             Self::Openrouter { .. } => "openrouter",
         }
@@ -189,6 +194,7 @@ pub(crate) struct Provider {
 enum ProviderKind {
     Llama(llama::LlamaProvider),
     Radiance(radiance::RadianceProvider),
+    Strata(strata::StrataProvider),
     Openai(openai::OpenaiProvider),
     Openrouter(openrouter::OpenrouterProvider),
 }
@@ -203,8 +209,11 @@ impl Provider {
                     .await
             }
             ProviderKind::Llama(llama) => llama.fetch_context_budget(&self.connection, model).await,
-            ProviderKind::Radiance(radiance) => {
-                radiance.fetch_context_budget(&self.connection, model).await
+            ProviderKind::Radiance(provider) => {
+                provider.fetch_context_budget(&self.connection, model).await
+            }
+            ProviderKind::Strata(provider) => {
+                provider.fetch_context_budget(&self.connection, model).await
             }
         }
     }
@@ -218,6 +227,9 @@ impl Provider {
                 Ok(provider.prepare_request(&self.connection, request))
             }
             ProviderKind::Radiance(provider) => {
+                Ok(provider.prepare_request(&self.connection, request))
+            }
+            ProviderKind::Strata(provider) => {
                 Ok(provider.prepare_request(&self.connection, request))
             }
             ProviderKind::Openai(provider) => {
@@ -242,6 +254,9 @@ impl Provider {
             ProviderKind::Radiance(provider) => {
                 responses::stream_events(response, provider, turn, event_sender).await
             }
+            ProviderKind::Strata(provider) => {
+                responses::stream_events(response, provider, turn, event_sender).await
+            }
             ProviderKind::Openai(provider) => {
                 responses::stream_events(response, provider, turn, event_sender).await
             }
@@ -254,9 +269,10 @@ impl Provider {
     pub(crate) fn get_openai_authentication_address(&self) -> Option<&str> {
         match &self.kind {
             ProviderKind::Openai(provider) => Some(&provider.authentication_address),
-            ProviderKind::Llama(_) | ProviderKind::Radiance(_) | ProviderKind::Openrouter(_) => {
-                None
-            }
+            ProviderKind::Llama(_)
+            | ProviderKind::Radiance(_)
+            | ProviderKind::Strata(_)
+            | ProviderKind::Openrouter(_) => None,
         }
     }
 
@@ -264,6 +280,7 @@ impl Provider {
         match self.kind {
             ProviderKind::Llama(_) => "llama",
             ProviderKind::Radiance(_) => "radiance",
+            ProviderKind::Strata(_) => "strata",
             ProviderKind::Openai(_) => "openai",
             ProviderKind::Openrouter(_) => "openrouter",
         }
@@ -283,6 +300,9 @@ pub(crate) fn build(settings: ProviderSettings) -> Result<Provider, ProviderErro
         }
         ProviderSelection::Radiance { address } => {
             ProviderKind::Radiance(radiance::RadianceProvider { address })
+        }
+        ProviderSelection::Strata { address } => {
+            ProviderKind::Strata(strata::StrataProvider { address })
         }
         ProviderSelection::Openrouter { address, api_key } => {
             ProviderKind::Openrouter(openrouter::OpenrouterProvider { address, api_key })

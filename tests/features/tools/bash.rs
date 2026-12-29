@@ -12,7 +12,7 @@ fn assert_command_and_result_are_visible(screen: &ratatui::buffer::Buffer) {
             (0..screen.area.width)
                 .map(|column| screen[(column, *row)].symbol())
                 .collect::<String>()
-                .starts_with("$ echo hello")
+                .starts_with("$ timeout=3m echo hello")
         })
         .expect("the command is visible");
     for row in command_row - 1..=command_row + 3 {
@@ -41,7 +41,7 @@ fn assert_command_and_result_are_visible(screen: &ratatui::buffer::Buffer) {
         screen[(0, command_row)].fg,
         ratatui::style::Color::Rgb(202, 169, 250)
     );
-    assert_ne!(screen[(2, command_row)].fg, screen[(7, command_row)].fg);
+    assert_ne!(screen[(13, command_row)].fg, screen[(18, command_row)].fg);
 }
 
 #[tokio::test]
@@ -201,7 +201,7 @@ async fn user_runs_command() {
     assert_eq!(request.body["model"], "inkling2-code");
     send_response(&mut request).await;
     application
-        .wait_for_screen(|screen| read_history(screen).contains("$ echo hello"))
+        .wait_for_screen(|screen| read_history(screen).contains("$ timeout=3m echo hello"))
         .await;
     let mut second_request = receive_request_or_error(&mut requests, &mut application).await;
     let screen = application
@@ -212,7 +212,7 @@ async fn user_runs_command() {
                         .map(|column| screen[(column, row)].symbol())
                         .collect::<String>()
                 };
-                line(row).starts_with("$ echo hello") && line(row + 2).trim() == "hello"
+                line(row).starts_with("$ timeout=3m echo hello") && line(row + 2).trim() == "hello"
             })
         })
         .await;
@@ -336,7 +336,7 @@ fn assert_failed_command_style(screen: &ratatui::buffer::Buffer, command_row: u1
         screen[(0, command_row)].fg,
         ratatui::style::Color::Rgb(202, 169, 250)
     );
-    for column in 2.."$ exit 3".len() {
+    for column in 2.."$ timeout=3m exit 3".len() {
         let column = u16::try_from(column).expect("the command fits on screen");
         assert_eq!(
             screen[(column, command_row)].fg,
@@ -391,7 +391,7 @@ async fn user_is_informed_when_command_fails() {
     assert_eq!(request.body["model"], "inkling2-code");
     send_response(&mut request).await;
     application
-        .wait_for_screen(|screen| read_history(screen).contains("$ exit 3"))
+        .wait_for_screen(|screen| read_history(screen).contains("$ timeout=3m exit 3"))
         .await;
     let mut second_request = receive_request_or_error(&mut requests, &mut application).await;
     let screen = application
@@ -402,7 +402,7 @@ async fn user_is_informed_when_command_fails() {
             (0..screen.area.width)
                 .map(|column| screen[(column, *row)].symbol())
                 .collect::<String>()
-                .starts_with("$ exit 3")
+                .starts_with("$ timeout=3m exit 3")
         })
         .expect("the command is visible");
     assert_failed_command_style(&screen, command_row);
@@ -444,5 +444,164 @@ async fn user_is_informed_when_command_fails() {
     send_response(&mut second_request).await;
     application
         .wait_for_screen(|screen| read_screen(screen).contains("exit code 3"))
+        .await;
+}
+
+#[tokio::test]
+async fn user_is_informed_when_command_times_out() {
+    let (address, mut provider) = RecordedProvider::build_strata()
+        .with_response(include_str!("../fixtures/strata/custom/0001.response.txt"))
+        .with_response(include_str!("../fixtures/strata/chat/0002.response.txt"))
+        .start()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path()).build_configuration(serde_json::json!({
+        "default_provider": "strata",
+        "providers": {"strata": {"address": address, "default_model": "muse-glimmer-1.5", "models": [{"name": "muse-glimmer-1.5"}]}}
+    })).write().expect("the application snapshot can be written");
+    let working_directory = home.path().to_str().expect("the test path is text");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--tools", "bash", "--working-directory", working_directory])
+        .run();
+    application.send_message("Run the command with a 3600 second timeout.");
+    super::super::support::receive_request(&mut provider).await;
+    let process_id =
+        super::super::support::wait_for_process_id(&home.path().join("child.pid")).await;
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("$ timeout=60m "))
+        .await;
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    tokio::time::pause();
+    tokio::time::advance(std::time::Duration::from_secs(3599)).await;
+    assert!(provider.try_recv().is_err(), "the timeout has not expired");
+    tokio::time::advance(std::time::Duration::from_secs(2)).await;
+    let request = super::super::support::receive_request(&mut provider).await;
+    let output = super::super::support::get_tool_output(&request, "bash")
+        .as_str()
+        .expect("output is text");
+    assert!(output.contains("started"), "{output}");
+    assert!(output.contains("timed out after 3600 seconds"), "{output}");
+    application
+        .wait_for_screen(|screen| {
+            let history = read_history(screen);
+            history.contains("started") && history.contains("timed out after 3600 seconds")
+        })
+        .await;
+    super::super::support::wait_for_process_exit(process_id).await;
+}
+
+#[tokio::test]
+async fn users_command_times_out_after_closing_its_output() {
+    let (address, mut provider) = RecordedProvider::build_strata()
+        .with_response(include_str!("../fixtures/strata/default/0001.response.txt"))
+        .with_response(include_str!("../fixtures/strata/chat/0002.response.txt"))
+        .start()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path()).build_configuration(serde_json::json!({
+        "default_provider": "strata",
+        "providers": {"strata": {"address": address, "default_model": "muse-glimmer-1.5", "models": [{"name": "muse-glimmer-1.5"}]}}
+    })).write().expect("the application snapshot can be written");
+    let working_directory = home.path().to_str().expect("the test path is text");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--tools", "bash", "--working-directory", working_directory])
+        .run();
+    application.send_message("Run the command without a timeout.");
+    super::super::support::receive_request(&mut provider).await;
+    let process_id =
+        super::super::support::wait_for_process_id(&home.path().join("child.pid")).await;
+    tokio::time::pause();
+    tokio::time::advance(std::time::Duration::from_secs(179)).await;
+    assert!(
+        provider.try_recv().is_err(),
+        "the default timeout has not expired"
+    );
+    tokio::time::advance(std::time::Duration::from_secs(2)).await;
+    let request = super::super::support::receive_request(&mut provider).await;
+    let output = super::super::support::get_tool_output(&request, "bash")
+        .as_str()
+        .expect("output is text");
+    assert!(output.contains("timed out after 180 seconds"), "{output}");
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("timed out after 180 seconds"))
+        .await;
+    super::super::support::wait_for_process_exit(process_id).await;
+}
+
+#[tokio::test]
+async fn user_is_informed_when_timeout_is_invalid() {
+    let (address, mut provider) = RecordedProvider::build_strata()
+        .with_response(include_str!(
+            "../fixtures/strata/invalid0/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/strata/invalid0/0002.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/strata/invalid3601/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "../fixtures/strata/invalid3601/0002.response.txt"
+        ))
+        .start()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path()).build_configuration(serde_json::json!({
+        "default_provider": "strata",
+        "providers": {"strata": {"address": address, "default_model": "muse-glimmer-1.5", "models": [{"name": "muse-glimmer-1.5"}]}}
+    })).write().expect("the application snapshot can be written");
+    let working_directory = home.path().to_str().expect("the test path is text");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--tools", "bash", "--working-directory", working_directory])
+        .run();
+    application.send_message("Run touch invalid-zero with timeout 0.");
+    let request = super::super::support::receive_request(&mut provider).await;
+    let tool = request.body["tools"]
+        .as_array()
+        .expect("tools are an array")
+        .iter()
+        .find(|tool| tool["name"] == "bash")
+        .expect("bash is offered");
+    let timeout = &tool["parameters"]["properties"]["timeout"];
+    assert_eq!(timeout["minimum"], 1);
+    assert_eq!(timeout["default"], 180);
+    assert_eq!(timeout["maximum"], 3600);
+    assert!(
+        timeout["description"]
+            .as_str()
+            .expect("timeout has a description")
+            .contains("180")
+    );
+    let request = super::super::support::receive_request(&mut provider).await;
+    assert!(
+        super::super::support::get_tool_output(&request, "bash")
+            .as_str()
+            .expect("output is text")
+            .contains("between 1 and 3600")
+    );
+    assert!(!home.path().join("invalid-zero").exists());
+    application
+        .wait_for_screen(|screen| {
+            let history = read_history(screen);
+            history.contains("bash timeout must be between 1 and 3600 seconds")
+                && history.contains("tool rejected it")
+        })
+        .await;
+    application.send_message("Run touch invalid-high with timeout 3601.");
+    super::super::support::receive_request(&mut provider).await;
+    let request = super::super::support::receive_request(&mut provider).await;
+    assert!(
+        super::super::support::get_tool_output(&request, "bash")
+            .as_str()
+            .expect("output is text")
+            .contains("between 1 and 3600")
+    );
+    assert!(!home.path().join("invalid-high").exists());
+    application
+        .wait_for_screen(|screen| {
+            let history = read_history(screen);
+            history.contains("bash timeout must be between 1 and 3600 seconds")
+                && history.contains("exceeds its maximum")
+        })
         .await;
 }

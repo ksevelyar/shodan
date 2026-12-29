@@ -134,6 +134,7 @@ struct OpenaiConfiguration {
 struct ProvidersConfiguration {
     llama: Option<LocalProviderConfiguration>,
     radiance: Option<LocalProviderConfiguration>,
+    strata: Option<LocalProviderConfiguration>,
     openai: Option<OpenaiConfiguration>,
     openrouter: Option<OpenrouterConfiguration>,
 }
@@ -297,6 +298,14 @@ fn build_hotkeys(
                 .map(|provider| &provider.models),
         ),
         (
+            "strata",
+            settings
+                .providers
+                .strata
+                .as_ref()
+                .map(|provider| &provider.models),
+        ),
+        (
             "openai",
             settings
                 .providers
@@ -388,13 +397,14 @@ pub(crate) fn load_application_settings(
             benchmark: arguments.benchmark,
         });
     let mut other_providers = Vec::new();
-    for provider_name in ["llama", "radiance", "openai", "openrouter"] {
+    for provider_name in ["llama", "radiance", "strata", "openai", "openrouter"] {
         if provider_name == selection.kind.get_name() {
             continue;
         }
         let configured = match provider_name {
             "llama" => settings.providers.llama.is_some(),
             "radiance" => settings.providers.radiance.is_some(),
+            "strata" => settings.providers.strata.is_some(),
             "openai" => settings.providers.openai.is_some(),
             "openrouter" => settings.providers.openrouter.is_some(),
             _ => false,
@@ -471,35 +481,26 @@ impl Settings {
         };
         let provider = provider.unwrap_or(&self.default_provider);
         let (kind, models, default_model) = match provider {
-            "llama" => {
-                let configuration = self.providers.llama.as_ref().ok_or_else(|| {
+            "llama" | "radiance" | "strata" => {
+                let configuration = match provider {
+                    "llama" => &self.providers.llama,
+                    "radiance" => &self.providers.radiance,
+                    _ => &self.providers.strata,
+                }
+                .as_ref()
+                .ok_or_else(|| {
                     io::Error::new(
                         io::ErrorKind::InvalidInput,
                         format!("provider not configured: {provider}"),
                     )
                 })?;
-                (
-                    ProviderChoice::Llama {
-                        address: configuration.address.clone(),
-                    },
-                    &configuration.models,
-                    &configuration.default_model,
-                )
-            }
-            "radiance" => {
-                let configuration = self.providers.radiance.as_ref().ok_or_else(|| {
-                    io::Error::new(
-                        io::ErrorKind::InvalidInput,
-                        format!("provider not configured: {provider}"),
-                    )
-                })?;
-                (
-                    ProviderChoice::Radiance {
-                        address: configuration.address.clone(),
-                    },
-                    &configuration.models,
-                    &configuration.default_model,
-                )
+                let address = configuration.address.clone();
+                let kind = match provider {
+                    "llama" => ProviderChoice::Llama { address },
+                    "radiance" => ProviderChoice::Radiance { address },
+                    _ => ProviderChoice::Strata { address },
+                };
+                (kind, &configuration.models, &configuration.default_model)
             }
             "openai" => {
                 let configuration = self
@@ -616,7 +617,7 @@ fn invalid_configuration(path: &Path, detail: &str) -> io::Error {
 }
 
 fn validate_model_hotkeys(path: &Path, configuration: &Value) -> io::Result<()> {
-    for provider in ["llama", "radiance", "openai", "openrouter"] {
+    for provider in ["llama", "radiance", "strata", "openai", "openrouter"] {
         let Some(models) = configuration["providers"][provider]["models"].as_array() else {
             continue;
         };

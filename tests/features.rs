@@ -12,6 +12,7 @@ pub mod features {
     mod settings;
     mod single_prompt;
     mod status_panel;
+    mod strata;
     pub mod support;
     mod system_prompts;
     mod theme;

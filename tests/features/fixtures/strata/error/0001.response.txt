@@ -1,0 +1,1 @@
+{"error": {"message": "The model 'inkling-2-mini-sq-10' is not loaded; currently serving 'muse-glimmer-1.5'", "type": "invalid_request_error", "param": null, "code": "model_not_found"}}

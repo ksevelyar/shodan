@@ -14,7 +14,7 @@ use super::{
 };
 use crate::{
     interface::Message,
-    tools::{Presentation, ToolCall, ToolOutput},
+    tools::{DEFAULT_TIMEOUT_SECONDS, Presentation, ToolCall, ToolOutput},
 };
 
 #[derive(Default)]
@@ -69,7 +69,29 @@ fn wrap_message_section(content: &str, style: Style, width: usize) -> Vec<Line<'
     lines
 }
 
-fn format_bash_command(command: &str, successful: bool, width: usize) -> Vec<Line<'static>> {
+fn format_bash_timeout(seconds: u64) -> String {
+    if seconds < 60 {
+        return format!("{seconds}s");
+    }
+    if seconds.is_multiple_of(60) {
+        return format!("{}m", seconds / 60);
+    }
+    format!("{}m{}s", seconds / 60, seconds % 60)
+}
+
+fn format_bash_command(
+    command: &str,
+    arguments: &serde_json::Value,
+    successful: bool,
+    width: usize,
+) -> Vec<Line<'static>> {
+    let timeout = match arguments.get("timeout") {
+        None | Some(serde_json::Value::Null) => format_bash_timeout(DEFAULT_TIMEOUT_SECONDS),
+        Some(value) => value
+            .as_u64()
+            .map_or_else(|| value.to_string(), format_bash_timeout),
+    };
+    let command = format!("timeout={timeout} {command}");
     let background = get_tool_result_style(successful)
         .bg
         .expect("tool styles have a background");
@@ -219,7 +241,7 @@ fn format_tool_calls(
             None
         };
         if let Some(command) = command {
-            lines.extend(format_bash_command(&command, successful, width));
+            lines.extend(format_bash_command(&command, &arguments, successful, width));
         } else {
             let path = matches!(call.name.as_str(), "edit" | "read" | "ls" | "write")
                 .then(|| get_string_argument(&arguments, "path"))

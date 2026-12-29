@@ -29,6 +29,13 @@ See this [example configuration](https://github.com/ksevelyar/idempotent-desktop
         { "name": "inkling2-code", "thinking_level": "low" }
       ]
     },
+    "strata": {
+      "address": "http://127.0.0.1:18080",
+      "default_model": "muse-glimmer-1.5",
+      "models": [
+        { "name": "muse-glimmer-1.5", "thinking_level": "low" }
+      ]
+    },
     "openrouter": {
       "default_model": "z-ai/glm-5.3-flash",
       "models": [
@@ -63,6 +70,9 @@ Set `address` to the URL of the llama server and configure the models it serves.
 
 ### Radiance
 Set `address` to the URL of the Radiance server and configure the models it serves. The example uses a local server at `http://127.0.0.1:8000`. Select it with `shdn --provider radiance`.
+
+### Strata
+Set `address` to the URL of the Strata server and configure the models it serves. The example uses a local server at `http://127.0.0.1:18080`. Select it with `shdn --provider strata`.
 
 ### OpenRouter
 Configure OpenRouter model slugs as model names and set the API key in the environment:

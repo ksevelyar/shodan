@@ -21,6 +21,7 @@ use std::{
     },
 };
 
+pub(crate) use bash::DEFAULT_TIMEOUT_SECONDS;
 pub(crate) use worker::{Command, ToolsWorker};
 
 use serde::Deserialize;
@@ -89,6 +90,7 @@ fn replace_file_atomically(
 #[derive(Deserialize)]
 struct CommandArguments {
     command: String,
+    timeout: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -226,8 +228,12 @@ async fn execute_builtin(
         match name {
             "bash" => {
                 let arguments: CommandArguments = parse_arguments(arguments)?;
+                let timeout = arguments.timeout.unwrap_or(bash::DEFAULT_TIMEOUT_SECONDS);
+                if !(1..=bash::MAXIMUM_TIMEOUT_SECONDS).contains(&timeout) {
+                    return Err("bash timeout must be between 1 and 3600 seconds".to_owned());
+                }
                 let (content, successful) =
-                    bash::run_command(&arguments.command, working_directory)
+                    bash::run_command(&arguments.command, working_directory, timeout)
                         .await
                         .map_err(|error| format!("Failed to run bash command: {error}"))?;
                 let (plain, ansi) = if content.contains('\u{1b}') {

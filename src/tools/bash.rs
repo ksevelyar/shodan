@@ -2,17 +2,21 @@ use std::{fmt::Write as _, io, path::PathBuf, process::Stdio, sync::OnceLock};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWriteExt},
     process::Command,
+    time::{Duration, Instant, timeout_at},
 };
 
 const OUTPUT_LIMIT: usize = 20 * 1024;
+pub(crate) const DEFAULT_TIMEOUT_SECONDS: u64 = 180;
+pub(super) const MAXIMUM_TIMEOUT_SECONDS: u64 = 3600;
 
 pub(super) fn describe() -> serde_json::Value {
-    serde_json::json!({"type":"function","function":{"name":"bash","description":"Run a bash command.","parameters":{"type":"object","properties":{"command":{"type":"string","description":"Command to run"}},"required":["command"]}}})
+    serde_json::json!({"type":"function","function":{"name":"bash","description":"Run a bash command.","parameters":{"type":"object","properties":{"command":{"type":"string","description":"Command to run"},"timeout":{"type":"integer","minimum":1,"maximum":MAXIMUM_TIMEOUT_SECONDS,"default":DEFAULT_TIMEOUT_SECONDS,"description":"Timeout in seconds (default 180, maximum 3600)"}},"required":["command"]}}})
 }
 
 pub(super) async fn run_command(
     command: &str,
     working_directory: &std::path::Path,
+    timeout: u64,
 ) -> io::Result<(String, bool)> {
     let (writer, reader) = tokio::net::unix::pipe::pipe()?;
     let standard_output = writer.into_blocking_fd()?;
@@ -28,11 +32,21 @@ pub(super) async fn run_command(
         .process_group(0)
         .spawn()?;
     drop(process);
-    let _process_group = ProcessGroup {
+    let mut process_group = ProcessGroup {
         process_id: child.id(),
     };
-    let (captured, mut log) = read_limited(reader).await?;
-    let status = child.wait().await?;
+    let deadline = Instant::now() + Duration::from_secs(timeout);
+    let (captured, mut log, output_timed_out) =
+        read_limited(reader, deadline, &mut process_group).await?;
+    let status = if output_timed_out {
+        None
+    } else {
+        timeout_at(deadline, child.wait()).await.ok().transpose()?
+    };
+    if status.is_none() {
+        process_group.kill();
+        child.wait().await?;
+    }
     let mut output = String::from_utf8_lossy(&captured).into_owned();
     if output.len() > OUTPUT_LIMIT {
         if log.is_none() {
@@ -51,7 +65,10 @@ pub(super) async fn run_command(
         write!(output, "\n[output truncated; full log: {}]", log.display())
             .expect("writing to a string succeeds");
     }
-    if !status.success() {
+    if status.is_none() {
+        write!(output, "\nCommand timed out after {timeout} seconds")
+            .expect("writing to a string succeeds");
+    } else if let Some(status) = status.filter(|status| !status.success()) {
         let exit_description = match status.code() {
             Some(code) => format!("exit code {code}"),
             None => "a signal".to_owned(),
@@ -59,7 +76,7 @@ pub(super) async fn run_command(
         write!(output, "\nCommand failed with {exit_description}")
             .expect("writing to a string succeeds");
     }
-    Ok((output, status.success()))
+    Ok((output, status.is_some_and(|status| status.success())))
 }
 
 pub(super) fn strip_ansi_styles(content: &str) -> String {
@@ -72,19 +89,39 @@ pub(super) fn strip_ansi_styles(content: &str) -> String {
 
 async fn read_limited(
     mut stream: impl AsyncRead + Unpin,
-) -> io::Result<(Vec<u8>, Option<PathBuf>)> {
+    deadline: Instant,
+    process_group: &mut ProcessGroup,
+) -> io::Result<(Vec<u8>, Option<PathBuf>, bool)> {
     let line_limit = 1000;
     let mut output = Vec::new();
     let mut log: Option<(TemporaryLog, tokio::fs::File)> = None;
     let mut buffer = [0u8; 4096];
+    let mut timed_out = false;
+    let mut read_deadline = deadline;
     loop {
-        let read = stream.read(&mut buffer).await?;
+        let read = if Instant::now() >= read_deadline {
+            None
+        } else {
+            timeout_at(read_deadline, stream.read(&mut buffer))
+                .await
+                .ok()
+        };
+        let read = match read {
+            Some(read) => read?,
+            None if !timed_out => {
+                timed_out = true;
+                process_group.kill();
+                read_deadline = Instant::now() + Duration::from_millis(200);
+                continue;
+            }
+            None => 0,
+        };
         if read == 0 {
             if let Some((mut log, mut file)) = log {
                 file.flush().await?;
-                return Ok((output, Some(log.take_path())));
+                return Ok((output, Some(log.take_path()), timed_out));
             }
-            return Ok((output, None));
+            return Ok((output, None, timed_out));
         }
         if let Some((_, file)) = &mut log {
             file.write_all(&buffer[..read]).await?;
@@ -147,14 +184,20 @@ struct ProcessGroup {
     process_id: Option<u32>,
 }
 
-impl Drop for ProcessGroup {
-    fn drop(&mut self) {
-        if let Some(process_id) = self.process_id {
+impl ProcessGroup {
+    fn kill(&mut self) {
+        if let Some(process_id) = self.process_id.take() {
             let _ = std::process::Command::new("kill")
                 .arg("-9")
                 .arg(format!("-{process_id}"))
                 .stderr(Stdio::null())
                 .status();
         }
+    }
+}
+
+impl Drop for ProcessGroup {
+    fn drop(&mut self) {
+        self.kill();
     }
 }

@@ -60,6 +60,42 @@ pub async fn wait_for_tool_process_start(command_pattern: &str) {
     panic!("the command never started running: {command_pattern}");
 }
 
+pub async fn wait_for_process_id(path: &Path) -> u32 {
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        if let Ok(content) = tokio::fs::read_to_string(path).await
+            && let Ok(process_id) = content.trim().parse()
+        {
+            return process_id;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "the process starts");
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
+pub async fn wait_for_process_exit(process_id: u32) {
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        let output = tokio::process::Command::new("ps")
+            .args(["-p", &process_id.to_string(), "-o", "stat="])
+            .output()
+            .await
+            .expect("the process status can be queried");
+        if !output.status.success()
+            || String::from_utf8_lossy(&output.stdout)
+                .trim()
+                .starts_with('Z')
+        {
+            return;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the process keeps running"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
 pub async fn wait_for_tool_process_death(command_pattern: &str) {
     let death_timeout = std::time::Duration::from_secs(5);
     let deadline = tokio::time::Instant::now() + death_timeout;

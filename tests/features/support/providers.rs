@@ -40,6 +40,10 @@ impl RecordedProvider {
         ProviderBuilder::new(ProviderKind::Radiance)
     }
 
+    pub fn build_strata() -> ProviderBuilder {
+        ProviderBuilder::new(ProviderKind::Strata)
+    }
+
     pub fn build_openai() -> ProviderBuilder {
         ProviderBuilder::new(ProviderKind::Openai)
     }
@@ -123,6 +127,7 @@ pub async fn wait_for_response_disconnect(request: &CapturedRequest) {
 enum ProviderKind {
     Llama,
     Radiance,
+    Strata,
     Openai,
     Openrouter,
 }
@@ -221,6 +226,9 @@ impl ProviderBuilder {
             ProviderKind::Radiance => Router::new()
                 .route("/v1/responses", post(replay_response))
                 .route("/v1/models/{model}", get(replay_radiance_metadata)),
+            ProviderKind::Strata => Router::new()
+                .route("/v1/responses", post(replay_response))
+                .route("/v1/models/{model}", get(replay_strata_metadata)),
             ProviderKind::Openai => Router::new()
                 .route("/v1/responses", post(replay_response))
                 .route(
@@ -337,6 +345,10 @@ async fn replay_radiance_metadata(
         ),
         _ => (StatusCode::NOT_FOUND, ""),
     }
+}
+
+async fn replay_strata_metadata() -> &'static str {
+    include_str!("../fixtures/strata/model.json")
 }
 
 async fn replay_openrouter_metadata() -> &'static str {
