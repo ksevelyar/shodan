@@ -180,7 +180,6 @@ impl ToolOutput {
     }
 }
 
-const MAXIMUM_LOCAL_IMAGE_BYTES: usize = 32 * 1024 * 1024;
 const MAXIMUM_MCP_IMAGE_BYTES: usize = 8 * 1024 * 1024;
 
 pub(crate) async fn process_encoded_image(

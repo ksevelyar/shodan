@@ -1,3 +1,4 @@
+use base64::Engine;
 use eventsource_stream::Eventsource;
 use futures_util::StreamExt;
 use serde::Deserialize;
@@ -6,7 +7,7 @@ use tokio::time::{Duration, Instant, timeout_at};
 
 use super::ProviderError;
 use crate::{
-    agent::{ApplicationEvent, ApplicationEventSender, ProviderEvent},
+    agent::{ApplicationEvent, ApplicationEventSender, Message, ProviderEvent},
     sessions::SessionRecord,
     tools::{Content, ToolCall, ToolOutput},
 };
@@ -52,6 +53,19 @@ fn build_input(
             } => {
                 turn_provider = provider;
                 turn_model = model;
+                let content = match content.as_slice() {
+                    [Message::Text(text)] => json!(text),
+                    messages => json!(messages.iter().map(|message| match message {
+                        Message::Text(text) => json!({"type": "input_text", "text": text}),
+                        Message::Image(bytes) => {
+                            let media_type = crate::images::get_media_type(bytes)
+                                .expect("session images are validated");
+                            let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+                            json!({"type": "input_image", "image_url": format!("data:{media_type};base64,{data}")})
+                        }
+                        _ => unreachable!("session user messages contain only text and images"),
+                    }).collect::<Vec<_>>()),
+                };
                 input.push(json!({"role": "user", "content": content}));
             }
             SessionRecord::Response {

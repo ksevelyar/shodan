@@ -359,7 +359,7 @@ async fn user_toggles_raw_model_responses() {
     let session = super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl");
     let messages = [
         serde_json::json!({"system_message": {"system_prompt_name": "blank", "content": "", "tools": [], "mcp_servers": [], "tool_definitions": []}}),
-        serde_json::json!({"user_message": {"content": "**Show code**", "provider": "llama", "model": "inkling2-code"}}),
+        serde_json::json!({"user_message": {"content": [{"text": "**Show code**"}], "provider": "llama", "model": "inkling2-code"}}),
         serde_json::json!({"response": {
             "content": "```rust\nfn main() {}\n```\n\n| Name | Value |\n| --- | --- |\n| answer | 42 |",
             "thinking": "", "tool_calls": [], "provider_output": [],

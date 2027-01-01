@@ -629,7 +629,8 @@ fn format_message(
             vec![(content.trim_end_matches('\n').to_owned(), Style::default())],
             false,
         ),
-        Message::User(content) => (vec![(content.clone(), Style::default())], true),
+        Message::Text(content) => (vec![(content.clone(), Style::default())], true),
+        Message::Image(_) => (vec![("[image]".to_owned(), Style::default())], true),
         Message::FailedResponse(content) | Message::ApplicationError(content) => (
             vec![(
                 content.clone(),

@@ -23,11 +23,11 @@ pub(super) async fn read_image(path: &Path) -> io::Result<Option<(String, super:
         return Ok(None);
     };
     let mut bytes = header[..count].to_vec();
-    let remaining = super::MAXIMUM_LOCAL_IMAGE_BYTES + 1 - count;
+    let remaining = crate::images::MAXIMUM_IMAGE_BYTES + 1 - count;
     file.take(u64::try_from(remaining).map_err(io::Error::other)?)
         .read_to_end(&mut bytes)
         .await?;
-    if bytes.len() > super::MAXIMUM_LOCAL_IMAGE_BYTES {
+    if bytes.len() > crate::images::MAXIMUM_IMAGE_BYTES {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "image exceeds the 32 MiB input limit",

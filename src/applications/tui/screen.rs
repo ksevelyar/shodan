@@ -367,7 +367,7 @@ fn draw_conversation_history(
     let queued_message = screen
         .input
         .queued_message()
-        .map(|message| Message::User(message.to_owned()));
+        .map(|message| Message::Text(message.to_owned()));
     let messages = display.map_or(&screen.login_messages, |display| &display.messages);
     formatted_messages.update(
         messages,

@@ -85,7 +85,22 @@ pub(super) fn read_session(path: &Path) -> io::Result<Vec<SessionRecord>> {
                     "session has multiple system messages",
                 ));
             }
-            SessionRecord::UserMessage { .. } => has_user_message = true,
+            SessionRecord::UserMessage { content, .. } => {
+                if content.is_empty()
+                    || content.iter().any(|message| {
+                        !matches!(
+                            message,
+                            crate::agent::Message::Text(_) | crate::agent::Message::Image(_)
+                        )
+                    })
+                {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "session has invalid user messages",
+                    ));
+                }
+                has_user_message = true;
+            }
             SessionRecord::ApplicationError { .. } => {}
             _ if !has_user_message => {
                 return Err(io::Error::new(

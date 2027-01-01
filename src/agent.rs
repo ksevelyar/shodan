@@ -8,14 +8,13 @@ use crate::{
     tools::{ToolCall, ToolOutput},
 };
 
-#[derive(Debug)]
-pub enum UxEvent {
-    MessageSubmitted(String),
-    ResponseAbortRequested,
-    ExitRequested,
-    SessionStartRequested,
-    ModelSelected { provider: String, model: String },
-    PromptSelected { name: String },
+pub enum Command {
+    Submit(Vec<Message>),
+    AbortResponse,
+    Shutdown,
+    StartSession,
+    SelectModel { provider: String, model: String },
+    SelectPrompt { name: String },
 }
 
 #[derive(Clone)]
@@ -45,6 +44,7 @@ pub enum Update {
     Started(Display),
     Status(DisplayStatus),
     Fatal(ApplicationError),
+    CommandRejected(ApplicationError),
     MessageAdded(Message),
     ResponseDelta(ResponseDelta),
     ResponseFinished(ResponseOutcome),
@@ -78,10 +78,12 @@ pub enum TurnOutcome {
     Aborted,
 }
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Message {
     System(String),
-    User(String),
+    Text(String),
+    Image(#[serde(with = "image_data")] Vec<u8>),
     ModelResponse {
         content: String,
         thinking: String,
@@ -99,6 +101,26 @@ pub enum Message {
     ApplicationError(String),
 }
 
+mod image_data {
+    use base64::Engine;
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+
+    pub(super) fn serialize<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&base64::engine::general_purpose::STANDARD.encode(bytes))
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Vec<u8>, D::Error> {
+        let encoded = String::deserialize(deserializer)?;
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(encoded)
+            .map_err(D::Error::custom)?;
+        crate::images::get_media_type(&bytes).map_err(D::Error::custom)?;
+        Ok(bytes)
+    }
+}
+
 pub(crate) fn build_display_messages(history: &[SessionRecord]) -> Vec<Message> {
     let mut messages = Vec::with_capacity(history.len());
     for record in history {
@@ -107,7 +129,7 @@ pub(crate) fn build_display_messages(history: &[SessionRecord]) -> Vec<Message> 
                 messages.push(Message::System(content.clone()));
             }
             SessionRecord::UserMessage { content, .. } => {
-                messages.push(Message::User(content.clone()));
+                messages.extend(content.iter().cloned());
             }
             SessionRecord::Response {
                 content,
@@ -273,10 +295,12 @@ pub struct AgentInput {
 
 impl AgentInput {
     #[doc = "# Errors\nReturns an error if the agent has stopped."]
-    pub fn send(&self, event: UxEvent) -> Result<(), ApplicationError> {
-        self.events.send(ApplicationEvent::Ux(event)).map_err(|_| {
-            ApplicationError::Output("Agent stopped before receiving the event".to_owned())
-        })
+    pub fn send(&self, command: Command) -> Result<(), ApplicationError> {
+        self.events
+            .send(ApplicationEvent::Command(command))
+            .map_err(|_| {
+                ApplicationError::Output("Agent stopped before receiving the command".to_owned())
+            })
     }
 }
 
@@ -301,7 +325,7 @@ impl Agent {
 }
 
 pub(crate) enum ApplicationEvent {
-    Ux(UxEvent),
+    Command(Command),
     Provider(ProviderEvent),
     Tool(ToolEvent),
 }
@@ -386,6 +410,7 @@ pub(crate) type ApplicationEventSender = mpsc::UnboundedSender<ApplicationEvent>
 #[derive(Clone, Debug)]
 pub enum ApplicationError {
     Arguments(String),
+    Input(String),
     Configuration(String),
     Provider(String),
     Recording(String),
@@ -398,6 +423,7 @@ impl fmt::Display for ApplicationError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (category, message) = match self {
             Self::Arguments(message) => ("arguments", message),
+            Self::Input(message) => ("input", message),
             Self::Configuration(message) => ("configuration", message),
             Self::Provider(message) => return formatter.write_str(message),
             Self::Recording(message) => ("recording", message),
@@ -557,7 +583,7 @@ async fn run_events(
             )
         );
         let result = match event {
-            ApplicationEvent::Ux(event) => apply_ux_event(agent, event).await,
+            ApplicationEvent::Command(command) => apply_command(agent, command).await,
             ApplicationEvent::Provider(event) => apply_provider_event(agent, event).map(|()| false),
             ApplicationEvent::Tool(event) => apply_tool_event(agent, event).map(|()| false),
         };
@@ -681,7 +707,39 @@ fn is_active_turn(agent: &AgentState, id: u64) -> bool {
     agent.active_turn.as_ref().is_some_and(|turn| turn.id == id)
 }
 
-fn submit_message(agent: &mut AgentState, content: String) -> Result<(), ApplicationError> {
+fn validate_submission(agent: &AgentState, messages: &[Message]) -> Result<(), ApplicationError> {
+    if agent.active_turn.is_some() {
+        return Err(ApplicationError::Input(
+            "A turn is already in progress".to_owned(),
+        ));
+    }
+    if messages.is_empty() {
+        return Err(ApplicationError::Input(
+            "A submission must contain a message".to_owned(),
+        ));
+    }
+    for message in messages {
+        match message {
+            Message::Text(_) => {}
+            Message::Image(bytes) => {
+                if !agent.session.model.image {
+                    return Err(ApplicationError::Input(
+                        "The selected model does not support images".to_owned(),
+                    ));
+                }
+                crate::images::get_media_type(bytes).map_err(ApplicationError::Input)?;
+            }
+            _ => {
+                return Err(ApplicationError::Input(
+                    "Only text and image messages can be submitted".to_owned(),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn submit_messages(agent: &mut AgentState, messages: Vec<Message>) -> Result<(), ApplicationError> {
     agent.session.start_turn_measurement();
     let id = agent.next_turn_id;
     agent.next_turn_id = agent.next_turn_id.wrapping_add(1);
@@ -693,7 +751,7 @@ fn submit_message(agent: &mut AgentState, content: String) -> Result<(), Applica
     });
     agent
         .session
-        .record_user_message(content, &agent.mcp_tools)?;
+        .record_user_message(messages, &agent.mcp_tools)?;
     queue_response_start(agent);
     start_response(agent)?;
     Ok(())
@@ -877,24 +935,27 @@ fn select_model(
     refresh_context_budget(agent)
 }
 
-async fn apply_ux_event(agent: &mut AgentState, event: UxEvent) -> Result<bool, ApplicationError> {
-    match event {
-        UxEvent::MessageSubmitted(message) => submit_message(agent, message)?,
-        UxEvent::ResponseAbortRequested => abort_response(agent)?,
-        UxEvent::ExitRequested => return Ok(true),
-        UxEvent::SessionStartRequested => {
+async fn apply_command(agent: &mut AgentState, command: Command) -> Result<bool, ApplicationError> {
+    match command {
+        Command::Submit(messages) => match validate_submission(agent, &messages) {
+            Ok(()) => submit_messages(agent, messages)?,
+            Err(error) => agent.updates.push(Update::CommandRejected(error)),
+        },
+        Command::AbortResponse => abort_response(agent)?,
+        Command::Shutdown => return Ok(true),
+        Command::StartSession => {
             if agent.active_turn.is_none() {
                 start_session(agent, None).await?;
             }
             agent.updates.push(Update::SessionRequestFinished);
         }
-        UxEvent::PromptSelected { name } => {
+        Command::SelectPrompt { name } => {
             if agent.active_turn.is_none() {
                 start_session(agent, Some(&name)).await?;
             }
             agent.updates.push(Update::SessionRequestFinished);
         }
-        UxEvent::ModelSelected { provider, model } => {
+        Command::SelectModel { provider, model } => {
             select_model(agent, provider, &model)?;
         }
     }

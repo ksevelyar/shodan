@@ -1,4 +1,5 @@
 mod ansi;
+mod clipboard;
 mod controls;
 mod conversation;
 pub(crate) mod hotkeys;
@@ -10,6 +11,7 @@ mod status;
 mod terminal;
 mod theme;
 
+use clipboard::copy_to_clipboard;
 use screen::Screen;
 use terminal::Console;
 
@@ -19,12 +21,9 @@ use crossterm::event::{Event, KeyEvent, KeyEventKind, MouseEvent};
 use futures_util::{Stream, StreamExt};
 use ratatui::backend::Backend;
 
-use crate::{
-    agent::{
-        AgentInput, ApplicationError, Display, McpStatus, Message, ResponseDelta, ResponseOutcome,
-        TurnOutcome, Update,
-    },
-    clipboard::copy_to_clipboard,
+use crate::agent::{
+    AgentInput, ApplicationError, Display, McpStatus, Message, ResponseDelta, ResponseOutcome,
+    TurnOutcome, Update,
 };
 
 #[derive(Clone, Copy)]
@@ -94,19 +93,19 @@ where
 }
 
 fn push_user_message(display: &mut Display, content: &str) {
-    display.messages.push(Message::User(content.to_owned()));
+    display.messages.push(Message::Text(content.to_owned()));
 }
 
 fn submit_queued_message<BackendType: Backend, EventSource>(
     tui: &mut Tui<BackendType, EventSource>,
     display: &mut Display,
-) -> Option<crate::agent::UxEvent> {
+) -> Option<crate::agent::Command> {
     tui.turn = TurnState::Idle;
     let message = tui.screen.input.take_queued_message()?;
     push_user_message(display, &message);
     tui.turn = TurnState::Responding;
     tui.screen.scroll_to_bottom();
-    Some(crate::agent::UxEvent::MessageSubmitted(message))
+    Some(crate::agent::Command::Submit(vec![Message::Text(message)]))
 }
 
 fn restore_queued_input<BackendType: Backend, EventSource>(
@@ -192,23 +191,20 @@ pub(crate) async fn handle_input<BackendType: Backend, EventSource>(
     hotkeys: &crate::applications::configuration::Hotkeys,
     status: SubmissionStatus,
     settings: &InputSettings<'_>,
-) -> Result<Option<crate::agent::UxEvent>, ApplicationError>
+) -> Result<Option<crate::agent::Command>, ApplicationError>
 where
     BackendType::Error: Send + Sync + 'static,
 {
-    use crate::agent::UxEvent;
+    use crate::agent::Command;
 
     match controls::handle_input(&mut tui.screen, input, &display.messages, hotkeys, status) {
-        Some(controls::InputAction::Ux(UxEvent::MessageSubmitted(message))) => {
-            push_user_message(display, &message);
+        Some(controls::InputAction::Agent(Command::Submit(messages))) => {
+            display.messages.extend(messages.iter().cloned());
             tui.turn = TurnState::Responding;
-            Ok(Some(UxEvent::MessageSubmitted(message)))
+            Ok(Some(Command::Submit(messages)))
         }
-        Some(controls::InputAction::Ux(event)) => {
-            if matches!(
-                event,
-                UxEvent::SessionStartRequested | UxEvent::PromptSelected { .. }
-            ) {
+        Some(controls::InputAction::Agent(event)) => {
+            if matches!(event, Command::StartSession | Command::SelectPrompt { .. }) {
                 tui.pending_session_requests += 1;
             }
             Ok(Some(event))
@@ -258,13 +254,19 @@ fn apply_update<BackendType: Backend, EventSource>(
     tui: &mut Tui<BackendType, EventSource>,
     display: &mut Display,
     update: Update,
-) -> Result<Option<crate::agent::UxEvent>, ApplicationError> {
+) -> Result<Option<crate::agent::Command>, ApplicationError> {
     match update {
         Update::Started(initial) => *display = initial,
         Update::Status(status) => {
             display.status = status;
         }
         Update::Fatal(error) => return Err(error),
+        Update::CommandRejected(error) => {
+            display
+                .messages
+                .push(Message::ApplicationError(error.to_string()));
+            tui.turn = TurnState::Stopped;
+        }
         Update::MessageAdded(message) => display.messages.push(message),
         Update::ResponseDelta(ResponseDelta::Text(text)) => {
             if let Some(Message::ModelResponse { content, .. }) = display.messages.last_mut() {
@@ -401,7 +403,7 @@ where
                 let settings = InputSettings { working_directory: &working_directory, state_directory: &state_directory, editor: editor.as_deref() };
                 match handle_input(&mut tui, input, &mut display, &hotkeys, status, &settings).await {
                     Ok(Some(event)) => {
-                        let exiting = matches!(event, crate::agent::UxEvent::ExitRequested);
+                        let exiting = matches!(event, crate::agent::Command::Shutdown);
                         if events.send(event).is_err() || exiting {
                             break Ok(());
                         }
@@ -483,14 +485,14 @@ where
                     &settings.hotkeys,
                     SubmissionStatus::Unavailable,
                 ) {
-                    Some(controls::InputAction::LoginCancel | controls::InputAction::Ux(crate::agent::UxEvent::ExitRequested)) => return Ok(false),
+                    Some(controls::InputAction::LoginCancel | controls::InputAction::Agent(crate::agent::Command::Shutdown)) => return Ok(false),
                     Some(controls::InputAction::LoginInput(redirect)) => {
                         let _ = redirects.send(redirect);
                     }
                     Some(controls::InputAction::Edit) => {
                         edit_input(tui, &settings.working_directory, settings.editor.as_deref()).await?;
                     }
-                    Some(controls::InputAction::Handoff | controls::InputAction::Ux(_)) | None => {}
+                    Some(controls::InputAction::Handoff | controls::InputAction::Agent(_)) | None => {}
                 }
             }
         }

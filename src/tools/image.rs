@@ -1,6 +1,6 @@
 use std::io;
 
-const MAXIMUM_IMAGE_DIMENSION_PIXELS: u32 = 8_000;
+use crate::images::MAXIMUM_IMAGE_DIMENSION_PIXELS;
 
 pub(super) struct ProcessedImage {
     pub image: super::Image,

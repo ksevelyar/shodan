@@ -218,7 +218,10 @@ async fn user_resumes_session() {
     let last_record: serde_json::Value =
         serde_json::from_str(contents.lines().last().expect("the session has records"))
             .expect("the last record is valid");
-    assert_eq!(last_record["user_message"]["content"], "second message");
+    assert_eq!(
+        last_record["user_message"]["content"][0]["text"],
+        "second message"
+    );
 }
 
 fn saved_session_path(home_directory: &std::path::Path) -> std::path::PathBuf {

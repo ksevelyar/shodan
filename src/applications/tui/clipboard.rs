@@ -1,6 +1,6 @@
 use tokio::io::AsyncWriteExt;
 
-pub(crate) async fn copy_to_clipboard(text: &str, command: Option<&[String]>) -> bool {
+pub(super) async fn copy_to_clipboard(text: &str, command: Option<&[String]>) -> bool {
     let automatic_command = if std::env::var_os("WAYLAND_DISPLAY").is_some() {
         vec!["wl-copy".to_owned()]
     } else if std::env::var_os("DISPLAY").is_some() {

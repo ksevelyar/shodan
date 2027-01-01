@@ -17,7 +17,7 @@ pub(crate) enum SessionRecord {
         tool_definitions: Vec<serde_json::Value>,
     },
     UserMessage {
-        content: String,
+        content: Vec<crate::agent::Message>,
         provider: String,
         model: String,
     },
@@ -123,8 +123,15 @@ pub(crate) struct Session {
     context_budget: ContextBudget,
     prompt: SystemPrompt,
     system_prompts: SystemPrompts,
-    storage_path: std::path::PathBuf,
+    identifier: String,
+    start: String,
+    storage: Option<SessionStorage>,
     working_directory: std::path::PathBuf,
+    application_prompt: bool,
+}
+
+struct SessionStorage {
+    path: std::path::PathBuf,
     lock_file: std::fs::File,
     saved: bool,
 }
@@ -149,24 +156,27 @@ impl SelectedSession {
 
 impl Session {
     pub(crate) async fn build(
-        state_directory: &std::path::Path,
+        state_directory: Option<&std::path::Path>,
         working_directory: &std::path::Path,
         selected_session: Option<SelectedSession>,
         provider: String,
         model: Model,
         system_prompts: SystemPrompts,
         selected_prompt: Option<String>,
+        application_prompt: bool,
     ) -> Result<Self, ApplicationError> {
-        let directory = storage::get_directory(state_directory, working_directory);
-        let saved = selected_session.is_some();
-        let (session_path, lock_file, records) = if let Some(selected) = selected_session {
-            (selected.path, selected.lock_file, Some(selected.records))
-        } else {
+        let (storage, records) = if let Some(selected) = selected_session {
+            (Some(SessionStorage { path: selected.path, lock_file: selected.lock_file, saved: true }), Some(selected.records))
+        } else if let Some(state_directory) = state_directory {
+            let directory = storage::get_directory(state_directory, working_directory);
             let (path, lock_file) = storage::create_session(&directory).await.map_err(|error| {
                 ApplicationError::Configuration(format!("Failed to create session: {error}"))
             })?;
-            (path, lock_file, None)
+            (Some(SessionStorage { path, lock_file, saved: false }), None)
+        } else {
+            (None, None)
         };
+        let (identifier, start) = Self::build_identity(storage.as_ref());
         let prompt = selected_prompt
             .as_deref()
             .and_then(|name| system_prompts.get(name))
@@ -183,10 +193,11 @@ impl Session {
             context_budget: ContextBudget::default(),
             prompt,
             system_prompts,
-            storage_path: session_path,
+            identifier,
+            start,
+            storage,
             working_directory: working_directory.to_owned(),
-            lock_file,
-            saved,
+            application_prompt,
         };
         if let Some(records) = records {
             for record in &records {
@@ -199,30 +210,27 @@ impl Session {
         Ok(session)
     }
 
+    fn build_identity(storage: Option<&SessionStorage>) -> (String, String) {
+        let timestamp = time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc());
+        let format = time::macros::format_description!("[year repr:last_two]-[month]-[day] [hour]:[minute]");
+        let identifier = storage.map_or_else(
+            || uuid::Uuid::new_v4().to_string(),
+            |storage| storage.path.file_stem().and_then(|name| name.to_str()).expect("session has a valid identifier").to_owned(),
+        );
+        let start = if storage.is_some() {
+            format!("{} {}:{}", &identifier[..8], &identifier[9..11], &identifier[12..14])
+        } else {
+            timestamp.format(format).expect("session start can be formatted")
+        };
+        (identifier, start)
+    }
+
     pub(crate) fn get_identifier(&self) -> &str {
-        self.storage_path
-            .file_stem()
-            .and_then(|identifier| identifier.to_str())
-            .expect("session has a valid identifier")
+        &self.identifier
     }
 
     pub(crate) fn get_start(&self) -> String {
-        let identifier = self.get_identifier();
-        format!(
-            "{} {}:{}",
-            &identifier[..8],
-            &identifier[9..11],
-            &identifier[12..14]
-        )
-    }
-
-    fn save(&self, record: &SessionRecord) -> Result<(), ApplicationError> {
-        storage::write_session(&self.storage_path, record).map_err(|error| {
-            ApplicationError::Output(format!(
-                "Failed to save session {}: {error}",
-                self.storage_path.display()
-            ))
-        })
+        self.start.clone()
     }
 
     pub(crate) fn record_application_error(
@@ -233,18 +241,19 @@ impl Session {
     }
 
     fn append_record(&mut self, record: SessionRecord) -> Result<(), ApplicationError> {
-        if self.saved {
-            self.save(&record)?;
-        } else if matches!(record, SessionRecord::UserMessage { .. }) {
-            storage::write_initial_session(&self.storage_path, &self.history, &record).map_err(
-                |error| {
-                    ApplicationError::Output(format!(
-                        "Failed to save session {}: {error}",
-                        self.storage_path.display()
-                    ))
-                },
-            )?;
-            self.saved = true;
+        if let Some(storage) = &mut self.storage {
+            let result = if storage.saved {
+                storage::write_session(&storage.path, &record)
+            } else if matches!(record, SessionRecord::UserMessage { .. }) {
+                let result = storage::write_initial_session(&storage.path, &self.history, &record);
+                if result.is_ok() {
+                    storage.saved = true;
+                }
+                result
+            } else {
+                Ok(())
+            };
+            result.map_err(|error| ApplicationError::Output(format!("Failed to save session {}: {error}", storage.path.display())))?;
         }
         self.apply_record(&record);
         self.history.push(record);
@@ -290,10 +299,10 @@ impl Session {
 
     pub(crate) fn record_user_message(
         &mut self,
-        content: String,
+        content: Vec<crate::agent::Message>,
         mcp_tools: &[serde_json::Value],
     ) -> Result<(), ApplicationError> {
-        if !self.saved {
+        if !self.history.iter().any(|record| matches!(record, SessionRecord::UserMessage { .. })) {
             let mut definitions = crate::tools::describe_tools(&self.prompt.tools);
             definitions.extend_from_slice(mcp_tools);
             let Some(SessionRecord::SystemMessage {
@@ -518,7 +527,11 @@ impl Session {
     fn clear_history(&mut self) {
         self.history = vec![SessionRecord::SystemMessage {
             system_prompt_name: self.prompt.name.clone(),
-            content: self.prompt.get_system_message(&self.working_directory),
+            content: if self.application_prompt {
+                self.prompt.get_system_message(&self.working_directory)
+            } else {
+                self.prompt.instructions.clone()
+            },
             tools: self.prompt.tools.clone(),
             mcp_servers: self.prompt.mcp_servers.clone(),
             tool_definitions: Vec::new(),
@@ -587,21 +600,21 @@ impl Session {
         } else {
             None
         };
-        if !self.saved && prompt.is_none() {
+        let has_conversation = self.history.iter().any(|record| matches!(record, SessionRecord::UserMessage { .. }));
+        if !has_conversation && prompt.is_none() {
             return Ok(None);
         }
-        let directory = self
-            .storage_path
-            .parent()
-            .expect("session directory exists");
-        let (storage_path, lock_file) =
-            storage::create_session(directory).await.map_err(|error| {
+        let last_response = has_conversation.then(|| self.get_last_response()).flatten();
+        if let Some(storage) = &mut self.storage {
+            let directory = storage.path.parent().expect("session directory exists");
+            let (path, lock_file) = storage::create_session(directory).await.map_err(|error| {
                 ApplicationError::Configuration(format!("Failed to create session: {error}"))
             })?;
-        let last_response = self.saved.then(|| self.get_last_response()).flatten();
-        self.storage_path = storage_path;
-        self.lock_file = lock_file;
-        self.saved = false;
+            storage.path = path;
+            storage.lock_file = lock_file;
+            storage.saved = false;
+        }
+        (self.identifier, self.start) = Self::build_identity(self.storage.as_ref());
         self.statistics = Statistics::default();
         if let Some(prompt) = prompt {
             self.prompt = prompt;

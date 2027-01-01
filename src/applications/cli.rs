@@ -3,7 +3,9 @@ use std::io::Write;
 use tokio::sync::mpsc;
 
 use crate::{
-    agent::{AgentInput, ApplicationError, Display, McpStatus, TurnOutcome, Update, UxEvent},
+    agent::{
+        AgentInput, ApplicationError, Command, Display, McpStatus, Message, TurnOutcome, Update,
+    },
     applications,
 };
 
@@ -52,7 +54,7 @@ pub(crate) async fn run_single_prompt(
             Update::TurnFinished(TurnOutcome::Aborted) => {
                 return Err(ApplicationError::Provider("Request was aborted".to_owned()));
             }
-            Update::Fatal(error) => return Err(error),
+            Update::Fatal(error) | Update::CommandRejected(error) => return Err(error),
             _ => {}
         }
     }
@@ -70,7 +72,7 @@ fn submit_when_ready(
         McpStatus::Ready => {
             let message = prompt.take().expect("a prompt is waiting for MCP");
             events
-                .send(UxEvent::MessageSubmitted(message))
+                .send(Command::Submit(vec![Message::Text(message)]))
                 .map_err(|_| {
                     ApplicationError::Output(
                         "Application stopped before the prompt was submitted".to_owned(),
