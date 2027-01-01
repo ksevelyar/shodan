@@ -1,10 +1,8 @@
-mod hotkeys;
 mod system_prompts;
 
-pub(crate) use hotkeys::{
+pub(crate) use super::tui::hotkeys::{
     ApplicationAction, CONFIGURED_HOTKEY_DESCRIPTION, Command, Hotkey, Hotkeys, InterfaceAction,
 };
-pub(crate) use system_prompts::{SystemPrompt, SystemPrompts};
 
 use std::{
     collections::BTreeMap,
@@ -17,48 +15,37 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::{
-    application::ApplicationError,
-    cli::Arguments,
-    providers::{self, ProviderSelection as ProviderChoice, ProviderSettings},
-    sessions::Session,
+    agent::ApplicationError,
+    applications::Arguments,
+    providers::{
+        self, Model, ProviderSelection as ProviderChoice, ProviderSettings, ThinkingLevel,
+    },
+    sessions::{Session, SystemPrompts},
+    tools::McpServer,
 };
-
-#[derive(Clone, Copy, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ThinkingLevel {
-    Minimal,
-    Low,
-    Medium,
-    High,
-    Xhigh,
-    Max,
-}
-
-impl ThinkingLevel {
-    pub fn as_provider_value(self) -> &'static str {
-        match self {
-            Self::Minimal => "minimal",
-            Self::Low => "low",
-            Self::Medium => "medium",
-            Self::High => "high",
-            Self::Xhigh => "xhigh",
-            Self::Max => "max",
-        }
-    }
-}
 
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Model {
-    pub name: String,
-    pub thinking_level: Option<ThinkingLevel>,
-    pub hotkey: Option<Hotkey>,
+struct ConfiguredModel {
+    name: String,
+    thinking_level: Option<ThinkingLevel>,
+    hotkey: Option<Hotkey>,
     #[serde(default = "enable_images_by_default")]
-    pub image: bool,
+    image: bool,
 }
 
 fn enable_images_by_default() -> bool {
     true
+}
+
+impl From<ConfiguredModel> for Model {
+    fn from(model: ConfiguredModel) -> Self {
+        Self {
+            name: model.name,
+            thinking_level: model.thinking_level,
+            image: model.image,
+        }
+    }
 }
 
 #[derive(Clone, Deserialize)]
@@ -119,7 +106,7 @@ impl ProxySettings {
 struct LocalProviderConfiguration {
     address: String,
     default_model: String,
-    models: Vec<Model>,
+    models: Vec<ConfiguredModel>,
 }
 
 #[derive(Deserialize)]
@@ -127,7 +114,7 @@ struct OpenaiConfiguration {
     address: Option<String>,
     authentication_address: Option<String>,
     default_model: String,
-    models: Vec<Model>,
+    models: Vec<ConfiguredModel>,
 }
 
 #[derive(Deserialize)]
@@ -144,12 +131,7 @@ struct OpenrouterConfiguration {
     address: Option<String>,
     api_key: Option<String>,
     default_model: String,
-    models: Vec<Model>,
-}
-
-#[derive(Clone, Deserialize)]
-pub(crate) struct McpServer {
-    pub command: Vec<String>,
+    models: Vec<ConfiguredModel>,
 }
 
 #[derive(Deserialize)]
@@ -164,29 +146,19 @@ pub(crate) struct Settings {
 }
 
 #[derive(Clone)]
-pub(crate) enum Mode {
+pub enum Mode {
     Tui,
     SinglePrompt { prompt: String, benchmark: bool },
 }
 
-pub struct ApplicationSettings {
-    pub(crate) state_directory: PathBuf,
-    pub(crate) working_directory: PathBuf,
-    pub(crate) provider: ProviderSettings,
-    pub(crate) other_providers: Vec<ProviderSettings>,
-    pub(crate) initial_provider: String,
-    pub(crate) initial_model: Model,
-    pub(crate) record: bool,
-    pub(crate) mode: Mode,
+pub struct LoadedSettings {
+    pub(crate) builder: crate::agent::AgentBuilder,
+    pub mode: Mode,
     pub(crate) login: bool,
     pub(crate) clipboard_command: Option<Vec<String>>,
     pub(crate) editor: Option<String>,
-    pub(crate) selected_session: Option<crate::sessions::SelectedSession>,
-    pub(crate) system_prompts: SystemPrompts,
     pub(crate) hotkeys: Hotkeys,
-    pub(crate) selected_prompt: Option<String>,
-    pub(crate) mcp_servers: BTreeMap<String, McpServer>,
-    pub(crate) webpage_proxy: Option<reqwest::Url>,
+    pub(crate) resumed_session: bool,
 }
 
 struct ProviderSelection {
@@ -277,7 +249,7 @@ fn validate_tool_selections(
 
 fn build_hotkeys(
     settings: &Settings,
-    system_prompts: &SystemPrompts,
+    prompt_hotkeys: &[(Hotkey, String)],
 ) -> Result<Hotkeys, ApplicationError> {
     let mut hotkeys = Hotkeys::default();
     for (provider, models) in [
@@ -336,9 +308,9 @@ fn build_hotkeys(
             }
         }
     }
-    for (hotkey, name) in system_prompts.get_hotkeys() {
+    for (hotkey, name) in prompt_hotkeys {
         hotkeys.insert(
-            hotkey,
+            *hotkey,
             ApplicationAction::SelectPrompt {
                 name: name.to_owned(),
             },
@@ -358,18 +330,57 @@ fn validate_prompt(name: Option<&str>, prompts: &SystemPrompts) -> Result<(), Ap
     Ok(())
 }
 
-pub(crate) fn load_application_settings(
-    arguments: Arguments,
-) -> Result<ApplicationSettings, ApplicationError> {
+fn build_other_providers(
+    settings: &Settings,
+    selected_provider: &str,
+    state_directory: &Path,
+) -> Result<Vec<ProviderSettings>, ApplicationError> {
+    let mut other_providers = Vec::new();
+    for provider_name in ["llama", "radiance", "strata", "openai", "openrouter"] {
+        if provider_name == selected_provider {
+            continue;
+        }
+        let configured = match provider_name {
+            "llama" => settings.providers.llama.is_some(),
+            "radiance" => settings.providers.radiance.is_some(),
+            "strata" => settings.providers.strata.is_some(),
+            "openai" => settings.providers.openai.is_some(),
+            "openrouter" => settings.providers.openrouter.is_some(),
+            _ => false,
+        };
+        if configured {
+            let other = settings
+                .select_provider(Some(provider_name), false)
+                .map_err(|error| {
+                    ApplicationError::Configuration(format!("Invalid provider selection: {error}"))
+                })?;
+            other_providers.push(ProviderSettings {
+                state_directory: state_directory.to_path_buf(),
+                proxy: settings
+                    .proxy
+                    .as_ref()
+                    .and_then(|proxy| proxy.get_for_provider(provider_name))
+                    .cloned(),
+                selection: other.kind,
+                models: other.models,
+            });
+        }
+    }
+    Ok(other_providers)
+}
+
+#[doc = "# Errors\nReturns an error if the application settings cannot be loaded."]
+pub fn load_application_settings(arguments: Arguments) -> Result<LoadedSettings, ApplicationError> {
     let state_directory = resolve_state_directory(&arguments)?;
     let working_directory = resolve_working_directory(&arguments)?;
     let settings = load_settings(&state_directory).map_err(|error| {
         ApplicationError::Configuration(format!("Failed to load configuration: {error}"))
     })?;
     validate_tool_selections(&arguments, &settings)?;
-    let mut system_prompts = SystemPrompts::load(&state_directory, &settings.mcp)?;
+    let (mut system_prompts, prompt_hotkeys) =
+        system_prompts::load(&state_directory, &settings.mcp)?;
     system_prompts.override_selections(arguments.tools.as_deref(), arguments.mcp.as_deref());
-    let hotkeys = build_hotkeys(&settings, &system_prompts)?;
+    let hotkeys = build_hotkeys(&settings, &prompt_hotkeys)?;
     validate_prompt(arguments.system_prompt.as_deref(), &system_prompts)?;
     let selected_session = arguments
         .session_number
@@ -396,70 +407,42 @@ pub(crate) fn load_application_settings(
             prompt,
             benchmark: arguments.benchmark,
         });
-    let mut other_providers = Vec::new();
-    for provider_name in ["llama", "radiance", "strata", "openai", "openrouter"] {
-        if provider_name == selection.kind.get_name() {
-            continue;
-        }
-        let configured = match provider_name {
-            "llama" => settings.providers.llama.is_some(),
-            "radiance" => settings.providers.radiance.is_some(),
-            "strata" => settings.providers.strata.is_some(),
-            "openai" => settings.providers.openai.is_some(),
-            "openrouter" => settings.providers.openrouter.is_some(),
-            _ => false,
-        };
-        if configured {
-            let other = settings
-                .select_provider(Some(provider_name), false)
-                .map_err(|error| {
-                    ApplicationError::Configuration(format!("Invalid provider selection: {error}"))
-                })?;
-            other_providers.push(ProviderSettings {
-                state_directory: state_directory.clone(),
-                proxy: settings
-                    .proxy
-                    .as_ref()
-                    .and_then(|proxy| proxy.get_for_provider(provider_name))
-                    .cloned(),
-                selection: other.kind,
-                models: other.models,
-            });
-        }
-    }
+    let other_providers =
+        build_other_providers(&settings, selection.kind.get_name(), &state_directory)?;
     let initial_model = selection.resolve_model(
         saved_selection
             .map(|(_, model)| model)
             .or(arguments.model.as_deref()),
     )?;
-    let initial_provider = selection.kind.get_name().to_owned();
-    Ok(ApplicationSettings {
+    let resumed_session = selected_session.is_some();
+    let proxy = settings
+        .proxy
+        .as_ref()
+        .and_then(|proxy| proxy.get_for_provider(selection.kind.get_name()))
+        .cloned();
+    let mut builder = crate::agent::AgentBuilder::new(
+        state_directory,
         working_directory,
-        state_directory: state_directory.clone(),
-        provider: ProviderSettings {
-            state_directory,
-            models: selection.models,
-            proxy: settings
-                .proxy
-                .as_ref()
-                .and_then(|proxy| proxy.get_for_provider(selection.kind.get_name()))
-                .cloned(),
-            selection: selection.kind,
-        },
-        other_providers,
-        initial_provider,
+        selection.kind,
         initial_model,
-        record: arguments.record,
+    );
+    builder.provider.models = selection.models;
+    builder.provider.proxy = proxy;
+    builder.other_providers = other_providers;
+    builder.record = arguments.record;
+    builder.selected_session = selected_session;
+    builder.system_prompts = system_prompts;
+    builder.selected_prompt = arguments.system_prompt;
+    builder.mcp_servers = settings.mcp;
+    builder.webpage_proxy = settings.proxy.and_then(ProxySettings::get_for_fetch);
+    Ok(LoadedSettings {
         mode,
         login: arguments.login,
         clipboard_command: settings.clipboard_command,
         editor: settings.editor,
-        selected_session,
-        system_prompts,
         hotkeys,
-        selected_prompt: arguments.system_prompt,
-        mcp_servers: settings.mcp,
-        webpage_proxy: settings.proxy.and_then(ProxySettings::get_for_fetch),
+        resumed_session,
+        builder,
     })
 }
 
@@ -557,7 +540,7 @@ impl Settings {
         };
         Ok(ProviderSelection {
             kind,
-            models: models.clone(),
+            models: models.iter().cloned().map(Model::from).collect(),
             default_model: default_model.clone(),
         })
     }

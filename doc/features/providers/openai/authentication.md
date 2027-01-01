@@ -3,14 +3,12 @@
 ## Requirements
 
 * User can log in to OpenAI with `shdn login openai` using a ChatGPT subscription.
-* User cannot combine login with `--session`.
 * Shodan displays the authorization URL and login instructions in the conversation area.
-* Shodan copies the authorization URL to the clipboard when possible and confirms when it succeeds.
 * User can complete login through a browser callback or by entering the final redirect URL in the message input.
 * User sees login errors in the conversation area.
 * After a recoverable login error, user can continue the same login attempt.
 * After successful login, user sees the normal chat view.
-* User can cancel login with Escape and return to the normal chat view.
+* User can cancel login and exit with Escape.
 * OpenAI credentials are stored in `~/.shodan/openai/authentication.json` with restricted permissions and reused in later sessions.
 * Shodan refreshes expired credentials when possible.
 * User sees an actionable error when authentication fails.
@@ -29,7 +27,6 @@
 
 * User starts with the default llama configuration and runs `shdn login openai`.
 * Shodan displays an OpenAI authorization URL in the conversation area and copies it to the clipboard.
-* User sees `openai gpt-6.1-terra high` in the status panel.
 * Below the URL, user sees `Complete sign-in on this machine, or paste the redirect URL below and press Enter. The authorization URL was copied to your clipboard.`
 * User opens the URL in a browser on the same machine, signs in to ChatGPT, and authorizes Shodan.
 * The browser redirects to Shodan's local callback.
@@ -54,7 +51,7 @@
 
 * User has an OpenAI provider configuration with `gpt-6-luna` as the default model and thinking level `max`.
 * User runs `shdn login openai`.
-* User sees `openai gpt-6-luna max` in the status panel.
+* User sees an authorization URL.
 * User completes login.
 * Shodan updates the credentials and preserves the OpenAI provider configuration.
 * User sees `openai gpt-6-luna max` in the status panel and can send a message.
@@ -73,68 +70,48 @@
 * User sees an error directing them to run `shdn login openai`.
 
 ### 6. User sees a login error
-
 * User runs `shdn login openai` and authorization fails.
 * User sees the authorization error in the conversation area.
-* The current provider and model remain selected.
 
-### 7. User starts OpenAI login with the initial model
-
-* User starts with the default llama configuration and runs `shdn login openai`.
-* User sees `openai gpt-6.1-terra high` in the status panel.
-
-### 8. User starts OpenAI login with a configured model
-
-* User configures OpenAI with `gpt-6-luna` as its default model and thinking level `max`.
-* User runs `shdn login openai`.
-* User sees `openai gpt-6-luna max` in the status panel.
-
-### 9. User corrects a redirect URL
+### 7. User corrects a redirect URL
 
 * User runs `shdn login openai`.
 * User enters an invalid redirect URL and sees an error.
 * User enters the valid redirect URL.
 * Shodan completes login and opens the normal chat view.
 
-### 10. User completes login after an invalid redirect URL
-
+### 8. User completes login after an invalid redirect URL
 * User runs `shdn login openai`.
 * User enters an invalid redirect URL and sees an error.
 * User completes authorization through the browser callback.
 * Shodan completes login and opens the normal chat view.
 
-### 11. User continues login after invalid redirect URL
-
+### 9. User continues login after invalid redirect URL
 * User runs `shdn login openai`.
 * User enters an invalid redirect URL and sees an error.
 * User enters an authorization denial URL and sees the authorization error.
 
-### 12. User receives callback after invalid redirect URL
-
+### 10. User receives callback after invalid redirect URL
 * User runs `shdn login openai`.
 * User enters an invalid redirect URL and sees an error.
 * User receives an authorization denial through the browser callback and sees the authorization error.
 
-### 13. User sees an invalid OpenAI identity
-
+### 11. User sees an invalid OpenAI identity
 * User authorizes an OpenAI login.
 * OpenAI returns an identity that cannot be verified.
 * User sees an authentication error and can start login again.
 
-### 14. User starts OpenAI login again
-
+### 12. User starts OpenAI login again
 * User starts OpenAI login twice on the same installation.
 * Both authorization requests identify the same installation.
 * Shodan preserves the configured settings.
 
-### 15. User combines login with a session
-
+### 13. User combines login with a session
 * User runs `shdn login openai --session 0`.
 * User sees an error that login cannot be combined with `--session`.
 
-### 16. User cancels login
-
+### 14. User cancels login
 * User runs `shdn login openai` and sees the authorization URL.
 * User presses Escape.
-* Shodan stops the login callback and opens the normal chat view.
-* The OpenAI provider and model remain selected.
+* Shodan stops the login callback and exits.
+* Shodan does not save credentials or add an OpenAI provider.

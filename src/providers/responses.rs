@@ -6,7 +6,7 @@ use tokio::time::{Duration, Instant, timeout_at};
 
 use super::ProviderError;
 use crate::{
-    application::{ApplicationEvent, ApplicationEventSender, ProviderEvent},
+    agent::{ApplicationEvent, ApplicationEventSender, ProviderEvent},
     sessions::SessionRecord,
     tools::{Content, ToolCall, ToolOutput},
 };
@@ -16,7 +16,7 @@ pub(super) trait ResponsesProvider {
     fn configure_request(
         &self,
         body: &mut Value,
-        thinking_level: Option<crate::settings::ThinkingLevel>,
+        thinking_level: Option<crate::providers::ThinkingLevel>,
     );
     fn describe_http_error(&self, status: reqwest::StatusCode) -> &'static str;
     fn classify_http_error(

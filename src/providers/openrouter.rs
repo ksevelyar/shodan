@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
 use super::{HttpRequest, ProviderConnection, ProviderError, ResponseRequest, responses};
-use crate::settings::ThinkingLevel;
+use crate::providers::ThinkingLevel;
 
 #[derive(Clone)]
 pub(super) struct OpenrouterProvider {

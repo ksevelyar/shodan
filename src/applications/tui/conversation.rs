@@ -13,7 +13,7 @@ use super::{
     theme::{Palette, get_syntax_theme, get_syntaxes},
 };
 use crate::{
-    interface::Message,
+    agent::Message,
     tools::{DEFAULT_TIMEOUT_SECONDS, Presentation, ToolCall, ToolOutput},
 };
 

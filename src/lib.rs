@@ -1,8 +1,6 @@
-pub mod application;
-pub mod cli;
+pub mod agent;
+pub mod applications;
 mod clipboard;
-pub mod interface;
 mod providers;
 mod sessions;
-pub mod settings;
 pub mod tools;

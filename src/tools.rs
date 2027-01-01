@@ -27,6 +27,11 @@ pub(crate) use worker::{Command, ToolsWorker};
 use serde::Deserialize;
 use serde_json::Value;
 
+#[derive(Clone, Deserialize)]
+pub(crate) struct McpServer {
+    pub command: Vec<String>,
+}
+
 static MUTATION_LOCK: Mutex<()> = Mutex::new(());
 
 struct Cancellation(Arc<AtomicBool>);

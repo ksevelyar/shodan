@@ -1,4 +1,7 @@
 mod storage;
+mod system_prompts;
+
+pub(crate) use system_prompts::{SystemPrompt, SystemPrompts};
 
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
@@ -70,13 +73,13 @@ pub(crate) enum AbortOutcome {
 }
 
 use crate::{
-    application::ApplicationError,
-    settings::{Model, SystemPrompt, SystemPrompts},
+    agent::ApplicationError,
+    providers::Model,
     tools::{ToolCall, ToolOutput},
 };
 
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
-pub(crate) struct Statistics {
+pub struct Statistics {
     pub total_input_tokens: u64,
     pub total_cached_tokens: u64,
     pub total_output_tokens: u64,

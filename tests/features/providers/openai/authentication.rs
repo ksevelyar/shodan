@@ -1,8 +1,7 @@
 use crate::features::support::{build_app_snapshot, build_test_app};
 
 use super::super::super::support::{
-    RecordedProvider, read_bottom_line, read_history, read_login_authorization_url,
-    read_login_redirect,
+    RecordedProvider, read_history, read_login_authorization_url, read_login_redirect,
 };
 
 #[tokio::test]
@@ -218,12 +217,7 @@ async fn user_cancels_login() {
         .port_or_known_default()
         .expect("the callback has a port");
     application.press_key(crossterm::event::KeyCode::Esc);
-    application
-        .wait_for_screen(|screen| {
-            !read_history(screen).contains("auth.openai.com")
-                && read_bottom_line(screen).contains("openai gpt-6.1-terra")
-        })
-        .await;
+    application.wait_for_exit().await;
     let listener = tokio::time::timeout(std::time::Duration::from_secs(5), async {
         loop {
             if let Ok(listener) = tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
@@ -240,8 +234,13 @@ async fn user_cancels_login() {
             .join(".shodan/openai/authentication.json")
             .exists()
     );
+    let settings: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(home.path().join(".shodan/settings.json"))
+            .expect("the settings can be read"),
+    )
+    .expect("the settings are valid");
+    assert!(settings["providers"].get("openai").is_none());
     drop(listener);
-    application.stop().await;
 }
 
 #[tokio::test]
@@ -331,63 +330,6 @@ async fn user_receives_callback_after_invalid_redirect_url() {
     application
         .wait_for_screen(|screen| {
             read_history(screen).contains("authorization failed: access_denied")
-        })
-        .await;
-    drop(application);
-    std::fs::remove_dir_all(home_directory).expect("the home directory can be removed");
-}
-
-#[tokio::test]
-async fn user_starts_openai_login_with_initial_model() {
-    let home_directory = std::env::temp_dir().join(format!("shodan-home-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&home_directory).expect("the home directory can be created");
-    let mut application = build_test_app(&home_directory)
-        .with_arguments(&["login", "openai"])
-        .build_clipboard_command(vec!["true".to_owned()])
-        .run();
-    application
-        .wait_for_screen(|screen| {
-            read_history(screen).contains("auth.openai.com")
-                && read_bottom_line(screen).contains("openai gpt-6.1-terra high")
-        })
-        .await;
-    drop(application);
-    std::fs::remove_dir_all(home_directory).expect("the home directory can be removed");
-}
-
-#[tokio::test]
-async fn user_starts_openai_login_with_configured_model() {
-    let home_directory = std::env::temp_dir().join(format!("shodan-home-{}", uuid::Uuid::new_v4()));
-    let configuration_directory = home_directory.join(".shodan");
-    std::fs::create_dir_all(&configuration_directory)
-        .expect("the configuration directory can be created");
-    let configuration = serde_json::json!({
-        "default_provider": "llama",
-        "providers": {
-            "llama": {
-                "address": "http://127.0.0.1:8080",
-                "default_model": "inkling2-code",
-                "models": [{"name": "inkling2-code", "thinking_level": "low"}]
-            },
-            "openai": {
-                "default_model": "gpt-6-luna",
-                "models": [{"name": "gpt-6-luna", "thinking_level": "max"}]
-            }
-        }
-    });
-    std::fs::write(
-        configuration_directory.join("settings.json"),
-        configuration.to_string(),
-    )
-    .expect("the provider configuration can be written");
-    let mut application = build_test_app(&home_directory)
-        .with_arguments(&["login", "openai"])
-        .build_clipboard_command(vec!["true".to_owned()])
-        .run();
-    application
-        .wait_for_screen(|screen| {
-            read_history(screen).contains("auth.openai.com")
-                && read_bottom_line(screen).contains("openai gpt-6-luna max")
         })
         .await;
     drop(application);

@@ -1,10 +1,34 @@
-use std::{fmt::Write, io, path::PathBuf};
+pub mod cli;
+pub mod configuration;
+pub mod tui;
+
+use std::{fmt::Write as _, io, path::PathBuf};
 
 use crate::{
-    application::ApplicationError,
+    agent::ApplicationError,
+    applications::configuration::{CONFIGURED_HOTKEY_DESCRIPTION, Hotkeys},
     sessions::Statistics,
-    settings::{CONFIGURED_HOTKEY_DESCRIPTION, Hotkeys},
 };
+
+pub(crate) async fn run_agent(
+    agent: crate::agent::Agent,
+    frontend: impl std::future::Future<Output = Result<(), crate::agent::ApplicationError>>,
+) -> Result<(), crate::agent::ApplicationError> {
+    let mut tasks = tokio::task::JoinSet::new();
+    tasks.spawn(agent.run());
+    tokio::pin!(frontend);
+    tokio::select! {
+        result = tasks.join_next() => {
+            let frontend_result = frontend.await;
+            match result.expect("the application task is running") {
+                Ok(result) => result.and(frontend_result),
+                Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+                Err(error) => Err(ApplicationError::Output(format!("Application task failed: {error}"))),
+            }
+        },
+        result = &mut frontend => result,
+    }
+}
 
 const HELP: &str = "
 Usage: shdn [OPTIONS]
@@ -30,7 +54,8 @@ Pass an empty value to --tools or --mcp to select none.
 changing these selections would cause a cache miss. To change them, resume
 the session, ask the model to summarize it, and start a new session.";
 
-pub(crate) fn format_help() -> String {
+#[must_use]
+pub fn format_help() -> String {
     let mut output = format!("{HELP}\n\nHotkeys:\n");
     for (key, command) in Hotkeys::default().get_bindings() {
         writeln!(output, "  {key:<26}  {command}").expect("writing to a string succeeds");

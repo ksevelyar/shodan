@@ -17,8 +17,8 @@ use super::{
     theme::Palette,
 };
 use crate::{
-    interface::Message,
-    settings::{ApplicationAction, Command, Hotkeys, InterfaceAction},
+    agent::Message,
+    applications::configuration::{ApplicationAction, Command, Hotkeys, InterfaceAction},
 };
 
 #[derive(Default)]
@@ -230,11 +230,7 @@ pub(super) fn advance_selection_scroll(screen: &mut Screen) {
     screen.extend_selection(mouse);
 }
 
-fn draw_prompt_heading(
-    frame: &mut Frame<'_>,
-    heading: Rect,
-    status: &crate::interface::DisplayStatus,
-) {
+fn draw_prompt_heading(frame: &mut Frame<'_>, heading: Rect, status: &crate::agent::DisplayStatus) {
     frame.render_widget(
         Paragraph::new("─".repeat(usize::from(heading.width)))
             .style(Style::default().fg(Color::from(Palette::DeepBlueGray))),
@@ -264,12 +260,7 @@ fn draw_prompt_heading(
     }
 }
 
-pub(super) fn draw_screen(
-    frame: &mut Frame<'_>,
-    screen: &mut Screen,
-    display: &super::Display,
-    hotkeys: &Hotkeys,
-) {
+fn prepare_screen(frame: &mut Frame<'_>, screen: &mut Screen) {
     if screen.area != frame.area() {
         screen.selection = None;
         screen.area = frame.area();
@@ -282,12 +273,33 @@ pub(super) fn draw_screen(
         ),
         frame.area(),
     );
+}
+
+pub(super) fn draw_screen(
+    frame: &mut Frame<'_>,
+    screen: &mut Screen,
+    display: &super::Display,
+    hotkeys: &Hotkeys,
+) {
+    prepare_screen(frame, screen);
     match screen.view {
-        View::Conversation | View::ProviderLogin => {
-            draw_conversation(frame, screen, display);
-        }
+        View::Conversation => draw_conversation(frame, screen, display),
+        View::ProviderLogin => draw_login(frame, screen),
         View::Help => draw_help(frame, screen, hotkeys),
     }
+}
+
+pub(super) fn draw_login_screen(frame: &mut Frame<'_>, screen: &mut Screen) {
+    prepare_screen(frame, screen);
+    draw_login(frame, screen);
+}
+
+fn draw_login(frame: &mut Frame<'_>, screen: &mut Screen) {
+    let areas = calculate_conversation_areas(frame.area(), &screen.input);
+    draw_conversation_history(frame, screen, None, areas.history);
+    draw_input(frame, &mut screen.input, areas.input);
+    let viewport = screen.get_viewport();
+    draw_selection(frame, &mut screen.selection, &viewport);
 }
 
 struct ConversationAreas {
@@ -329,7 +341,7 @@ fn calculate_conversation_areas(area: Rect, input: &Input) -> ConversationAreas 
 fn draw_conversation(frame: &mut Frame<'_>, screen: &mut Screen, display: &super::Display) {
     let areas = calculate_conversation_areas(frame.area(), &screen.input);
     draw_prompt_heading(frame, areas.heading, &display.status);
-    draw_conversation_history(frame, screen, display, areas.history);
+    draw_conversation_history(frame, screen, Some(display), areas.history);
     draw_input(frame, &mut screen.input, areas.input);
     draw_status(
         frame,
@@ -344,7 +356,7 @@ fn draw_conversation(frame: &mut Frame<'_>, screen: &mut Screen, display: &super
 fn draw_conversation_history(
     frame: &mut Frame<'_>,
     screen: &mut Screen,
-    display: &super::Display,
+    display: Option<&super::Display>,
     area: Rect,
 ) {
     let formatted_messages = if screen.raw_responses {
@@ -356,11 +368,7 @@ fn draw_conversation_history(
         .input
         .queued_message()
         .map(|message| Message::User(message.to_owned()));
-    let messages = if matches!(screen.view, View::ProviderLogin) {
-        &screen.login_messages
-    } else {
-        &display.messages
-    };
+    let messages = display.map_or(&screen.login_messages, |display| &display.messages);
     formatted_messages.update(
         messages,
         queued_message.as_ref(),
@@ -412,7 +420,7 @@ fn draw_input(frame: &mut Frame<'_>, input: &mut Input, area: Rect) {
 fn draw_status(
     frame: &mut Frame<'_>,
     error: Option<&str>,
-    status: &crate::interface::DisplayStatus,
+    status: &crate::agent::DisplayStatus,
     area: Rect,
 ) {
     if let Some(error) = error {

@@ -2,6 +2,7 @@ pub mod features {
     mod benchmark;
     mod chat;
     mod handoff;
+    mod library;
     mod llama;
     mod mcp;
     mod providers;

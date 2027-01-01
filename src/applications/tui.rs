@@ -1,6 +1,7 @@
 mod ansi;
 mod controls;
 mod conversation;
+pub(crate) mod hotkeys;
 mod input;
 mod markdown;
 mod screen;
@@ -19,9 +20,11 @@ use futures_util::{Stream, StreamExt};
 use ratatui::backend::Backend;
 
 use crate::{
-    application::{ApplicationError, ApplicationEvent, ApplicationEventSender},
+    agent::{
+        AgentInput, ApplicationError, Display, McpStatus, Message, ResponseDelta, ResponseOutcome,
+        TurnOutcome, Update,
+    },
     clipboard::copy_to_clipboard,
-    interface::{Display, McpStatus, Message, ResponseDelta, ResponseOutcome, TurnOutcome, Update},
 };
 
 #[derive(Clone, Copy)]
@@ -70,7 +73,7 @@ where
 pub(crate) fn draw<BackendType: Backend, EventSource>(
     tui: &mut Tui<BackendType, EventSource>,
     display: &Display,
-    hotkeys: &crate::settings::Hotkeys,
+    hotkeys: &crate::applications::configuration::Hotkeys,
 ) -> Result<(), ApplicationError>
 where
     BackendType::Error: Send + Sync + 'static,
@@ -97,13 +100,13 @@ fn push_user_message(display: &mut Display, content: &str) {
 fn submit_queued_message<BackendType: Backend, EventSource>(
     tui: &mut Tui<BackendType, EventSource>,
     display: &mut Display,
-) -> Option<crate::interface::UxEvent> {
+) -> Option<crate::agent::UxEvent> {
     tui.turn = TurnState::Idle;
     let message = tui.screen.input.take_queued_message()?;
     push_user_message(display, &message);
     tui.turn = TurnState::Responding;
     tui.screen.scroll_to_bottom();
-    Some(crate::interface::UxEvent::MessageSubmitted(message))
+    Some(crate::agent::UxEvent::MessageSubmitted(message))
 }
 
 fn restore_queued_input<BackendType: Backend, EventSource>(
@@ -186,14 +189,14 @@ pub(crate) async fn handle_input<BackendType: Backend, EventSource>(
     tui: &mut Tui<BackendType, EventSource>,
     input: TerminalInput,
     display: &mut Display,
-    hotkeys: &crate::settings::Hotkeys,
+    hotkeys: &crate::applications::configuration::Hotkeys,
     status: SubmissionStatus,
     settings: &InputSettings<'_>,
-) -> Result<Option<crate::interface::UxEvent>, ApplicationError>
+) -> Result<Option<crate::agent::UxEvent>, ApplicationError>
 where
     BackendType::Error: Send + Sync + 'static,
 {
-    use crate::interface::UxEvent;
+    use crate::agent::UxEvent;
 
     match controls::handle_input(&mut tui.screen, input, &display.messages, hotkeys, status) {
         Some(controls::InputAction::Ux(UxEvent::MessageSubmitted(message))) => {
@@ -215,7 +218,7 @@ where
             Ok(None)
         }
         Some(controls::InputAction::Handoff) => {
-            match crate::settings::read_handoff(settings.state_directory) {
+            match crate::applications::configuration::read_handoff(settings.state_directory) {
                 Ok(request) => {
                     let request = request.trim_end();
                     if !request.is_empty() {
@@ -228,7 +231,9 @@ where
             }
             Ok(None)
         }
-        None => Ok(None),
+        Some(controls::InputAction::LoginCancel | controls::InputAction::LoginInput(_)) | None => {
+            Ok(None)
+        }
     }
 }
 
@@ -253,8 +258,9 @@ fn apply_update<BackendType: Backend, EventSource>(
     tui: &mut Tui<BackendType, EventSource>,
     display: &mut Display,
     update: Update,
-) -> Result<Option<crate::interface::UxEvent>, ApplicationError> {
+) -> Result<Option<crate::agent::UxEvent>, ApplicationError> {
     match update {
+        Update::Started(initial) => *display = initial,
         Update::Status(status) => {
             display.status = status;
         }
@@ -302,17 +308,6 @@ fn apply_update<BackendType: Backend, EventSource>(
         Update::TurnFinished(TurnOutcome::Failed { .. } | TurnOutcome::Aborted) => {
             tui.turn = TurnState::Stopped;
         }
-        Update::LoginMessage(message) => tui
-            .screen
-            .login_messages
-            .push(Message::FailedResponse(message)),
-        Update::LoginFinished => tui.screen.finish_login(),
-        Update::LoginFailed(error) => {
-            tui.screen.login_active = false;
-            tui.screen
-                .login_messages
-                .push(Message::ApplicationError(error));
-        }
     }
     if tui.pending_session_requests > 0 {
         return Ok(None);
@@ -328,20 +323,18 @@ fn apply_update<BackendType: Backend, EventSource>(
 }
 
 pub(crate) struct Settings {
-    pub hotkeys: crate::settings::Hotkeys,
+    pub hotkeys: crate::applications::configuration::Hotkeys,
     pub working_directory: std::path::PathBuf,
     pub state_directory: std::path::PathBuf,
     pub editor: Option<String>,
     pub clipboard_command: Option<Vec<String>>,
     pub resumed_session: bool,
-    pub login: bool,
 }
 
 async fn run_interface<BackendType, EventSource>(
     mut tui: Tui<BackendType, EventSource>,
-    mut display: Display,
     settings: Settings,
-    events: ApplicationEventSender,
+    events: AgentInput,
     mut updates: tokio::sync::mpsc::UnboundedReceiver<Update>,
 ) -> Result<(), ApplicationError>
 where
@@ -349,6 +342,17 @@ where
     BackendType::Error: Send + Sync + 'static,
     EventSource: Stream<Item = io::Result<Event>> + Unpin + Send + 'static,
 {
+    let initial = match updates.recv().await {
+        Some(Update::Started(display)) => Ok(display),
+        Some(Update::Fatal(error)) => Err(error),
+        _ => Err(ApplicationError::Output(
+            "Agent stopped before starting".to_owned(),
+        )),
+    };
+    let mut display = match initial {
+        Ok(display) => display,
+        Err(error) => return Err::<(), _>(error).and(tui.terminal.restore()),
+    };
     let Settings {
         mut hotkeys,
         working_directory,
@@ -373,7 +377,7 @@ where
                 let Some(mut update) = update else { break Ok(()); };
                 loop {
                     match apply_update(&mut tui, &mut display, update) {
-                        Ok(Some(event)) => { let _ = events.send(ApplicationEvent::Ux(event)); }
+                        Ok(Some(event)) => { let _ = events.send(event); }
                         Ok(None) => {}
                         Err(error) => break 'interface Err(error),
                     }
@@ -397,8 +401,8 @@ where
                 let settings = InputSettings { working_directory: &working_directory, state_directory: &state_directory, editor: editor.as_deref() };
                 match handle_input(&mut tui, input, &mut display, &hotkeys, status, &settings).await {
                     Ok(Some(event)) => {
-                        let exiting = matches!(event, crate::interface::UxEvent::ExitRequested);
-                        if events.send(ApplicationEvent::Ux(event)).is_err() || exiting {
+                        let exiting = matches!(event, crate::agent::UxEvent::ExitRequested);
+                        if events.send(event).is_err() || exiting {
                             break Ok(());
                         }
                     }
@@ -415,30 +419,124 @@ where
     result.and(restoration)
 }
 
-pub(crate) async fn run_tui<BackendType, EventSource>(
+async fn run_login<BackendType, EventSource>(
+    tui: &mut Tui<BackendType, EventSource>,
+    provider: &crate::providers::ProviderSettings,
+    settings: &Settings,
+) -> Result<bool, ApplicationError>
+where
+    BackendType: Backend + Send + 'static,
+    BackendType::Error: Send + Sync + 'static,
+    EventSource: Stream<Item = io::Result<Event>> + Unpin + Send + 'static,
+{
+    let (redirects, redirect_receiver) = tokio::sync::mpsc::unbounded_channel();
+    let (progress_sender, mut progress) = tokio::sync::mpsc::unbounded_channel();
+    let authentication =
+        crate::providers::perform_openai_login(provider, redirect_receiver, progress_sender);
+    tokio::pin!(authentication);
+    tui.screen.start_login();
+    loop {
+        tui.terminal
+            .draw(|frame| screen::draw_login_screen(frame, &mut tui.screen))?;
+        let login_active = tui.screen.login_active;
+        tokio::select! {
+            Some(progress) = progress.recv(), if login_active => {
+                match progress {
+                    crate::providers::LoginProgress::AuthorizationUrl(url) => {
+                        let copied = copy_to_clipboard(&url, settings.clipboard_command.as_deref()).await;
+                        let mut message = format!("{url}\n\n│ Complete sign-in on this machine, or paste the redirect URL below and press Enter.");
+                        if copied {
+                            message.push_str("\n│ The authorization URL was copied to your clipboard.");
+                        }
+                        tui.screen.login_messages.push(Message::FailedResponse(message));
+                    }
+                    crate::providers::LoginProgress::InvalidRedirect(error) => {
+                        tui.screen.login_messages.push(Message::FailedResponse(error));
+                    }
+                }
+            }
+            result = &mut authentication, if login_active => {
+                let result = result.and_then(|()| {
+                    super::configuration::add_provider(
+                        &settings.state_directory,
+                        "openai",
+                        crate::providers::default_openai_definition(),
+                    )
+                    .map_err(|error| error.to_string())
+                });
+                match result {
+                    Ok(()) => {
+                        tui.screen.finish_login();
+                        return Ok(true);
+                    }
+                    Err(error) => {
+                        tui.screen.login_active = false;
+                        tui.screen.login_messages.push(Message::ApplicationError(error));
+                    }
+                }
+            }
+            input = wait_for_input(tui) => {
+                match controls::handle_input(
+                    &mut tui.screen,
+                    input?,
+                    &[],
+                    &settings.hotkeys,
+                    SubmissionStatus::Unavailable,
+                ) {
+                    Some(controls::InputAction::LoginCancel | controls::InputAction::Ux(crate::agent::UxEvent::ExitRequested)) => return Ok(false),
+                    Some(controls::InputAction::LoginInput(redirect)) => {
+                        let _ = redirects.send(redirect);
+                    }
+                    Some(controls::InputAction::Edit) => {
+                        edit_input(tui, &settings.working_directory, settings.editor.as_deref()).await?;
+                    }
+                    Some(controls::InputAction::Handoff | controls::InputAction::Ux(_)) | None => {}
+                }
+            }
+        }
+    }
+}
+
+#[doc = "# Errors\nReturns an error if the terminal application cannot run."]
+pub async fn run<BackendType, EventSource>(
+    settings: super::configuration::LoadedSettings,
     create_terminal_resources: impl FnOnce() -> (BackendType, EventSource, TerminalMode),
-    display: Display,
-    settings: Settings,
-    events: ApplicationEventSender,
-    updates: tokio::sync::mpsc::UnboundedReceiver<Update>,
 ) -> Result<(), ApplicationError>
 where
     BackendType: Backend + Send + 'static,
     BackendType::Error: Send + Sync + 'static,
     EventSource: Stream<Item = io::Result<crossterm::event::Event>> + Unpin + Send + 'static,
 {
+    let frontend_settings = Settings {
+        hotkeys: settings.hotkeys,
+        working_directory: settings.builder.working_directory.clone(),
+        state_directory: settings.builder.state_directory.clone(),
+        editor: settings.editor,
+        clipboard_command: settings.clipboard_command,
+        resumed_session: settings.resumed_session,
+    };
     let (backend, terminal_events, terminal_mode) = create_terminal_resources();
     let mut tui = build_tui(
         backend,
         terminal_events,
         terminal_mode,
-        settings.clipboard_command.clone(),
+        frontend_settings.clipboard_command.clone(),
     )?;
-    if settings.resumed_session {
+    if settings.login {
+        let login = run_login(&mut tui, &settings.builder.provider, &frontend_settings).await;
+        match login {
+            Ok(true) => {}
+            Ok(false) => return tui.terminal.restore(),
+            Err(error) => {
+                let restoration = tui.terminal.restore();
+                return Err::<(), _>(error).and(restoration);
+            }
+        }
+    }
+    let (agent, events, updates) = settings.builder.build().await?;
+    if frontend_settings.resumed_session {
         tui.screen.scroll_to_bottom();
     }
-    if settings.login {
-        tui.screen.start_login();
-    }
-    run_interface(tui, display, settings, events, updates).await
+    let frontend = run_interface(tui, frontend_settings, events, updates);
+    super::run_agent(agent, frontend).await
 }

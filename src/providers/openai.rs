@@ -19,8 +19,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 
+use super::LoginProgress;
 use super::ProviderError;
-use crate::application::{ApplicationEvent, ApplicationEventSender, ProviderEvent};
 
 #[derive(Deserialize, Serialize)]
 struct Credential {
@@ -263,7 +263,7 @@ impl super::responses::ResponsesProvider for OpenaiProvider {
     fn configure_request(
         &self,
         body: &mut Value,
-        thinking_level: Option<crate::settings::ThinkingLevel>,
+        thinking_level: Option<crate::providers::ThinkingLevel>,
     ) {
         body["include"] = json!(["reasoning.encrypted_content"]);
         if let Some(thinking_level) = thinking_level {
@@ -630,8 +630,7 @@ fn get_device_identifier(directory: &Path) -> io::Result<String> {
 }
 
 fn save_login(directory: &Path, credential: &Value) -> io::Result<()> {
-    write_credential(&directory.join("openai/authentication.json"), credential)?;
-    crate::settings::add_provider(directory, "openai", get_default_definition())
+    write_credential(&directory.join("openai/authentication.json"), credential)
 }
 
 fn build_authorization_url(
@@ -672,10 +671,9 @@ fn build_authorization_url(
 pub(crate) async fn perform_login(
     state_directory: &Path,
     mut input: mpsc::UnboundedReceiver<String>,
-    events: &ApplicationEventSender,
+    progress: mpsc::UnboundedSender<LoginProgress>,
     connection: &super::ProviderConnection,
     authentication_address: &str,
-    clipboard_command: Option<&[String]>,
 ) -> Result<(), String> {
     let directory = state_directory.to_path_buf();
     let saved_credential = read_credential(&directory.join("openai/authentication.json")).ok();
@@ -715,16 +713,7 @@ pub(crate) async fn perform_login(
         &nonce,
         &callback_uri,
     )?;
-    let copied = crate::clipboard::copy_to_clipboard(&authorization_url, clipboard_command).await;
-    let mut message = format!(
-        "{authorization_url}\n\n│ Complete sign-in on this machine, or paste the redirect URL below and press Enter."
-    );
-    if copied {
-        message.push_str("\n│ The authorization URL was copied to your clipboard.");
-    }
-    let _ = events.send(ApplicationEvent::Provider(ProviderEvent::LoginMessage(
-        message,
-    )));
+    let _ = progress.send(LoginProgress::AuthorizationUrl(authorization_url));
     let mut callback = callback;
     let mut server = Box::pin(std::future::IntoFuture::into_future(server));
     let authorization = loop {
@@ -737,8 +726,7 @@ pub(crate) async fn perform_login(
                 match parse_redirect(&redirect, callback_port, &state, saved_client_identifier) {
                     Ok(authorization) => break authorization,
                     Err(LoginError::Recoverable(error)) => {
-                        let _ = events
-                            .send(ApplicationEvent::Provider(ProviderEvent::LoginMessage(error)));
+                        let _ = progress.send(LoginProgress::InvalidRedirect(error));
                     }
                     Err(LoginError::NonRecoverable(error)) => return Err(error),
                 }

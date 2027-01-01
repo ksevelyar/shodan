@@ -27,7 +27,7 @@ application
 application.send_message("Hello");
 ```
 
-`build_test_app` runs the application with Ratatui's test backend and passes the test home's `.shodan` directory as `--state`. Use `with_arguments`, `with_system_prompt`, or `with_terminal_size` to configure the run. The returned application provides input operations such as `send_message` and `press_key`, and screen operations such as `wait_for_screen`. Keep the application alive while the scenario interacts with it; dropping it stops the application. For timing-sensitive scenarios, pause and advance Tokio time in the test. Wait for the relevant screen or provider request before advancing again; advancing time does not wait for application events to be processed.
+`build_test_app` runs the application with Ratatui's test backend and passes the test home's `.shodan` directory as `--state`. Use `with_arguments`, `with_system_prompt`, or `with_terminal_size` to configure the run. The returned application provides input operations such as `send_message` and `press_key`, screen operations such as `wait_for_screen`, and `wait_for_exit` for scenarios where the application exits on its own. Keep the application alive while the scenario interacts with it; dropping it stops the application. For timing-sensitive scenarios, pause and advance Tokio time in the test. Wait for the relevant screen or provider request before advancing again; advancing time does not wait for application events to be processed.
 
 Some scenarios launch the compiled binary to exercise process behavior, such as command-line output and exit status:
 

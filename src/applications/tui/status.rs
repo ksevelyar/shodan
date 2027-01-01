@@ -9,16 +9,16 @@ use unicode_width::UnicodeWidthStr;
 use super::theme::Palette;
 use crate::sessions::Statistics;
 
-pub(super) fn render(frame: &mut Frame<'_>, area: Rect, display: &crate::interface::DisplayStatus) {
+pub(super) fn render(frame: &mut Frame<'_>, area: Rect, display: &crate::agent::DisplayStatus) {
     let statistics = &display.statistics;
     let token_statistics = format_token_statistics(statistics, display.context_budget);
     let status = match (display.turn_started, &display.mcp) {
         (Some(started), _) => format_spinner(statistics.total_response_duration, started),
-        (None, crate::interface::McpStatus::Connecting(started)) => {
+        (None, crate::agent::McpStatus::Connecting(started)) => {
             format!("MCP {}", get_spinner_frame(*started))
         }
-        (None, crate::interface::McpStatus::Failed(_)) => "Tab to reconnect".to_owned(),
-        (None, crate::interface::McpStatus::Ready) => format_response_time(statistics),
+        (None, crate::agent::McpStatus::Failed(_)) => "Tab to reconnect".to_owned(),
+        (None, crate::agent::McpStatus::Ready) => format_response_time(statistics),
     };
 
     let center_width = u16::try_from(status.width())

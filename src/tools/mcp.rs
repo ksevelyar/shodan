@@ -8,7 +8,7 @@ use std::{
 };
 
 use crate::{
-    application::ApplicationError,
+    agent::ApplicationError,
     tools::{self, Content, Presentation, ToolOutput},
 };
 use rmcp::{
@@ -76,11 +76,11 @@ pub(crate) struct SelectedTool {
 impl Servers {
     pub(crate) async fn connect(
         names: &[String],
-        configured_servers: &BTreeMap<String, crate::settings::McpServer>,
+        configured_servers: &BTreeMap<String, crate::tools::McpServer>,
         builtin_tools: &[String],
         working_directory: &std::path::Path,
         recording_directory: Option<&std::path::Path>,
-        event_sender: crate::application::ApplicationEventSender,
+        event_sender: crate::agent::ApplicationEventSender,
     ) -> Result<Self, ApplicationError> {
         let mut servers = Self::default();
         for name in names {
@@ -186,7 +186,7 @@ impl Connection {
         server_name: &str,
         working_directory: &std::path::Path,
         recording_directory: Option<&std::path::Path>,
-        event_sender: crate::application::ApplicationEventSender,
+        event_sender: crate::agent::ApplicationEventSender,
     ) -> Result<Arc<Self>, ApplicationError> {
         let recording = recording_directory
             .map(|directory| Recording::create(directory, server_name, event_sender))
@@ -265,14 +265,14 @@ impl Connection {
 struct Recording {
     file: std::fs::File,
     path: PathBuf,
-    event_sender: crate::application::ApplicationEventSender,
+    event_sender: crate::agent::ApplicationEventSender,
 }
 
 impl Recording {
     fn create(
         session_directory: &std::path::Path,
         server_name: &str,
-        event_sender: crate::application::ApplicationEventSender,
+        event_sender: crate::agent::ApplicationEventSender,
     ) -> Result<Self, ApplicationError> {
         let directory = session_directory.join("mcp").join(server_name);
         std::fs::create_dir_all(&directory).map_err(|error| {
@@ -309,11 +309,9 @@ impl Recording {
         })();
         if let Err(error) = &result {
             let message = format!("Failed to write recording {}: {error}", self.path.display());
-            let _ = self
-                .event_sender
-                .send(crate::application::ApplicationEvent::Tool(
-                    crate::application::ToolEvent::Failed(ApplicationError::Recording(message)),
-                ));
+            let _ = self.event_sender.send(crate::agent::ApplicationEvent::Tool(
+                crate::agent::ToolEvent::Failed(ApplicationError::Recording(message)),
+            ));
         }
         result
     }

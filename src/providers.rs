@@ -18,8 +18,40 @@ use std::{
 };
 
 use futures_util::{Stream, StreamExt};
+use serde::Deserialize;
 
-use crate::application::{ApplicationEventSender, ProviderEvent};
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThinkingLevel {
+    Minimal,
+    Low,
+    Medium,
+    High,
+    Xhigh,
+    Max,
+}
+
+impl ThinkingLevel {
+    pub fn as_provider_value(self) -> &'static str {
+        match self {
+            Self::Minimal => "minimal",
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+            Self::Xhigh => "xhigh",
+            Self::Max => "max",
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct Model {
+    pub name: String,
+    pub thinking_level: Option<ThinkingLevel>,
+    pub image: bool,
+}
+
+use crate::agent::{ApplicationEventSender, ProviderEvent};
 
 #[derive(Debug)]
 pub enum ProviderError {
@@ -40,33 +72,39 @@ impl std::fmt::Display for ProviderError {
 
 impl std::error::Error for ProviderError {}
 
-async fn perform_openai_login(
-    state_directory: &Path,
+pub(crate) enum LoginProgress {
+    AuthorizationUrl(String),
+    InvalidRedirect(String),
+}
+
+pub(crate) async fn perform_openai_login(
+    settings: &ProviderSettings,
     input: tokio::sync::mpsc::UnboundedReceiver<String>,
-    events: &ApplicationEventSender,
-    connection: &ProviderConnection,
-    authentication_address: &str,
-    clipboard_command: Option<&[String]>,
-) -> Result<(), ProviderError> {
-    openai::perform_login(
-        state_directory,
-        input,
-        events,
-        connection,
+    progress: tokio::sync::mpsc::UnboundedSender<LoginProgress>,
+) -> Result<(), String> {
+    let ProviderSelection::Openai {
         authentication_address,
-        clipboard_command,
+        ..
+    } = &settings.selection
+    else {
+        return Err("OpenAI login selects the OpenAI provider".to_owned());
+    };
+    let connection = ProviderConnection::build(settings.proxy.clone(), "openai")
+        .map_err(|error| error.to_string())?;
+    openai::perform_login(
+        &settings.state_directory,
+        input,
+        progress,
+        &connection,
+        authentication_address,
     )
     .await
-    .map_err(|message| ProviderError::NonRecoverableRequest {
-        message,
-        cost: None,
-    })
 }
 
 pub(crate) struct ResponseRequest<'a> {
     pub provider: &'a str,
     pub model: &'a str,
-    pub thinking_level: Option<crate::settings::ThinkingLevel>,
+    pub thinking_level: Option<ThinkingLevel>,
     pub history: &'a [crate::sessions::SessionRecord],
     pub session_identifier: &'a str,
     pub id: u64,
@@ -104,7 +142,7 @@ fn build_client(proxy: Option<&reqwest::Url>) -> Result<reqwest::Client, Provide
 }
 
 #[derive(Clone)]
-pub(crate) enum ProviderSelection {
+pub enum ProviderSelection {
     Llama {
         address: String,
     },
@@ -139,7 +177,7 @@ impl ProviderSelection {
 pub(crate) struct ProviderSettings {
     pub state_directory: std::path::PathBuf,
     pub selection: ProviderSelection,
-    pub models: Vec<crate::settings::Model>,
+    pub models: Vec<Model>,
     pub proxy: Option<reqwest::Url>,
 }
 
@@ -159,12 +197,12 @@ impl Providers {
     pub(crate) fn build(
         settings: ProviderSettings,
         other_settings: Vec<ProviderSettings>,
-    ) -> Result<Self, crate::application::ApplicationError> {
+    ) -> Result<Self, crate::agent::ApplicationError> {
         let providers = std::iter::once(settings)
             .chain(other_settings)
             .map(build)
             .collect::<Result<Vec<_>, _>>()
-            .map_err(|error| crate::application::ApplicationError::Provider(error.to_string()))?;
+            .map_err(|error| crate::agent::ApplicationError::Provider(error.to_string()))?;
         Ok(Self {
             configured: providers,
         })
@@ -266,16 +304,6 @@ impl Provider {
         }
     }
 
-    pub(crate) fn get_openai_authentication_address(&self) -> Option<&str> {
-        match &self.kind {
-            ProviderKind::Openai(provider) => Some(&provider.authentication_address),
-            ProviderKind::Llama(_)
-            | ProviderKind::Radiance(_)
-            | ProviderKind::Strata(_)
-            | ProviderKind::Openrouter(_) => None,
-        }
-    }
-
     pub(crate) fn get_name(&self) -> &'static str {
         match self.kind {
             ProviderKind::Llama(_) => "llama",
@@ -288,12 +316,7 @@ impl Provider {
 }
 
 pub(crate) fn build(settings: ProviderSettings) -> Result<Provider, ProviderError> {
-    let connection = ProviderConnection {
-        client: build_client(settings.proxy.as_ref())?,
-        proxy: settings.proxy,
-        recording: None,
-        provider_name: settings.selection.get_name(),
-    };
+    let connection = ProviderConnection::build(settings.proxy, settings.selection.get_name())?;
     let kind = match settings.selection {
         ProviderSelection::Llama { address } => {
             ProviderKind::Llama(llama::LlamaProvider { address })
@@ -347,6 +370,18 @@ impl Recording {
 }
 
 impl ProviderConnection {
+    fn build(
+        proxy: Option<reqwest::Url>,
+        provider_name: &'static str,
+    ) -> Result<Self, ProviderError> {
+        Ok(Self {
+            client: build_client(proxy.as_ref())?,
+            proxy,
+            recording: None,
+            provider_name,
+        })
+    }
+
     async fn send_request(&self, request: HttpRequest) -> Result<HttpResponse, ProviderError> {
         let (body, recording) = self.record_request(request.path, &request.body)?;
         let response = self.send(request.builder.body(body)).await?;

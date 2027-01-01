@@ -13,8 +13,8 @@ use tokio::{
 
 use super::{Content, ToolCall, ToolOutput, execute_builtin, mcp};
 use crate::{
-    application::{ApplicationError, ApplicationEvent, ApplicationEventSender, ToolEvent},
-    settings::McpServer,
+    agent::{ApplicationError, ApplicationEvent, ApplicationEventSender, ToolEvent},
+    tools::McpServer,
 };
 
 pub(crate) enum Command {

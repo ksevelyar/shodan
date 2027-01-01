@@ -3,24 +3,23 @@ use std::io::Write;
 use tokio::sync::mpsc;
 
 use crate::{
-    application::{ApplicationError, ApplicationEvent, ApplicationEventSender},
-    cli,
-    interface::{McpStatus, TurnOutcome, Update, UxEvent},
+    agent::{AgentInput, ApplicationError, Display, McpStatus, TurnOutcome, Update, UxEvent},
+    applications,
 };
 
 pub(crate) async fn run_single_prompt(
     prompt: String,
     benchmark: bool,
-    initial_status: McpStatus,
-    events: ApplicationEventSender,
+    events: AgentInput,
     mut updates: mpsc::UnboundedReceiver<Update>,
     output: &mut impl Write,
 ) -> Result<(), ApplicationError> {
     let mut prompt = Some(prompt);
-    submit_when_ready(&mut prompt, initial_status, &events)?;
     while let Some(update) = updates.recv().await {
         match update {
-            Update::Status(status) if prompt.is_some() => {
+            Update::Started(Display { status, .. }) | Update::Status(status)
+                if prompt.is_some() =>
+            {
                 submit_when_ready(&mut prompt, status.mcp, &events)?;
             }
             Update::TurnFinished(TurnOutcome::Completed {
@@ -28,7 +27,11 @@ pub(crate) async fn run_single_prompt(
                 statistics,
             }) => {
                 if benchmark {
-                    return cli::write_benchmark_report(&statistics, Ok(&response), output);
+                    return applications::write_benchmark_report(
+                        &statistics,
+                        Ok(&response),
+                        output,
+                    );
                 }
                 output.write_all(response.as_bytes()).map_err(|error| {
                     ApplicationError::Output(format!("Failed to write response: {error}"))
@@ -42,7 +45,7 @@ pub(crate) async fn run_single_prompt(
             }
             Update::TurnFinished(TurnOutcome::Failed { error, statistics }) => {
                 if benchmark {
-                    cli::write_benchmark_report(&statistics, Err(&error), output)?;
+                    applications::write_benchmark_report(&statistics, Err(&error), output)?;
                 }
                 return Err(error);
             }
@@ -61,13 +64,13 @@ pub(crate) async fn run_single_prompt(
 fn submit_when_ready(
     prompt: &mut Option<String>,
     status: McpStatus,
-    events: &ApplicationEventSender,
+    events: &AgentInput,
 ) -> Result<(), ApplicationError> {
     match status {
         McpStatus::Ready => {
             let message = prompt.take().expect("a prompt is waiting for MCP");
             events
-                .send(ApplicationEvent::Ux(UxEvent::MessageSubmitted(message)))
+                .send(UxEvent::MessageSubmitted(message))
                 .map_err(|_| {
                     ApplicationError::Output(
                         "Application stopped before the prompt was submitted".to_owned(),
@@ -78,4 +81,16 @@ fn submit_when_ready(
         McpStatus::Failed(error) => return Err(error),
     }
     Ok(())
+}
+
+#[doc = "# Errors\nReturns an error if the prompt cannot be completed."]
+pub async fn run(
+    settings: super::configuration::LoadedSettings,
+    prompt: String,
+    benchmark: bool,
+    mut output: impl Write,
+) -> Result<(), ApplicationError> {
+    let (agent, events, updates) = settings.builder.build().await?;
+    let frontend = run_single_prompt(prompt, benchmark, events, updates, &mut output);
+    super::run_agent(agent, frontend).await
 }

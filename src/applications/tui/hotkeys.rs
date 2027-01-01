@@ -8,7 +8,7 @@ use self::{
 use crossterm::event::{KeyCode, KeyModifiers};
 use serde::Deserialize;
 
-use crate::application::ApplicationError;
+use crate::agent::ApplicationError;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct Hotkey {

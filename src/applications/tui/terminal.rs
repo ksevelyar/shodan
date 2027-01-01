@@ -16,7 +16,7 @@ use crossterm::{
 };
 
 use super::TerminalMode;
-use crate::application::ApplicationError;
+use crate::agent::ApplicationError;
 
 pub(super) struct Console<BackendType: Backend> {
     terminal: Terminal<BackendType>,

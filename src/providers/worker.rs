@@ -6,11 +6,9 @@ use tokio::{
     time::Instant,
 };
 
-use super::{
-    Provider, ProviderError, Providers, ResponseRequest, perform_openai_login, request_response,
-};
+use super::{Provider, ProviderError, Providers, ResponseRequest, request_response};
 use crate::{
-    application::{ApplicationError, ApplicationEvent, ApplicationEventSender, ProviderEvent},
+    agent::{ApplicationError, ApplicationEvent, ApplicationEventSender, ProviderEvent},
     sessions::SessionRecord,
 };
 
@@ -24,7 +22,7 @@ const RETRY_DELAYS: [Duration; 5] = [
 
 pub(crate) struct ModelRequest {
     pub provider: String,
-    pub model: crate::settings::Model,
+    pub model: crate::providers::Model,
     pub history: Vec<SessionRecord>,
     pub session_identifier: String,
     pub id: u64,
@@ -33,25 +31,7 @@ pub(crate) struct ModelRequest {
 pub(crate) enum Command {
     Request(ModelRequest),
     Cancel,
-    ContextBudget {
-        provider: String,
-        model: String,
-    },
-    Login {
-        state_directory: PathBuf,
-        clipboard_command: Option<Vec<String>>,
-    },
-    LoginInput(String),
-}
-
-enum Activity {
-    Response {
-        task: AbortHandle,
-    },
-    Login {
-        input: mpsc::UnboundedSender<String>,
-        task: AbortHandle,
-    },
+    ContextBudget { provider: String, model: String },
 }
 
 pub(crate) struct ProviderWorker {
@@ -96,7 +76,7 @@ struct State {
     recordings_root: Option<PathBuf>,
     recording_session: Option<String>,
     tasks: JoinSet<()>,
-    activity: Option<Activity>,
+    activity: Option<AbortHandle>,
     events: ApplicationEventSender,
 }
 
@@ -110,10 +90,6 @@ async fn run(mut commands: mpsc::UnboundedReceiver<Command>, mut state: State) {
                     Command::Request(request) => state.handle_request(request),
                     Command::Cancel => state.abort_activity(),
                     Command::ContextBudget { provider, model } => state.handle_context_budget(provider, model),
-                    Command::Login { state_directory, clipboard_command } => {
-                        state.handle_login(state_directory, clipboard_command);
-                    }
-                    Command::LoginInput(input) => state.handle_login_input(input),
                 }
             }
         }
@@ -157,7 +133,7 @@ impl State {
                 let _ = app_events.send(ApplicationEvent::Provider(event));
             }
         });
-        self.activity = Some(Activity::Response { task });
+        self.activity = Some(task);
     }
 
     fn handle_context_budget(&mut self, provider_name: String, model: String) {
@@ -177,58 +153,9 @@ impl State {
         });
     }
 
-    fn handle_login(&mut self, state_directory: PathBuf, clipboard_command: Option<Vec<String>>) {
-        self.abort_activity();
-        let Some(provider) = self.providers.provider("openai").cloned() else {
-            let _ = self
-                .events
-                .send(ApplicationEvent::Provider(ProviderEvent::LoginFailed(
-                    "OpenAI provider is not configured".to_owned(),
-                )));
-            return;
-        };
-        let Some(authentication_address) = provider
-            .get_openai_authentication_address()
-            .map(str::to_owned)
-        else {
-            let _ = self
-                .events
-                .send(ApplicationEvent::Provider(ProviderEvent::LoginFailed(
-                    "OpenAI login selects the OpenAI provider".to_owned(),
-                )));
-            return;
-        };
-        let (input, receiver) = mpsc::unbounded_channel();
-        let app_events = self.events.clone();
-        let task = self.tasks.spawn(async move {
-            let event = match perform_openai_login(
-                &state_directory,
-                receiver,
-                &app_events,
-                &provider.connection,
-                &authentication_address,
-                clipboard_command.as_deref(),
-            )
-            .await
-            {
-                Ok(()) => ProviderEvent::LoginSucceeded,
-                Err(error) => ProviderEvent::LoginFailed(error.to_string()),
-            };
-            let _ = app_events.send(ApplicationEvent::Provider(event));
-        });
-        self.activity = Some(Activity::Login { input, task });
-    }
-
-    fn handle_login_input(&mut self, input: String) {
-        if let Some(Activity::Login { input: sender, .. }) = &mut self.activity {
-            let _ = sender.send(input);
-        }
-    }
-
     fn abort_activity(&mut self) {
-        match self.activity.take() {
-            Some(Activity::Response { task } | Activity::Login { task, .. }) => task.abort(),
-            None => {}
+        if let Some(task) = self.activity.take() {
+            task.abort();
         }
     }
 }

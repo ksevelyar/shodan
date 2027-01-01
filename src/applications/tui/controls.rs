@@ -5,13 +5,15 @@ use super::{
     screen::{Screen, View, scroll_down, scroll_up},
 };
 use crate::{
-    interface::Message,
-    interface::UxEvent,
-    settings::{ApplicationAction, Command, Hotkeys, InterfaceAction},
+    agent::Message,
+    agent::UxEvent,
+    applications::configuration::{ApplicationAction, Command, Hotkeys, InterfaceAction},
 };
 
 pub(super) enum InputAction {
     Ux(UxEvent),
+    LoginCancel,
+    LoginInput(String),
     Edit,
     Handoff,
 }
@@ -117,15 +119,11 @@ fn handle_command(
         Command::Application(action) => {
             let login = matches!(screen.view, View::ProviderLogin);
             match action {
-                ApplicationAction::Abort if login => {
-                    Some(InputAction::Ux(UxEvent::LoginCancelRequested))
-                }
+                ApplicationAction::Abort if login => Some(InputAction::LoginCancel),
                 ApplicationAction::Submit
                     if login && screen.login_active && !screen.input.is_empty() =>
                 {
-                    Some(InputAction::Ux(UxEvent::LoginInputSubmitted(
-                        screen.input.take(),
-                    )))
+                    Some(InputAction::LoginInput(screen.input.take()))
                 }
                 ApplicationAction::Exit => Some(InputAction::Ux(UxEvent::ExitRequested)),
                 ApplicationAction::EditInput => Some(InputAction::Edit),

@@ -5,7 +5,7 @@ use ratatui::{
     buffer::{Buffer, Cell},
     layout::{Position, Size},
 };
-use shdn::{application::run, interface::TerminalMode};
+use shdn::applications::{self, CommandLine, tui::TerminalMode};
 use std::{
     convert::Infallible,
     io,
@@ -97,7 +97,7 @@ impl Backend for SharedTerminal {
 pub struct TestApplication {
     pub(super) events: mpsc::UnboundedSender<io::Result<Event>>,
     frames: watch::Receiver<Buffer>,
-    task: JoinHandle<Result<(), shdn::application::ApplicationError>>,
+    task: JoinHandle<Result<(), shdn::agent::ApplicationError>>,
     home_directory: std::path::PathBuf,
     pending_draw: Arc<Mutex<Option<PendingDraw>>>,
 }
@@ -204,11 +204,16 @@ impl TestApplicationBuilder {
                 size_sender.send_replace(Size::new(*width, *height));
             }
         });
-        let task = tokio::spawn(run(
-            arguments,
-            || (backend, terminal_events, TerminalMode::Unmanaged),
-            io::sink(),
-        ));
+        let task = tokio::spawn(async move {
+            let CommandLine::Run(arguments) = applications::parse_command_line(arguments)? else {
+                return Ok(());
+            };
+            let settings = applications::configuration::load_application_settings(*arguments)?;
+            applications::tui::run(settings, || {
+                (backend, terminal_events, TerminalMode::Unmanaged)
+            })
+            .await
+        });
         TestApplication {
             events,
             frames: receiver,
@@ -294,6 +299,10 @@ impl TestApplication {
 
     pub async fn stop(&mut self) {
         self.press_control_key('c');
+        self.wait_for_exit().await;
+    }
+
+    pub async fn wait_for_exit(&mut self) {
         timeout(Duration::from_secs(5), &mut self.task)
             .await
             .expect("the application exits")

@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
 use super::{ProviderConnection, ProviderError, responses};
-use crate::settings::ThinkingLevel;
+use crate::providers::ThinkingLevel;
 
 #[derive(Clone)]
 pub(super) struct StrataProvider {
