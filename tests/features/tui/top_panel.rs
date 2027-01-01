@@ -43,25 +43,36 @@ async fn user_views_session_start() {
     application
         .wait_for_screen(|screen| read_screen(screen).contains("blank 0"))
         .await;
+    application.send_message("Hello");
+    let mut request = receive_request(&mut requests).await;
+    crate::features::support::send_response(&mut request).await;
     let directory = home.path().join(get_project_session_path(""));
-    let identifier = std::fs::read_dir(directory)
+    let session = std::fs::read_dir(directory)
         .expect("session directory exists")
         .map(|entry| entry.expect("session entry exists").path())
         .find(|path| {
             path.extension()
-                .is_some_and(|extension| extension == "lock")
+                .is_some_and(|extension| extension == "jsonl")
         })
-        .expect("session lock exists")
-        .file_stem()
-        .expect("session identifier exists")
-        .to_string_lossy()
-        .into_owned();
-    let start = format!(
-        "{} {}:{}",
-        &identifier[..8],
-        &identifier[9..11],
-        &identifier[12..14]
-    );
+        .expect("session file exists");
+    let contents = std::fs::read_to_string(session).expect("the session can be read");
+    let record: serde_json::Value =
+        serde_json::from_str(contents.lines().next().expect("the system message exists"))
+            .expect("the system message is valid");
+    let timestamp = time::OffsetDateTime::parse(
+        record["system_message"]["timestamp"]
+            .as_str()
+            .expect("the timestamp is text"),
+        &time::format_description::well_known::Rfc3339,
+    )
+    .expect("the timestamp is valid");
+    let offset = time::UtcOffset::local_offset_at(timestamp).unwrap_or(time::UtcOffset::UTC);
+    let format =
+        time::macros::format_description!("[year repr:last_two]-[month]-[day] [hour]:[minute]");
+    let start = timestamp
+        .to_offset(offset)
+        .format(format)
+        .expect("the start can be formatted");
     let screen = application
         .wait_for_screen(|screen| read_screen(screen).contains(&start))
         .await;
@@ -69,9 +80,6 @@ async fn user_views_session_start() {
         .map(|column| screen[(column, 0)].symbol())
         .collect();
     assert!(heading.ends_with(&format!("{start} ─╯")));
-    application.send_message("Hello");
-    let mut request = receive_request(&mut requests).await;
-    crate::features::support::send_response(&mut request).await;
     drop(application);
     wait_for_session_unlock(home.path()).await;
     let mut resumed = build_test_app(home.path())

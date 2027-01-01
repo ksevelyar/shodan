@@ -26,7 +26,7 @@ See [system prompt validation](system-prompts/validation.md) for configuration a
 * During active work, Tab and prompt hotkeys are ignored.
 * When leaving a saved session, Shodan prepends the last completed model response, if any, to the input for editing and submission, separated from an existing draft by a newline.
 * Selecting a prompt in an unsaved session preserves the input.
-* Starting a new session with Tab preserves the current session's system message and selected built-in tools and MCP servers.
+* Starting a new session rereads the selected prompt and project instructions.
 * The new session is saved when the user sends its first message.
 * Resuming a session restores its prompt selection, saved system message, and selected built-in tools and MCP servers.
 * If the saved prompt no longer exists, resuming selects blank and preserves the saved system message and tool and MCP server selections.
@@ -155,17 +155,12 @@ See [system prompt validation](system-prompts/validation.md) for configuration a
 
 ### 20. User starts session from resumed session with changed prompt
 
-* User resumes a saved session after its prompt instructions and tools change.
+* User resumes a saved session.
+* User changes its prompt instructions, tools, and project instructions.
 * User presses Tab and sends a message in the new session.
-* The model receives the saved system message and originally selected tools.
+* The model receives the updated prompt, project instructions, and tools.
 
-### 21. User presses unassigned hotkey
-
-* User types a draft in a session with a selected prompt.
-* User presses an unassigned hotkey and sends the draft.
-* The model receives the draft with the selected prompt.
-
-### 22. User sees rendered system prompt and message
+### 21. User sees rendered system prompt and message
 
 * User starts a session with a formatted, long system prompt.
 * User sees the formatted prompt and sends a message.

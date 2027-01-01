@@ -188,40 +188,6 @@ async fn user_starts_session_with_workspace_and_project_instructions() {
 }
 
 #[tokio::test]
-async fn user_presses_unassigned_hotkey() {
-    let (address, mut requests) = RecordedProvider::build_llama()
-        .with_response(include_str!(
-            "fixtures/llama/watch_model_thinking/0001.response.txt"
-        ))
-        .start_paused()
-        .await;
-    let home = tempfile::tempdir().expect("the test home can be created");
-    build_app_snapshot(home.path())
-        .build_configuration(serde_json::json!({
-            "default_provider": "llama",
-            "providers": {"llama": {"address": address, "default_model": "model", "models": [{"name": "model"}]}}
-        }))
-        .build_file(
-            ".shodan/system-prompts/inspect.md",
-            "---\ndefault: true\ntools: []\nmcp_servers: []\n---\nInspect instructions\n",
-        )
-        .write()
-        .expect("the application snapshot can be written");
-    let application = build_test_app(home.path()).run();
-    application.enter_text("Draft");
-    application.press_control_key('z');
-    application.press_key(KeyCode::Enter);
-    let request = receive_request(&mut requests).await;
-    assert!(
-        request.body["instructions"]
-            .as_str()
-            .expect("instructions are present")
-            .starts_with("Inspect instructions")
-    );
-    assert_eq!(request.body["input"][0]["content"], "Draft");
-}
-
-#[tokio::test]
 async fn user_selects_system_prompt() {
     let (address, mut requests) = RecordedProvider::build_llama()
         .with_response(include_str!(
@@ -771,32 +737,59 @@ async fn user_starts_session_from_resumed_session_with_changed_prompt() {
         .start_paused()
         .await;
     let home = tempfile::tempdir().expect("the test home can be created");
+    let project = home.path().join("project");
+    let session = Path::new(".shodan/sessions")
+        .join(
+            project
+                .strip_prefix("/")
+                .expect("the project path is absolute"),
+        )
+        .join("26-01-01_00-00-00-000.jsonl");
     build_app_snapshot(home.path())
         .build_llama(&address)
         .build_file(
-            super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl"),
+            session,
             include_str!("fixtures/llama/session-original-prompt.jsonl"),
         )
+        .build_file("project/AGENTS.md", "Original project instructions")
         .build_file(
             ".shodan/system-prompts/inspect.md",
-            "---\ndefault: true\ntools: [write]\nmcp_servers: []\n---\nChanged instructions\n",
+            "---\ndefault: true\ntools: [read]\nmcp_servers: []\n---\nOriginal instructions\n",
         )
         .write()
         .expect("the application snapshot can be written");
     let mut application = build_test_app(home.path())
-        .with_arguments(&["--session", "0"])
+        .with_arguments(&[
+            "--session",
+            "0",
+            "--working-directory",
+            project.to_str().expect("the project path is UTF-8"),
+        ])
         .run();
     application
         .wait_for_screen(|screen| read_screen(screen).starts_with("╰─ inspect "))
         .await;
+    std::fs::write(
+        home.path().join(".shodan/system-prompts/inspect.md"),
+        "---\ndefault: true\ntools: [write]\nmcp_servers: []\n---\nChanged instructions\n",
+    )
+    .expect("the prompt can be changed");
+    std::fs::write(project.join("AGENTS.md"), "Updated project instructions")
+        .expect("the project instructions can be changed");
     application.press_key(KeyCode::Tab);
     application.wait_for_next_frame().await;
     application.send_message("Continue");
     let request = receive_request(&mut requests).await;
-    assert_eq!(request.body["instructions"], "Original instructions");
+    assert_eq!(
+        request.body["instructions"],
+        format!(
+            "Changed instructions\n\n## Project AGENTS.MD\nUpdated project instructions\n\nCurrent working directory: {}",
+            project.display()
+        )
+    );
     let tools = request.body["tools"].as_array().expect("tools are present");
     assert_eq!(tools.len(), 1);
-    assert_eq!(tools[0]["name"], "read");
+    assert_eq!(tools[0]["name"], "write");
 }
 
 #[tokio::test]

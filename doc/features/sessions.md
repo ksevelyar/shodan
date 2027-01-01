@@ -4,10 +4,11 @@
 
 * Shodan saves sessions under `~/.shodan/sessions/`, grouped by absolute working directory.
 * Shodan mirrors the working directory path beneath `~/.shodan/sessions/`.
-* Each new session has a local-time timestamp identifier with millisecond precision.
+* Each new session filename contains a local-time timestamp with millisecond precision.
 * Sending the first user message creates the session file.
 * A session file is an append-only log.
 * Shodan saves user messages, completed model messages, tool results, and application errors as they occur.
+* Shodan saves each session record with its UTC timestamp.
 * User can resume a session after an incomplete final save and continue from the last complete saved activity.
 * User sees application errors in the conversation and the model does not receive them.
 * Shodan saves the selected system prompt, built-in tools, MCP servers, and available tool definitions with the session.
@@ -126,6 +127,7 @@
 * User starts Shodan at 17:28 local time on 10 December 2026.
 * User sends the first message.
 * User sees a session filename beginning with `26-12-10_17-28-`.
+* The saved session records contain UTC timestamps for when they were recorded.
 
 ### 14. User resumes a session with saved tool definitions
 

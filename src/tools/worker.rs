@@ -39,7 +39,7 @@ pub(crate) struct ToolsWorker {
 impl ToolsWorker {
     pub(crate) fn start(
         proxy: Option<reqwest::Url>,
-        working_directory: PathBuf,
+        working_directory: Option<PathBuf>,
         configured_servers: BTreeMap<String, McpServer>,
         recordings_root: Option<PathBuf>,
         events: ApplicationEventSender,
@@ -97,7 +97,7 @@ fn describe_panic(panic: &(dyn Any + Send)) -> &str {
 
 struct State {
     proxy: Option<reqwest::Url>,
-    working_directory: PathBuf,
+    working_directory: Option<PathBuf>,
     configured_servers: BTreeMap<String, McpServer>,
     recordings_root: Option<PathBuf>,
     events: ApplicationEventSender,
@@ -165,11 +165,16 @@ impl State {
             .map(|root| root.join(&session_id));
         let events = self.events.clone();
         self.connection.spawn(async move {
+            let working_directory = working_directory.as_deref().ok_or_else(|| {
+                ApplicationError::Configuration(
+                    "MCP servers require a working directory".to_owned(),
+                )
+            })?;
             mcp::Servers::connect(
                 &mcp_servers,
                 &configured_servers,
                 &builtin_tools,
-                &working_directory,
+                working_directory,
                 recording_directory.as_deref(),
                 events,
             )
@@ -238,7 +243,13 @@ impl State {
                 let working_directory = self.working_directory.clone();
                 let proxy = self.proxy.clone();
                 self.execution.spawn(async move {
-                    execute_builtin(&name, &arguments, &working_directory, proxy.as_ref()).await
+                    execute_builtin(
+                        &name,
+                        &arguments,
+                        working_directory.as_deref(),
+                        proxy.as_ref(),
+                    )
+                    .await
                 });
             } else {
                 let _ = self

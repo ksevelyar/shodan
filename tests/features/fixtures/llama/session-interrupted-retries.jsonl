@@ -1,9 +1,9 @@
-{"system_message":{"system_prompt_name":"blank","content":"","tools":[],"mcp_servers":[],"tool_definitions":[]}}
-{"user_message":{"content":[{"text":"first request"}],"provider":"llama","model":"inkling2-code"}}
-{"retry":{"partial_response":{"content":"earlier partial","thinking":""},"error":"earlier retry error","cost":null}}
-{"failure":{"partial_response":null,"error":"earlier failure","cost":null}}
-{"user_message":{"content":[{"text":"second request"}],"provider":"llama","model":"inkling2-code"}}
-{"retry":{"partial_response":{"content":"discarded partial","thinking":""},"error":"successful retry error","cost":null}}
-{"response":{"content":"Hello! How can I help you today?","thinking":"","tool_calls":[],"provider_output":[{"id":"rs_X1EpXGKihNyqQGFNstUjWIpPxQZZmHPV","summary":[],"type":"reasoning","content":[{"text":"The user asks to say hello. System says respond with exactly: \"Hello! How can I help you today?\" Need final exactly that. Ensure no extra words.","type":"reasoning_text"}],"encrypted_content":""},{"type":"message","status":"completed","id":"msg_643d42qcJidH7iad4VvHrXdq2h7kvjFp","content":[{"type":"output_text","annotations":[],"logprobs":[],"text":"Hello! How can I help you today?"}],"role":"assistant"}],"statistics":{"input_tokens":1,"cached_tokens":0,"output_tokens":1,"usage_available":true,"response_duration":null,"cost":null}}}
-{"user_message":{"content":[{"text":"third request"}],"provider":"llama","model":"inkling2-code"}}
-{"retry":{"partial_response":{"content":"pending partial","thinking":""},"error":"pending retry error","cost":null}}
+{"system_message":{"timestamp":"2026-01-01T00:00:00Z","session_identifier":"49de21af-3843-5e7c-8b68-5575b2956fdd","system_prompt_name":"blank","content":"","tools":[],"mcp_servers":[],"tool_definitions":[]}}
+{"user_message":{"timestamp":"2026-01-01T00:00:01Z","content":[{"text":"first request"}],"provider":"llama","model":"inkling2-code"}}
+{"retry":{"timestamp":"2026-01-01T00:00:02Z","partial_response":{"content":"earlier partial","thinking":""},"error":"earlier retry error","cost":null}}
+{"failure":{"timestamp":"2026-01-01T00:00:03Z","partial_response":null,"error":"earlier failure","cost":null}}
+{"user_message":{"timestamp":"2026-01-01T00:00:04Z","content":[{"text":"second request"}],"provider":"llama","model":"inkling2-code"}}
+{"retry":{"timestamp":"2026-01-01T00:00:05Z","partial_response":{"content":"discarded partial","thinking":""},"error":"successful retry error","cost":null}}
+{"response":{"timestamp":"2026-01-01T00:00:06Z","content":"Hello! How can I help you today?","thinking":"","tool_calls":[],"provider_output":[{"id":"rs_X1EpXGKihNyqQGFNstUjWIpPxQZZmHPV","summary":[],"type":"reasoning","content":[{"text":"The user asks to say hello. System says respond with exactly: \"Hello! How can I help you today?\" Need final exactly that. Ensure no extra words.","type":"reasoning_text"}],"encrypted_content":""},{"type":"message","status":"completed","id":"msg_643d42qcJidH7iad4VvHrXdq2h7kvjFp","content":[{"type":"output_text","annotations":[],"logprobs":[],"text":"Hello! How can I help you today?"}],"role":"assistant"}],"statistics":{"input_tokens":1,"cached_tokens":0,"output_tokens":1,"usage_available":true,"response_duration":null,"cost":null}}}
+{"user_message":{"timestamp":"2026-01-01T00:00:07Z","content":[{"text":"third request"}],"provider":"llama","model":"inkling2-code"}}
+{"retry":{"timestamp":"2026-01-01T00:00:08Z","partial_response":{"content":"pending partial","thinking":""},"error":"pending retry error","cost":null}}

@@ -225,10 +225,17 @@ struct FileArguments {
 async fn execute_builtin(
     name: &str,
     arguments: &str,
-    working_directory: &Path,
+    working_directory: Option<&Path>,
     proxy: Option<&reqwest::Url>,
 ) -> Result<ToolOutput, String> {
     async {
+        if name == "fetch" {
+            return Ok(ToolOutput::create_text(
+                fetch::fetch(parse_arguments(arguments)?, proxy).await?,
+            ));
+        }
+        let working_directory =
+            working_directory.ok_or_else(|| format!("{name} requires a working directory"))?;
         match name {
             "bash" => {
                 let arguments: CommandArguments = parse_arguments(arguments)?;
@@ -251,9 +258,6 @@ async fn execute_builtin(
                     presentation: ansi.map_or(Presentation::Plain, Presentation::Ansi),
                 })
             }
-            "fetch" => Ok(ToolOutput::create_text(
-                fetch::fetch(parse_arguments(arguments)?, proxy).await?,
-            )),
             "grep" => Ok(ToolOutput::create_text(
                 grep::search(parse_arguments(arguments)?, working_directory.to_path_buf()).await?,
             )),

@@ -50,6 +50,7 @@ fn build_input(
                 content,
                 provider,
                 model,
+                ..
             } => {
                 turn_provider = provider;
                 turn_model = model;
@@ -87,7 +88,9 @@ fn build_input(
                     }
                 }
             }
-            SessionRecord::ToolResult { call_id, result } => {
+            SessionRecord::ToolResult {
+                call_id, result, ..
+            } => {
                 input.push(json!({"type": "function_call_output", "call_id": call_id, "output": encode_tool_output(result)}));
             }
             SessionRecord::Retry { .. }

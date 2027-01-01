@@ -232,7 +232,7 @@ async fn refresh_access_token(
 pub(crate) struct OpenaiProvider {
     pub address: String,
     pub authentication_address: String,
-    pub state_directory: std::path::PathBuf,
+    pub state_directory: Option<std::path::PathBuf>,
 }
 
 pub(super) async fn prepare_request(
@@ -243,7 +243,12 @@ pub(super) async fn prepare_request(
     let token = get_access_token(
         connection,
         &provider.authentication_address,
-        &provider.state_directory,
+        provider.state_directory.as_deref().ok_or_else(|| {
+            ProviderError::NonRecoverableRequest {
+                message: "Cannot read OpenAI credentials. Run shdn login openai".to_owned(),
+                cost: None,
+            }
+        })?,
     )
     .await?;
     Ok(super::responses::prepare_request(

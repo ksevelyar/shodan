@@ -6,7 +6,7 @@ use std::{
 
 use super::SessionRecord;
 
-pub(super) fn get_directory(state_directory: &Path, working_directory: &Path) -> PathBuf {
+pub(crate) fn get_directory(state_directory: &Path, working_directory: &Path) -> PathBuf {
     let mut directory = state_directory.join("sessions");
     for component in working_directory.components() {
         if let Component::Normal(part) = component {
@@ -31,7 +31,7 @@ pub(super) fn select_session(directory: &Path, number: usize) -> io::Result<Path
                 .path()
                 .file_stem()
                 .and_then(|name| name.to_str())
-                .is_some_and(is_session_identifier)
+                .is_some_and(is_session_name)
             && entry.file_type().is_ok_and(|kind| kind.is_file())
     });
     let mut ordered = sessions
@@ -158,8 +158,8 @@ pub(super) fn write_session(path: &Path, record: &SessionRecord) -> io::Result<(
     file.write_all(&contents)
 }
 
-fn is_session_identifier(identifier: &str) -> bool {
-    let bytes = identifier.as_bytes();
+fn is_session_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
     bytes.len() == 21
         && bytes
             .iter()
@@ -179,12 +179,12 @@ pub(super) async fn create_session(directory: &Path) -> io::Result<(PathBuf, fs:
     let maximum_attempts = 3;
     let retry_delay = std::time::Duration::from_millis(2);
     for attempt in 0..maximum_attempts {
-        let identifier = time::OffsetDateTime::now_local()
+        let session_name = time::OffsetDateTime::now_local()
             .map_err(io::Error::other)?
             .format(format)
             .map_err(io::Error::other)?;
-        let session_path = directory.join(format!("{identifier}.jsonl"));
-        let lock_path = directory.join(format!("{identifier}.lock"));
+        let session_path = directory.join(format!("{session_name}.jsonl"));
+        let lock_path = directory.join(format!("{session_name}.lock"));
         match fs::OpenOptions::new()
             .read(true)
             .write(true)

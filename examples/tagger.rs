@@ -11,10 +11,6 @@ struct Tags {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
-    let state_directory = std::env::args_os()
-        .nth(1)
-        .ok_or("usage: cargo run --example tagger -- <state-directory>")?;
-    let working_directory = std::env::current_dir()?;
     let address =
         std::env::var("TAGGER_URL").unwrap_or_else(|_| "http://127.0.0.1:8080".to_owned());
     let image = std::fs::read(concat!(
@@ -22,8 +18,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
         "/tests/features/fixtures/assets/akira.png"
     ))?;
     let (agent, input, mut updates) = AgentBuilder::new(
-        state_directory,
-        working_directory,
         ProviderSelection::Llama { address },
         Model {
             name: "muse-glimmer-tagger".to_owned(),

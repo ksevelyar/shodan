@@ -1,7 +1,6 @@
 mod storage;
-mod system_prompts;
 
-pub(crate) use system_prompts::{SystemPrompt, SystemPrompts};
+pub(crate) use storage::get_directory as get_storage_directory;
 
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
@@ -10,6 +9,9 @@ use tokio::time::Instant;
 #[serde(rename_all = "snake_case")]
 pub(crate) enum SessionRecord {
     SystemMessage {
+        #[serde(with = "time::serde::rfc3339")]
+        timestamp: time::OffsetDateTime,
+        session_identifier: String,
         system_prompt_name: String,
         content: String,
         tools: Vec<String>,
@@ -17,11 +19,15 @@ pub(crate) enum SessionRecord {
         tool_definitions: Vec<serde_json::Value>,
     },
     UserMessage {
+        #[serde(with = "time::serde::rfc3339")]
+        timestamp: time::OffsetDateTime,
         content: Vec<crate::agent::Message>,
         provider: String,
         model: String,
     },
     Response {
+        #[serde(with = "time::serde::rfc3339")]
+        timestamp: time::OffsetDateTime,
         content: String,
         thinking: String,
         tool_calls: Vec<ToolCall>,
@@ -29,23 +35,33 @@ pub(crate) enum SessionRecord {
         statistics: ResponseStatistics,
     },
     Retry {
+        #[serde(with = "time::serde::rfc3339")]
+        timestamp: time::OffsetDateTime,
         partial_response: Option<PartialResponse>,
         error: String,
         cost: Option<f64>,
     },
     Failure {
+        #[serde(with = "time::serde::rfc3339")]
+        timestamp: time::OffsetDateTime,
         partial_response: Option<PartialResponse>,
         error: Option<String>,
         cost: Option<f64>,
     },
     ToolResult {
+        #[serde(with = "time::serde::rfc3339")]
+        timestamp: time::OffsetDateTime,
         call_id: String,
         result: ToolOutput,
     },
     Abort {
+        #[serde(with = "time::serde::rfc3339")]
+        timestamp: time::OffsetDateTime,
         outcome: AbortOutcome,
     },
     ApplicationError {
+        #[serde(with = "time::serde::rfc3339")]
+        timestamp: time::OffsetDateTime,
         message: String,
     },
 }
@@ -73,7 +89,7 @@ pub(crate) enum AbortOutcome {
 }
 
 use crate::{
-    agent::ApplicationError,
+    agent::{ApplicationError, Prompt},
     providers::Model,
     tools::{ToolCall, ToolOutput},
 };
@@ -121,23 +137,14 @@ pub(crate) struct Session {
     response_started: Option<Instant>,
     turn_started: Option<Instant>,
     context_budget: ContextBudget,
-    prompt: SystemPrompt,
-    system_prompts: SystemPrompts,
-    identifier: String,
-    start: String,
+    prompt: Prompt,
     storage: Option<SessionStorage>,
-    working_directory: std::path::PathBuf,
-    application_prompt: bool,
 }
 
 struct SessionStorage {
     path: std::path::PathBuf,
     lock_file: std::fs::File,
     saved: bool,
-}
-
-pub(crate) struct SessionStart {
-    pub(crate) last_response: Option<String>,
 }
 
 pub(crate) struct SelectedSession {
@@ -149,6 +156,16 @@ pub(crate) struct SelectedSession {
 }
 
 impl SelectedSession {
+    pub(crate) fn get_prompt_name(&self) -> &str {
+        let Some(SessionRecord::SystemMessage {
+            system_prompt_name, ..
+        }) = self.records.first()
+        else {
+            unreachable!("a validated session starts with a system message")
+        };
+        system_prompt_name
+    }
+
     pub(crate) fn get_selection(&self) -> (&str, &str) {
         (&self.provider, &self.model)
     }
@@ -156,32 +173,36 @@ impl SelectedSession {
 
 impl Session {
     pub(crate) async fn build(
-        state_directory: Option<&std::path::Path>,
-        working_directory: &std::path::Path,
+        session_directory: Option<&std::path::Path>,
         selected_session: Option<SelectedSession>,
         provider: String,
         model: Model,
-        system_prompts: SystemPrompts,
-        selected_prompt: Option<String>,
-        application_prompt: bool,
+        prompt: Prompt,
     ) -> Result<Self, ApplicationError> {
         let (storage, records) = if let Some(selected) = selected_session {
-            (Some(SessionStorage { path: selected.path, lock_file: selected.lock_file, saved: true }), Some(selected.records))
-        } else if let Some(state_directory) = state_directory {
-            let directory = storage::get_directory(state_directory, working_directory);
-            let (path, lock_file) = storage::create_session(&directory).await.map_err(|error| {
+            (
+                Some(SessionStorage {
+                    path: selected.path,
+                    lock_file: selected.lock_file,
+                    saved: true,
+                }),
+                Some(selected.records),
+            )
+        } else if let Some(directory) = session_directory {
+            let (path, lock_file) = storage::create_session(directory).await.map_err(|error| {
                 ApplicationError::Configuration(format!("Failed to create session: {error}"))
             })?;
-            (Some(SessionStorage { path, lock_file, saved: false }), None)
+            (
+                Some(SessionStorage {
+                    path,
+                    lock_file,
+                    saved: false,
+                }),
+                None,
+            )
         } else {
             (None, None)
         };
-        let (identifier, start) = Self::build_identity(storage.as_ref());
-        let prompt = selected_prompt
-            .as_deref()
-            .and_then(|name| system_prompts.get(name))
-            .unwrap_or_else(|| system_prompts.get_default())
-            .clone();
         let mut session = Self {
             provider,
             model,
@@ -192,12 +213,7 @@ impl Session {
             turn_started: None,
             context_budget: ContextBudget::default(),
             prompt,
-            system_prompts,
-            identifier,
-            start,
             storage,
-            working_directory: working_directory.to_owned(),
-            application_prompt,
         };
         if let Some(records) = records {
             for record in &records {
@@ -210,34 +226,37 @@ impl Session {
         Ok(session)
     }
 
-    fn build_identity(storage: Option<&SessionStorage>) -> (String, String) {
-        let timestamp = time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc());
-        let format = time::macros::format_description!("[year repr:last_two]-[month]-[day] [hour]:[minute]");
-        let identifier = storage.map_or_else(
-            || uuid::Uuid::new_v4().to_string(),
-            |storage| storage.path.file_stem().and_then(|name| name.to_str()).expect("session has a valid identifier").to_owned(),
-        );
-        let start = if storage.is_some() {
-            format!("{} {}:{}", &identifier[..8], &identifier[9..11], &identifier[12..14])
-        } else {
-            timestamp.format(format).expect("session start can be formatted")
-        };
-        (identifier, start)
-    }
-
     pub(crate) fn get_identifier(&self) -> &str {
-        &self.identifier
+        let Some(SessionRecord::SystemMessage {
+            session_identifier, ..
+        }) = self.history.first()
+        else {
+            unreachable!("a session starts with a system message")
+        };
+        session_identifier
     }
 
     pub(crate) fn get_start(&self) -> String {
-        self.start.clone()
+        let Some(SessionRecord::SystemMessage { timestamp, .. }) = self.history.first() else {
+            unreachable!("a session starts with a system message")
+        };
+        let offset = time::UtcOffset::local_offset_at(*timestamp).unwrap_or(time::UtcOffset::UTC);
+        let format =
+            time::macros::format_description!("[year repr:last_two]-[month]-[day] [hour]:[minute]");
+        timestamp
+            .to_offset(offset)
+            .format(format)
+            .expect("session start can be formatted")
     }
 
     pub(crate) fn record_application_error(
         &mut self,
         message: String,
     ) -> Result<(), ApplicationError> {
-        self.append_record(SessionRecord::ApplicationError { message })
+        self.append_record(SessionRecord::ApplicationError {
+            timestamp: time::OffsetDateTime::now_utc(),
+            message,
+        })
     }
 
     fn append_record(&mut self, record: SessionRecord) -> Result<(), ApplicationError> {
@@ -253,7 +272,12 @@ impl Session {
             } else {
                 Ok(())
             };
-            result.map_err(|error| ApplicationError::Output(format!("Failed to save session {}: {error}", storage.path.display())))?;
+            result.map_err(|error| {
+                ApplicationError::Output(format!(
+                    "Failed to save session {}: {error}",
+                    storage.path.display()
+                ))
+            })?;
         }
         self.apply_record(&record);
         self.history.push(record);
@@ -302,7 +326,11 @@ impl Session {
         content: Vec<crate::agent::Message>,
         mcp_tools: &[serde_json::Value],
     ) -> Result<(), ApplicationError> {
-        if !self.history.iter().any(|record| matches!(record, SessionRecord::UserMessage { .. })) {
+        if !self
+            .history
+            .iter()
+            .any(|record| matches!(record, SessionRecord::UserMessage { .. }))
+        {
             let mut definitions = crate::tools::describe_tools(&self.prompt.tools);
             definitions.extend_from_slice(mcp_tools);
             let Some(SessionRecord::SystemMessage {
@@ -314,6 +342,7 @@ impl Session {
             *tool_definitions = definitions;
         }
         self.append_record(SessionRecord::UserMessage {
+            timestamp: time::OffsetDateTime::now_utc(),
             content,
             provider: self.provider.clone(),
             model: self.model.name.clone(),
@@ -332,7 +361,11 @@ impl Session {
         call_id: String,
         result: ToolOutput,
     ) -> Result<(), ApplicationError> {
-        self.append_record(SessionRecord::ToolResult { call_id, result })?;
+        self.append_record(SessionRecord::ToolResult {
+            timestamp: time::OffsetDateTime::now_utc(),
+            call_id,
+            result,
+        })?;
         self.statistics.tool_calls += 1;
         Ok(())
     }
@@ -370,6 +403,7 @@ impl Session {
             self.statistics.record_request_duration(response_duration);
         }
         self.append_record(SessionRecord::Failure {
+            timestamp: time::OffsetDateTime::now_utc(),
             partial_response: self.partial_response(),
             error,
             cost: cost.filter(|value| value.is_finite() && *value >= 0.0),
@@ -384,6 +418,7 @@ impl Session {
         cost: Option<f64>,
     ) -> Result<(), ApplicationError> {
         self.append_record(SessionRecord::Retry {
+            timestamp: time::OffsetDateTime::now_utc(),
             partial_response: self.partial_response(),
             error,
             cost: cost.filter(|value| value.is_finite() && *value >= 0.0),
@@ -417,6 +452,7 @@ impl Session {
         };
         statistics.response_duration = self.finish_response_measurement();
         self.append_record(SessionRecord::Response {
+            timestamp: time::OffsetDateTime::now_utc(),
             content: response.content,
             thinking: response.thinking,
             tool_calls: calls.clone(),
@@ -429,16 +465,12 @@ impl Session {
     fn apply_record(&mut self, record: &SessionRecord) {
         match record {
             SessionRecord::SystemMessage {
-                system_prompt_name,
+                content,
                 tools,
                 mcp_servers,
                 ..
             } => {
-                self.prompt = self
-                    .system_prompts
-                    .get(system_prompt_name)
-                    .unwrap_or_else(|| self.system_prompts.get_blank())
-                    .clone();
+                self.prompt.instructions = (!content.is_empty()).then(|| content.clone());
                 self.prompt.tools.clone_from(tools);
                 self.prompt.mcp_servers.clone_from(mcp_servers);
             }
@@ -518,6 +550,7 @@ impl Session {
             thinking: String::new(),
         });
         self.append_record(SessionRecord::Abort {
+            timestamp: time::OffsetDateTime::now_utc(),
             outcome: AbortOutcome::Response { partial_response },
         })?;
         self.active_response = None;
@@ -526,12 +559,10 @@ impl Session {
 
     fn clear_history(&mut self) {
         self.history = vec![SessionRecord::SystemMessage {
+            timestamp: time::OffsetDateTime::now_utc(),
+            session_identifier: uuid::Uuid::new_v4().to_string(),
             system_prompt_name: self.prompt.name.clone(),
-            content: if self.application_prompt {
-                self.prompt.get_system_message(&self.working_directory)
-            } else {
-                self.prompt.instructions.clone()
-            },
+            content: self.prompt.instructions.clone().unwrap_or_default(),
             tools: self.prompt.tools.clone(),
             mcp_servers: self.prompt.mcp_servers.clone(),
             tool_definitions: Vec::new(),
@@ -539,7 +570,7 @@ impl Session {
         self.active_response = None;
     }
 
-    pub(crate) fn get_prompt(&self) -> &SystemPrompt {
+    pub(crate) fn get_prompt(&self) -> &Prompt {
         &self.prompt
     }
 
@@ -590,21 +621,9 @@ impl Session {
 
     pub(crate) async fn start_session(
         &mut self,
-        prompt_name: Option<&str>,
-    ) -> Result<Option<SessionStart>, ApplicationError> {
-        let prompt = if let Some(name) = prompt_name {
-            let prompt = self.system_prompts.get(name).ok_or_else(|| {
-                ApplicationError::Configuration(format!("Unknown system prompt: {name}"))
-            })?;
-            (prompt.name != self.prompt.name).then(|| prompt.clone())
-        } else {
-            None
-        };
-        let has_conversation = self.history.iter().any(|record| matches!(record, SessionRecord::UserMessage { .. }));
-        if !has_conversation && prompt.is_none() {
-            return Ok(None);
-        }
-        let last_response = has_conversation.then(|| self.get_last_response()).flatten();
+        prompt: Prompt,
+    ) -> Result<Option<String>, ApplicationError> {
+        let last_response = self.get_last_response();
         if let Some(storage) = &mut self.storage {
             let directory = storage.path.parent().expect("session directory exists");
             let (path, lock_file) = storage::create_session(directory).await.map_err(|error| {
@@ -614,15 +633,9 @@ impl Session {
             storage.lock_file = lock_file;
             storage.saved = false;
         }
-        (self.identifier, self.start) = Self::build_identity(self.storage.as_ref());
         self.statistics = Statistics::default();
-        if let Some(prompt) = prompt {
-            self.prompt = prompt;
-            self.clear_history();
-        } else {
-            self.history.truncate(1);
-            self.active_response = None;
-        }
-        Ok(Some(SessionStart { last_response }))
+        self.prompt = prompt;
+        self.clear_history();
+        Ok(last_response)
     }
 }

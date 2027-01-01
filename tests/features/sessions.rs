@@ -658,7 +658,8 @@ async fn user_starts_session_in_local_time() {
     let offset = time::UtcOffset::from_hms(9, 0, 0).expect("the offset is valid");
     let format =
         time::macros::format_description!("[year repr:last_two]-[month]-[day]_[hour]-[minute]");
-    let before = time::OffsetDateTime::now_utc()
+    let started = time::OffsetDateTime::now_utc();
+    let before = started
         .to_offset(offset)
         .format(format)
         .expect("the time can be formatted");
@@ -672,7 +673,8 @@ async fn user_starts_session_in_local_time() {
         .spawn()
         .expect("Shodan starts");
     assert!(process.wait().await.expect("Shodan exits").success());
-    let after = time::OffsetDateTime::now_utc()
+    let finished = time::OffsetDateTime::now_utc();
+    let after = finished
         .to_offset(offset)
         .format(format)
         .expect("the time can be formatted");
@@ -695,4 +697,21 @@ async fn user_starts_session_in_local_time() {
         name.starts_with(&before) || name.starts_with(&after),
         "{name} does not match local time {before} or {after}"
     );
+    let contents = std::fs::read_to_string(&session).expect("the session can be read");
+    for line in contents.lines() {
+        let record: serde_json::Value = serde_json::from_str(line).expect("the record is valid");
+        let timestamp = record
+            .as_object()
+            .expect("the record is an object")
+            .values()
+            .next()
+            .expect("the record has a type")["timestamp"]
+            .as_str()
+            .expect("the timestamp is text");
+        let timestamp =
+            time::OffsetDateTime::parse(timestamp, &time::format_description::well_known::Rfc3339)
+                .expect("the timestamp is valid");
+        assert_eq!(timestamp.offset(), time::UtcOffset::UTC);
+        assert!((started..=finished).contains(&timestamp));
+    }
 }

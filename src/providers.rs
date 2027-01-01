@@ -92,7 +92,10 @@ pub(crate) async fn perform_openai_login(
     let connection = ProviderConnection::build(settings.proxy.clone(), "openai")
         .map_err(|error| error.to_string())?;
     openai::perform_login(
-        &settings.state_directory,
+        settings
+            .state_directory
+            .as_deref()
+            .ok_or("OpenAI login requires a state directory")?,
         input,
         progress,
         &connection,
@@ -175,7 +178,7 @@ impl ProviderSelection {
 }
 
 pub(crate) struct ProviderSettings {
-    pub state_directory: std::path::PathBuf,
+    pub state_directory: Option<std::path::PathBuf>,
     pub selection: ProviderSelection,
     pub models: Vec<Model>,
     pub proxy: Option<reqwest::Url>,

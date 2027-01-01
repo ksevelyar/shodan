@@ -66,9 +66,10 @@ async fn user_reads_diff_in_model_response() {
     let home = tempfile::tempdir().expect("the test home can be created");
     let session = crate::features::support::get_project_session_path("26-01-01_00-00-00-000.jsonl");
     let messages = [
-        serde_json::json!({"system_message": {"system_prompt_name": "blank", "content": "", "tools": [], "mcp_servers": [], "tool_definitions": []}}),
-        serde_json::json!({"user_message": {"content": [{"text": "Show changes"}], "provider": "llama", "model": "inkling2-code"}}),
+        serde_json::json!({"system_message": {"timestamp": "2026-01-01T00:00:00Z", "session_identifier": "c2a8871e-1601-4c72-9726-856625934a7a", "system_prompt_name": "blank", "content": "", "tools": [], "mcp_servers": [], "tool_definitions": []}}),
+        serde_json::json!({"user_message": {"timestamp": "2026-01-01T00:00:01Z", "content": [{"text": "Show changes"}], "provider": "llama", "model": "inkling2-code"}}),
         serde_json::json!({"response": {
+            "timestamp": "2026-01-01T00:00:02Z",
             "content": "Proposed changes:\n\n```diff\n-* old text\n+* new text\n```",
             "thinking": "", "tool_calls": [], "provider_output": [],
             "statistics": {"input_tokens": 0, "cached_tokens": 0, "output_tokens": 0, "usage_available": false, "response_duration": null, "cost": null}
@@ -124,9 +125,10 @@ async fn user_reads_elixir_and_typescript_code() {
     let home = tempfile::tempdir().expect("the test home can be created");
     let session = crate::features::support::get_project_session_path("26-01-01_00-00-00-000.jsonl");
     let messages = [
-        serde_json::json!({"system_message": {"system_prompt_name": "blank", "content": "", "tools": [], "mcp_servers": [], "tool_definitions": []}}),
-        serde_json::json!({"user_message": {"content": [{"text": "Show code"}], "provider": "llama", "model": "inkling2-code"}}),
+        serde_json::json!({"system_message": {"timestamp": "2026-01-01T00:00:00Z", "session_identifier": "c2a8871e-1601-4c72-9726-856625934a7a", "system_prompt_name": "blank", "content": "", "tools": [], "mcp_servers": [], "tool_definitions": []}}),
+        serde_json::json!({"user_message": {"timestamp": "2026-01-01T00:00:01Z", "content": [{"text": "Show code"}], "provider": "llama", "model": "inkling2-code"}}),
         serde_json::json!({"response": {
+            "timestamp": "2026-01-01T00:00:02Z",
             "content": "```elixir\ndefmodule Greeter do\nend\n```\n\n```typescript\nfunction greet(name: string): string {\n  return name;\n}\n```",
             "thinking": "", "tool_calls": [], "provider_output": [],
             "statistics": {"input_tokens": 0, "cached_tokens": 0, "output_tokens": 0, "usage_available": false, "response_duration": null, "cost": null}

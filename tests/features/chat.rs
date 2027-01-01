@@ -358,9 +358,10 @@ async fn user_toggles_raw_model_responses() {
     let home = tempfile::tempdir().expect("the test home can be created");
     let session = super::support::get_project_session_path("26-01-01_00-00-00-000.jsonl");
     let messages = [
-        serde_json::json!({"system_message": {"system_prompt_name": "blank", "content": "", "tools": [], "mcp_servers": [], "tool_definitions": []}}),
-        serde_json::json!({"user_message": {"content": [{"text": "**Show code**"}], "provider": "llama", "model": "inkling2-code"}}),
+        serde_json::json!({"system_message": {"timestamp": "2026-01-01T00:00:00Z", "session_identifier": "c2a8871e-1601-4c72-9726-856625934a7a", "system_prompt_name": "blank", "content": "", "tools": [], "mcp_servers": [], "tool_definitions": []}}),
+        serde_json::json!({"user_message": {"timestamp": "2026-01-01T00:00:01Z", "content": [{"text": "**Show code**"}], "provider": "llama", "model": "inkling2-code"}}),
         serde_json::json!({"response": {
+            "timestamp": "2026-01-01T00:00:02Z",
             "content": "```rust\nfn main() {}\n```\n\n| Name | Value |\n| --- | --- |\n| answer | 42 |",
             "thinking": "", "tool_calls": [], "provider_output": [],
             "statistics": {"input_tokens": 0, "cached_tokens": 0, "output_tokens": 0, "usage_available": false, "response_duration": null, "cost": null}

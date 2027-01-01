@@ -182,6 +182,9 @@ pub(crate) struct InputSettings<'a> {
     pub working_directory: &'a std::path::Path,
     pub state_directory: &'a std::path::Path,
     pub editor: Option<&'a str>,
+    pub servers: &'a std::collections::BTreeMap<String, crate::tools::McpServer>,
+    pub prompt_tools: Option<&'a [String]>,
+    pub prompt_servers: Option<&'a [String]>,
 }
 
 pub(crate) async fn handle_input<BackendType: Backend, EventSource>(
@@ -203,11 +206,51 @@ where
             tui.turn = TurnState::Responding;
             Ok(Some(Command::Submit(messages)))
         }
-        Some(controls::InputAction::Agent(event)) => {
-            if matches!(event, Command::StartSession | Command::SelectPrompt { .. }) {
-                tui.pending_session_requests += 1;
+        Some(controls::InputAction::Agent(event)) => Ok(Some(event)),
+        Some(
+            action @ (controls::InputAction::StartSession | controls::InputAction::SelectPrompt(_)),
+        ) => {
+            if matches!(status, SubmissionStatus::Responding) {
+                return Ok(None);
             }
-            Ok(Some(event))
+            let name = match &action {
+                controls::InputAction::StartSession => &display.status.prompt_name,
+                controls::InputAction::SelectPrompt(name) => name,
+                _ => unreachable!("session action has a prompt"),
+            };
+            if matches!(display.status.mcp, McpStatus::Failed(_))
+                && *name == display.status.prompt_name
+            {
+                tui.pending_session_requests += 1;
+                return Ok(Some(Command::ReconnectMcp));
+            }
+            let has_conversation = display
+                .messages
+                .iter()
+                .any(|message| matches!(message, Message::Text(_) | Message::Image(_)));
+            if matches!(action, controls::InputAction::StartSession) && !has_conversation
+                || matches!(action, controls::InputAction::SelectPrompt(_))
+                    && *name == display.status.prompt_name
+            {
+                return Ok(None);
+            }
+            match crate::applications::configuration::load_prompt(
+                settings.state_directory,
+                settings.working_directory,
+                settings.servers,
+                settings.prompt_tools,
+                settings.prompt_servers,
+                name,
+            ) {
+                Ok(prompt) => {
+                    tui.pending_session_requests += 1;
+                    Ok(Some(Command::StartSession { prompt }))
+                }
+                Err(error) => {
+                    tui.screen.show_error(error.to_string());
+                    Ok(None)
+                }
+            }
         }
         Some(controls::InputAction::Edit) => {
             edit_input(tui, settings.working_directory, settings.editor).await?;
@@ -331,6 +374,9 @@ pub(crate) struct Settings {
     pub editor: Option<String>,
     pub clipboard_command: Option<Vec<String>>,
     pub resumed_session: bool,
+    pub servers: std::collections::BTreeMap<String, crate::tools::McpServer>,
+    pub prompt_tools: Option<Vec<String>>,
+    pub prompt_servers: Option<Vec<String>>,
 }
 
 async fn run_interface<BackendType, EventSource>(
@@ -360,6 +406,9 @@ where
         working_directory,
         state_directory,
         editor,
+        servers,
+        prompt_tools,
+        prompt_servers,
         ..
     } = settings;
     let result = 'interface: loop {
@@ -400,7 +449,7 @@ where
                         _ => SubmissionStatus::Unavailable,
                     }
                 };
-                let settings = InputSettings { working_directory: &working_directory, state_directory: &state_directory, editor: editor.as_deref() };
+                let settings = InputSettings { working_directory: &working_directory, state_directory: &state_directory, editor: editor.as_deref(), servers: &servers, prompt_tools: prompt_tools.as_deref(), prompt_servers: prompt_servers.as_deref() };
                 match handle_input(&mut tui, input, &mut display, &hotkeys, status, &settings).await {
                     Ok(Some(event)) => {
                         let exiting = matches!(event, crate::agent::Command::Shutdown);
@@ -492,7 +541,7 @@ where
                     Some(controls::InputAction::Edit) => {
                         edit_input(tui, &settings.working_directory, settings.editor.as_deref()).await?;
                     }
-                    Some(controls::InputAction::Handoff | controls::InputAction::Agent(_)) | None => {}
+                    Some(controls::InputAction::Handoff | controls::InputAction::Agent(_) | controls::InputAction::StartSession | controls::InputAction::SelectPrompt(_)) | None => {}
                 }
             }
         }
@@ -511,11 +560,22 @@ where
 {
     let frontend_settings = Settings {
         hotkeys: settings.hotkeys,
-        working_directory: settings.builder.working_directory.clone(),
-        state_directory: settings.builder.state_directory.clone(),
+        working_directory: settings
+            .builder
+            .working_directory
+            .clone()
+            .expect("application has a working directory"),
+        state_directory: settings
+            .builder
+            .state_directory
+            .clone()
+            .expect("application has a state directory"),
         editor: settings.editor,
         clipboard_command: settings.clipboard_command,
         resumed_session: settings.resumed_session,
+        servers: settings.builder.mcp_servers.clone(),
+        prompt_tools: settings.prompt_tools,
+        prompt_servers: settings.prompt_servers,
     };
     let (backend, terminal_events, terminal_mode) = create_terminal_resources();
     let mut tui = build_tui(

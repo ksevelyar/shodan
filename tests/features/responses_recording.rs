@@ -19,32 +19,28 @@ pub(super) fn get_session_recording_directory(
         .expect("the session has a name")
         .to_str()
         .expect("the session name is text");
-    let parts: Vec<_> = identifier.split(['-', '_']).collect();
-    assert_eq!(
-        parts.iter().map(|part| part.len()).collect::<Vec<_>>(),
-        [2, 2, 2, 2, 2, 2, 3]
-    );
-    assert!(
-        parts
-            .iter()
-            .all(|part| part.bytes().all(|byte| byte.is_ascii_digit()))
-    );
+    uuid::Uuid::parse_str(identifier).expect("the recording name is a session identifier");
     let working_directory = working_directory
         .strip_prefix("/")
         .expect("the working directory is absolute");
-    let session_file = home_directory
+    let session_directory = home_directory
         .join(".shodan/sessions")
-        .join(working_directory)
-        .join(format!(
-            "{session_identifier}.jsonl",
-            session_identifier = directory
-                .file_name()
-                .expect("the session has a name")
-                .to_string_lossy()
-        ));
-    assert!(
-        session_file.exists(),
-        "recordings belong to the saved session"
+        .join(working_directory);
+    let session = std::fs::read_dir(session_directory)
+        .expect("the session directory exists")
+        .map(|entry| entry.expect("the session entry exists").path())
+        .find(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "jsonl")
+        })
+        .expect("the saved session exists");
+    let contents = std::fs::read_to_string(session).expect("the session can be read");
+    let system_message: serde_json::Value =
+        serde_json::from_str(contents.lines().next().expect("the system message exists"))
+            .expect("the system message is valid");
+    assert_eq!(
+        system_message["system_message"]["session_identifier"],
+        identifier
     );
     directory
 }

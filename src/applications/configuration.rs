@@ -11,6 +11,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use self::system_prompts::PromptDefinitions;
+
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -20,7 +22,7 @@ use crate::{
     providers::{
         self, Model, ProviderSelection as ProviderChoice, ProviderSettings, ThinkingLevel,
     },
-    sessions::{Session, SystemPrompts},
+    sessions::Session,
     tools::McpServer,
 };
 
@@ -159,6 +161,8 @@ pub struct LoadedSettings {
     pub(crate) editor: Option<String>,
     pub(crate) hotkeys: Hotkeys,
     pub(crate) resumed_session: bool,
+    pub(crate) prompt_tools: Option<Vec<String>>,
+    pub(crate) prompt_servers: Option<Vec<String>>,
 }
 
 struct ProviderSelection {
@@ -319,7 +323,10 @@ fn build_hotkeys(
     Ok(hotkeys)
 }
 
-fn validate_prompt(name: Option<&str>, prompts: &SystemPrompts) -> Result<(), ApplicationError> {
+fn validate_prompt(
+    name: Option<&str>,
+    prompts: &PromptDefinitions,
+) -> Result<(), ApplicationError> {
     if let Some(name) = name
         && prompts.get(name).is_none()
     {
@@ -355,7 +362,7 @@ fn build_other_providers(
                     ApplicationError::Configuration(format!("Invalid provider selection: {error}"))
                 })?;
             other_providers.push(ProviderSettings {
-                state_directory: state_directory.to_path_buf(),
+                state_directory: Some(state_directory.to_path_buf()),
                 proxy: settings
                     .proxy
                     .as_ref()
@@ -420,19 +427,29 @@ pub fn load_application_settings(arguments: Arguments) -> Result<LoadedSettings,
         .as_ref()
         .and_then(|proxy| proxy.get_for_provider(selection.kind.get_name()))
         .cloned();
-    let mut builder = crate::agent::AgentBuilder::new(
-        state_directory,
-        working_directory,
-        selection.kind,
-        initial_model,
-    );
+    let mut builder = crate::agent::AgentBuilder::new(selection.kind, initial_model)
+        .with_persistent_sessions(&state_directory)
+        .with_working_directory(&working_directory);
+    builder.provider.state_directory = Some(state_directory);
+    let prompt_name = selected_session
+        .as_ref()
+        .map(crate::sessions::SelectedSession::get_prompt_name)
+        .or(arguments.system_prompt.as_deref());
+    let prompt = prompt_name
+        .and_then(|name| system_prompts.get(name))
+        .unwrap_or_else(|| {
+            if selected_session.is_some() {
+                system_prompts.get_blank()
+            } else {
+                system_prompts.get_default()
+            }
+        });
+    builder.prompt = prompt.resolve(&working_directory);
     builder.provider.models = selection.models;
     builder.provider.proxy = proxy;
     builder.other_providers = other_providers;
     builder.record = arguments.record;
     builder.selected_session = selected_session;
-    builder.system_prompts = system_prompts;
-    builder.selected_prompt = arguments.system_prompt;
     builder.mcp_servers = settings.mcp;
     builder.webpage_proxy = settings.proxy.and_then(ProxySettings::get_for_fetch);
     Ok(LoadedSettings {
@@ -442,6 +459,8 @@ pub fn load_application_settings(arguments: Arguments) -> Result<LoadedSettings,
         editor: settings.editor,
         hotkeys,
         resumed_session,
+        prompt_tools: arguments.tools,
+        prompt_servers: arguments.mcp,
         builder,
     })
 }
@@ -649,4 +668,22 @@ pub(crate) fn add_provider(directory: &Path, provider: &str, definition: Value) 
         writeln!(file)?;
     }
     Ok(())
+}
+
+pub(crate) fn load_prompt(
+    state_directory: &Path,
+    working_directory: &Path,
+    servers: &BTreeMap<String, McpServer>,
+    tools: Option<&[String]>,
+    selected_servers: Option<&[String]>,
+    name: &str,
+) -> Result<crate::agent::Prompt, ApplicationError> {
+    let mut prompt = system_prompts::load_selected(state_directory, servers, name)?;
+    if let Some(tools) = tools {
+        prompt.tools = tools.to_vec();
+    }
+    if let Some(servers) = selected_servers {
+        prompt.mcp_servers = servers.to_vec();
+    }
+    Ok(prompt.resolve(working_directory))
 }

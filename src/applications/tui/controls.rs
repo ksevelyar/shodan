@@ -14,6 +14,8 @@ use crate::{
 
 pub(super) enum InputAction {
     Agent(Command),
+    StartSession,
+    SelectPrompt(String),
     LoginCancel,
     LoginInput(String),
     Edit,
@@ -133,7 +135,7 @@ fn handle_command(
                 _ if login => None,
                 ApplicationAction::Abort => Some(InputAction::Agent(Command::AbortResponse)),
                 ApplicationAction::Submit => submit_input(screen, status).map(InputAction::Agent),
-                ApplicationAction::StartSession => Some(InputAction::Agent(Command::StartSession)),
+                ApplicationAction::StartSession => Some(InputAction::StartSession),
                 ApplicationAction::SelectModel { provider, model } => {
                     Some(InputAction::Agent(Command::SelectModel {
                         provider: provider.clone(),
@@ -141,9 +143,7 @@ fn handle_command(
                     }))
                 }
                 ApplicationAction::SelectPrompt { name } => {
-                    Some(InputAction::Agent(Command::SelectPrompt {
-                        name: name.clone(),
-                    }))
+                    Some(InputAction::SelectPrompt(name.clone()))
                 }
             }
         }

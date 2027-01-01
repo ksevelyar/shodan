@@ -12,9 +12,9 @@ pub enum Command {
     Submit(Vec<Message>),
     AbortResponse,
     Shutdown,
-    StartSession,
+    StartSession { prompt: Prompt },
+    ReconnectMcp,
     SelectModel { provider: String, model: String },
-    SelectPrompt { name: String },
 }
 
 #[derive(Clone)]
@@ -167,19 +167,22 @@ pub(crate) fn build_display_messages(history: &[SessionRecord]) -> Vec<Message> 
             }
             SessionRecord::Abort {
                 outcome: AbortOutcome::Response { partial_response },
+                ..
             } => {
                 if let Some(partial) = display_partial(partial_response) {
                     messages.push(partial);
                 }
                 messages.push(Message::ApplicationError("Request was aborted".to_owned()));
             }
-            SessionRecord::ToolResult { call_id, result } => {
+            SessionRecord::ToolResult {
+                call_id, result, ..
+            } => {
                 messages.push(Message::ToolResult {
                     call_id: call_id.clone(),
                     result: result.clone(),
                 });
             }
-            SessionRecord::ApplicationError { message } => {
+            SessionRecord::ApplicationError { message, .. } => {
                 messages.push(Message::ApplicationError(message.clone()));
             }
         }
@@ -200,70 +203,72 @@ fn display_partial(partial: &PartialResponse) -> Option<Message> {
 pub use crate::providers::{Model, ProviderSelection, ThinkingLevel};
 pub use crate::sessions::Statistics;
 
+#[derive(Clone)]
+pub struct Prompt {
+    pub name: String,
+    pub instructions: Option<String>,
+    pub tools: Vec<String>,
+    pub mcp_servers: Vec<String>,
+}
+
+impl Default for Prompt {
+    fn default() -> Self {
+        Self {
+            name: "blank".to_owned(),
+            instructions: None,
+            tools: Vec::new(),
+            mcp_servers: Vec::new(),
+        }
+    }
+}
+
 pub struct AgentBuilder {
-    pub(crate) state_directory: std::path::PathBuf,
-    pub(crate) working_directory: std::path::PathBuf,
+    pub(crate) state_directory: Option<std::path::PathBuf>,
+    pub(crate) working_directory: Option<std::path::PathBuf>,
     pub(crate) provider: providers::ProviderSettings,
     pub(crate) other_providers: Vec<providers::ProviderSettings>,
     pub(crate) initial_model: providers::Model,
     pub(crate) record: bool,
     pub(crate) selected_session: Option<crate::sessions::SelectedSession>,
-    pub(crate) system_prompts: crate::sessions::SystemPrompts,
-    pub(crate) selected_prompt: Option<String>,
+    pub(crate) prompt: Prompt,
     pub(crate) mcp_servers: std::collections::BTreeMap<String, crate::tools::McpServer>,
     pub(crate) webpage_proxy: Option<reqwest::Url>,
 }
 
 impl AgentBuilder {
-    pub fn new(
-        state_directory: impl Into<std::path::PathBuf>,
-        working_directory: impl Into<std::path::PathBuf>,
-        provider: ProviderSelection,
-        model: Model,
-    ) -> Self {
-        let state_directory = state_directory.into();
+    pub fn new(provider: ProviderSelection, model: Model) -> Self {
         let provider = providers::ProviderSettings {
-            state_directory: state_directory.clone(),
+            state_directory: None,
             selection: provider,
             models: vec![model.clone()],
             proxy: None,
         };
         Self {
-            state_directory,
-            working_directory: working_directory.into(),
+            state_directory: None,
+            working_directory: None,
             provider,
             other_providers: Vec::new(),
             initial_model: model,
             record: false,
             selected_session: None,
-            system_prompts: crate::sessions::SystemPrompts {
-                prompts: vec![crate::sessions::SystemPrompts::build_blank()],
-            },
-            selected_prompt: None,
+            prompt: Prompt::default(),
             mcp_servers: std::collections::BTreeMap::new(),
             webpage_proxy: None,
         }
     }
 
-    pub fn with_system_prompt(mut self, instructions: impl Into<String>) -> Self {
-        let current = self.system_prompts.get_default();
-        let prompt = crate::sessions::SystemPrompt {
-            name: "embedded".to_owned(),
-            instructions: instructions.into(),
-            tools: current.tools.clone(),
-            mcp_servers: current.mcp_servers.clone(),
-            default: true,
-        };
-        self.system_prompts
-            .prompts
-            .retain(|configured| configured.name != prompt.name);
-        self.system_prompts.prompts.insert(0, prompt);
-        self.selected_prompt = Some("embedded".to_owned());
+    pub fn with_working_directory(mut self, directory: impl Into<std::path::PathBuf>) -> Self {
+        self.working_directory = Some(directory.into());
         self
     }
 
-    pub fn with_tools(mut self, tools: &[String]) -> Self {
-        self.system_prompts.override_selections(Some(tools), None);
+    pub fn with_persistent_sessions(mut self, directory: impl Into<std::path::PathBuf>) -> Self {
+        self.state_directory = Some(directory.into());
+        self
+    }
+
+    pub fn with_prompt(mut self, prompt: Prompt) -> Self {
+        self.prompt = prompt;
         self
     }
 
@@ -481,25 +486,28 @@ impl AgentState {
     }
 }
 
+fn validate_tools(prompt: &Prompt) -> Result<(), ApplicationError> {
+    let mut selected = std::collections::BTreeSet::new();
+    for name in &prompt.tools {
+        if !crate::tools::is_builtin(name) {
+            return Err(ApplicationError::Configuration(format!(
+                "Unknown built-in tool: {name}"
+            )));
+        }
+        if !selected.insert(name) {
+            return Err(ApplicationError::Configuration(format!(
+                "Duplicate built-in tool: {name}"
+            )));
+        }
+    }
+    Ok(())
+}
+
 async fn build_agent(
     settings: AgentBuilder,
     event_sender: ApplicationEventSender,
 ) -> Result<AgentState, ApplicationError> {
-    for prompt in &settings.system_prompts.prompts {
-        let mut selected = std::collections::BTreeSet::new();
-        for name in &prompt.tools {
-            if !crate::tools::is_builtin(name) {
-                return Err(ApplicationError::Configuration(format!(
-                    "Unknown built-in tool: {name}"
-                )));
-            }
-            if !selected.insert(name) {
-                return Err(ApplicationError::Configuration(format!(
-                    "Duplicate built-in tool: {name}"
-                )));
-            }
-        }
-    }
+    validate_tools(&settings.prompt)?;
     let record = settings.record;
     let models = std::iter::once(&settings.provider)
         .chain(&settings.other_providers)
@@ -513,26 +521,60 @@ async fn build_agent(
         .collect();
     let initial_provider = settings.provider.selection.get_name().to_owned();
     let providers = providers::Providers::build(settings.provider, settings.other_providers)?;
+    let working_directory = settings
+        .working_directory
+        .as_deref()
+        .map(std::fs::canonicalize)
+        .transpose()
+        .map_err(|error| {
+            ApplicationError::Configuration(format!("Failed to resolve working directory: {error}"))
+        })?;
+    let session_directory = settings
+        .state_directory
+        .as_deref()
+        .map(|directory| {
+            working_directory
+                .as_deref()
+                .map(|working_directory| {
+                    crate::sessions::get_storage_directory(directory, working_directory)
+                })
+                .ok_or_else(|| {
+                    ApplicationError::Configuration(
+                        "Persistent sessions require a working directory".to_owned(),
+                    )
+                })
+        })
+        .transpose()?;
     let session = Session::build(
-        &settings.state_directory,
-        &settings.working_directory,
+        session_directory.as_deref(),
         settings.selected_session,
         initial_provider,
         settings.initial_model,
-        settings.system_prompts,
-        settings.selected_prompt,
+        settings.prompt,
     )
     .await?;
-    let provider_worker = providers::ProviderWorker::start(
-        providers,
-        record.then(|| settings.state_directory.join("recordings")),
-        event_sender.clone(),
-    );
+    let recordings = if record {
+        Some(
+            settings
+                .state_directory
+                .as_ref()
+                .ok_or_else(|| {
+                    ApplicationError::Configuration(
+                        "Recording requires a state directory".to_owned(),
+                    )
+                })?
+                .join("recordings"),
+        )
+    } else {
+        None
+    };
+    let provider_worker =
+        providers::ProviderWorker::start(providers, recordings.clone(), event_sender.clone());
     let tools = crate::tools::ToolsWorker::start(
         settings.webpage_proxy,
-        settings.working_directory.clone(),
+        working_directory,
         settings.mcp_servers,
-        record.then(|| settings.state_directory.join("recordings")),
+        recordings,
         event_sender.clone(),
     );
     let mut agent = AgentState {
@@ -611,25 +653,14 @@ async fn run_events(
     }
 }
 
-async fn start_session(
-    agent: &mut AgentState,
-    prompt_name: Option<&str>,
-) -> Result<(), ApplicationError> {
-    let retry = matches!(&agent.mcp_status, McpStatus::Failed(_))
-        && prompt_name.is_none_or(|name| name == agent.session.get_prompt().name);
-    if retry {
-        configure_tools(agent)?;
-        return Ok(());
-    }
-    if let Some(start) = agent.session.start_session(prompt_name).await? {
-        refresh_context_budget(agent)?;
-        configure_tools(agent)?;
-        let messages = build_display_messages(&agent.session.history);
-        agent.updates.push(Update::SessionStarted {
-            messages,
-            prefill: start.last_response,
-        });
-    }
+async fn start_session(agent: &mut AgentState, prompt: Prompt) -> Result<(), ApplicationError> {
+    let prefill = agent.session.start_session(prompt).await?;
+    refresh_context_budget(agent)?;
+    configure_tools(agent)?;
+    let messages = build_display_messages(&agent.session.history);
+    agent
+        .updates
+        .push(Update::SessionStarted { messages, prefill });
     Ok(())
 }
 
@@ -943,15 +974,18 @@ async fn apply_command(agent: &mut AgentState, command: Command) -> Result<bool,
         },
         Command::AbortResponse => abort_response(agent)?,
         Command::Shutdown => return Ok(true),
-        Command::StartSession => {
+        Command::StartSession { prompt } => {
             if agent.active_turn.is_none() {
-                start_session(agent, None).await?;
+                match validate_tools(&prompt) {
+                    Ok(()) => start_session(agent, prompt).await?,
+                    Err(error) => agent.updates.push(Update::CommandRejected(error)),
+                }
             }
             agent.updates.push(Update::SessionRequestFinished);
         }
-        Command::SelectPrompt { name } => {
+        Command::ReconnectMcp => {
             if agent.active_turn.is_none() {
-                start_session(agent, Some(&name)).await?;
+                configure_tools(agent)?;
             }
             agent.updates.push(Update::SessionRequestFinished);
         }
