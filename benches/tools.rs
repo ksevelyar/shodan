@@ -14,9 +14,7 @@ fn benchmark_image_read(criterion: &mut Criterion) {
         .build()
         .expect("the benchmark runtime starts");
     let home = tempfile::tempdir().expect("the benchmark home can be created");
-    let mut group = criterion.benchmark_group("image_read");
-    group.sample_size(10);
-    group.bench_function("large_dimensions", |benchmark| {
+    criterion.bench_function("user_asks_model_to_read_image_with_large_dimensions", |benchmark| {
         benchmark.iter_custom(|iterations| {
             runtime.block_on(async {
                 let mut elapsed = Duration::ZERO;
@@ -53,8 +51,56 @@ fn benchmark_image_read(criterion: &mut Criterion) {
             })
         });
     });
-    group.finish();
 }
 
-criterion_group!(benchmarks, benchmark_image_read);
-criterion_main!(benchmarks);
+fn benchmark_tool_batch(criterion: &mut Criterion) {
+    let runtime = tokio::runtime::Runtime::new().expect("the benchmark runtime starts");
+    criterion.bench_function("user_runs_batch_of_independent_tools", |benchmark| {
+        benchmark.iter_custom(|iterations| {
+            runtime.block_on(async {
+                let mut elapsed = Duration::ZERO;
+                for _ in 0..iterations {
+                    let (address, mut requests) = RecordedProvider::build_llama()
+                        .with_response(include_str!("../tests/features/fixtures/llama/benchmark_tool_batch/0001.response.txt"))
+                        .with_response(include_str!("../tests/features/fixtures/llama/benchmark_tool_batch/0002.response.txt"))
+                        .start_paused().await;
+                    let home = tempfile::tempdir().expect("the benchmark home can be created");
+                    support::build_app_snapshot(home.path()).build_llama(&address).write().expect("the benchmark snapshot can be written");
+                    let application = support::build_test_app(home.path())
+                        .with_arguments(&["--tools", "bash,read,grep"])
+                        .run();
+                    application.send_message("Run the four independent tools.");
+                    let mut request = receive_request(&mut requests).await;
+                    let started = Instant::now();
+                    send_response(&mut request).await;
+                    let request = tokio::time::timeout(Duration::from_secs(30), requests.recv())
+                        .await.expect("the model receives tool results within the benchmark timeout")
+                        .expect("the mock provider remains available");
+                    elapsed += started.elapsed();
+                    let input = request.body["input"].as_array().expect("the request contains input");
+                    let mut outputs = input.iter().filter(|item| item["type"] == "function_call_output")
+                        .map(|item| item["output"].as_str().expect("the tool output is text"))
+                        .collect::<Vec<_>>();
+                    outputs.sort_unstable();
+                    assert_eq!(outputs, ["Notes\n", "first-marker", "notes.txt:1:Notes", "second-marker"]);
+                }
+                elapsed
+            })
+        });
+    });
+}
+
+criterion_group! {
+    name = image_benchmarks;
+    config = Criterion::default().sample_size(10);
+    targets = benchmark_image_read
+}
+criterion_group! {
+    name = tool_batch_benchmarks;
+    config = Criterion::default()
+        .sample_size(10)
+        .warm_up_time(Duration::from_secs(1))
+        .measurement_time(Duration::from_secs(10));
+    targets = benchmark_tool_batch
+}
+criterion_main!(image_benchmarks, tool_batch_benchmarks);

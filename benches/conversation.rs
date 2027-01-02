@@ -49,7 +49,7 @@ fn benchmark_scroll_history(criterion: &mut Criterion) {
     let mut history = None;
     let mut application = None;
     let mut scroll_up = true;
-    criterion.bench_function("scroll_history", |benchmark| {
+    criterion.bench_function("user_scrolls_restored_conversation", |benchmark| {
         let application = application.get_or_insert_with(|| {
             let history = history.get_or_insert_with(prepare_history);
             runtime.block_on(run_restored_history(history.path()))
@@ -81,7 +81,7 @@ fn benchmark_drag_selection(criterion: &mut Criterion) {
     let mut history = None;
     let mut application = None;
     let mut column = 100;
-    criterion.bench_function("drag_selection", |benchmark| {
+    criterion.bench_function("user_selects_text_in_restored_conversation", |benchmark| {
         let application = application.get_or_insert_with(|| {
             let history = history.get_or_insert_with(prepare_history);
             let mut application = runtime.block_on(run_restored_history(history.path()));
@@ -129,7 +129,7 @@ fn benchmark_resize_history(criterion: &mut Criterion) {
     let mut home = None;
     let mut application = None;
     let mut width = 100;
-    criterion.bench_function("resize_history", |benchmark| {
+    criterion.bench_function("user_resizes_long_restored_conversation", |benchmark| {
         let application = application.get_or_insert_with(|| {
             let home = home.get_or_insert_with(|| {
                 let home = tempfile::tempdir().expect("the benchmark home can be created");
@@ -197,9 +197,7 @@ fn benchmark_resize_history(criterion: &mut Criterion) {
 
 fn benchmark_restore_history(criterion: &mut Criterion) {
     let mut history = None;
-    let mut group = criterion.benchmark_group("conversation");
-    group.sample_size(10);
-    group.bench_function("restore_history", |benchmark| {
+    criterion.bench_function("user_resumes_session", |benchmark| {
         let history = history.get_or_insert_with(prepare_history);
         benchmark.iter_custom(|iterations| {
             let mut elapsed = std::time::Duration::ZERO;
@@ -225,54 +223,57 @@ fn benchmark_restore_history(criterion: &mut Criterion) {
             elapsed
         });
     });
-    group.finish();
 }
 
 fn benchmark_send_message(criterion: &mut Criterion) {
     let runtime = tokio::runtime::Runtime::new().expect("the benchmark runtime starts");
-    let mut group = criterion.benchmark_group("conversation");
-    group.sample_size(10);
-    group.bench_function("send_message", |benchmark| {
-        benchmark.iter_custom(|iterations| {
-            runtime.block_on(async {
-                let mut elapsed = Duration::ZERO;
-                for _ in 0..iterations {
-                    let (address, mut provider) = RecordedProvider::build_openai()
-                        .with_response(include_str!("../tests/features/fixtures/openai/chat.txt"))
-                        .start_paused()
-                        .await;
-                    let home = tempfile::tempdir().expect("the benchmark home can be created");
-                    build_app_snapshot(home.path())
-                        .build_openai(&address)
-                        .build_file(
-                            get_project_session_path("26-01-01_00-00-00-000.jsonl"),
-                            LONG_CONVERSATION,
-                        )
-                        .write()
-                        .expect("the benchmark snapshot can be written");
-                    let mut application = build_test_app(home.path())
-                        .with_arguments(&["--session", "0"])
-                        .run();
-                    application
-                        .wait_for_screen(|screen| {
-                            is_mcp_status_hidden(screen)
-                                && read_bottom_line(screen).contains("gpt-6.1-terra")
-                        })
-                        .await;
-                    let started = Instant::now();
-                    application.send_message("Summarize the conversation.");
-                    let mut request = receive_request(&mut provider).await;
-                    send_response(&mut request).await;
-                    application
-                        .wait_for_screen(|screen| read_history(screen).contains("Hello, world!"))
-                        .await;
-                    elapsed += started.elapsed();
-                }
-                elapsed
-            })
-        });
-    });
-    group.finish();
+    criterion.bench_function(
+        "user_sends_message_in_long_restored_conversation",
+        |benchmark| {
+            benchmark.iter_custom(|iterations| {
+                runtime.block_on(async {
+                    let mut elapsed = Duration::ZERO;
+                    for _ in 0..iterations {
+                        let (address, mut provider) = RecordedProvider::build_openai()
+                            .with_response(include_str!(
+                                "../tests/features/fixtures/openai/chat.txt"
+                            ))
+                            .start_paused()
+                            .await;
+                        let home = tempfile::tempdir().expect("the benchmark home can be created");
+                        build_app_snapshot(home.path())
+                            .build_openai(&address)
+                            .build_file(
+                                get_project_session_path("26-01-01_00-00-00-000.jsonl"),
+                                LONG_CONVERSATION,
+                            )
+                            .write()
+                            .expect("the benchmark snapshot can be written");
+                        let mut application = build_test_app(home.path())
+                            .with_arguments(&["--session", "0"])
+                            .run();
+                        application
+                            .wait_for_screen(|screen| {
+                                is_mcp_status_hidden(screen)
+                                    && read_bottom_line(screen).contains("gpt-6.1-terra")
+                            })
+                            .await;
+                        let started = Instant::now();
+                        application.send_message("Summarize the conversation.");
+                        let mut request = receive_request(&mut provider).await;
+                        send_response(&mut request).await;
+                        application
+                            .wait_for_screen(|screen| {
+                                read_history(screen).contains("Hello, world!")
+                            })
+                            .await;
+                        elapsed += started.elapsed();
+                    }
+                    elapsed
+                })
+            });
+        },
+    );
 }
 
 fn measure_restore_history(home: &Path) {
@@ -290,6 +291,8 @@ fn main() {
         benchmark_scroll_history(&mut criterion);
         benchmark_drag_selection(&mut criterion);
         benchmark_resize_history(&mut criterion);
+        criterion.final_summary();
+        let mut criterion = Criterion::default().sample_size(10).configure_from_args();
         benchmark_send_message(&mut criterion);
         benchmark_restore_history(&mut criterion);
         criterion.final_summary();
