@@ -1,7 +1,6 @@
 # Handoff
 
 ## Requirements
-
 * Shodan creates `~/.shodan/handoff.md` with a default handoff request when the file does not exist.
 * User can customize the handoff request by editing `~/.shodan/handoff.md`.
 * Shodan preserves an existing handoff request.
@@ -13,19 +12,16 @@
 ## User scenarios
 
 ### 1. User starts without a handoff request
-
 * User has no `~/.shodan/handoff.md`.
 * User starts Shodan.
 * Shodan creates `~/.shodan/handoff.md` with the default handoff request.
 
 ### 2. User starts with a customized handoff request
-
 * User has customized `~/.shodan/handoff.md`.
 * User starts Shodan.
 * The customized handoff request remains unchanged.
 
 ### 3. User prepares a handoff request
-
 * User types `draft` in the input.
 * User presses Ctrl+S.
 * User sees the handoff request before `draft`, separated by a newline.
@@ -33,7 +29,6 @@
 * The model receives the edited request.
 
 ### 4. User cannot read the handoff request
-
 * User types `draft` in the input.
 * The handoff request file becomes unavailable.
 * User presses Ctrl+S.

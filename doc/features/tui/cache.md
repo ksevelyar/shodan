@@ -1,7 +1,6 @@
 # TUI presentation cache
 
 ## Requirements
-
 * Conversation updates must not require copying or reprocessing the entire conversation.
 * While a response streams, unchanged messages retain their rendered presentation, and each new fragment must not require copying the entire accumulated response.
 * Changes to a message update the affected presentation without discarding unrelated messages' presentation.

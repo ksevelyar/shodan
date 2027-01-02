@@ -1,7 +1,6 @@
 # Hotkeys
 
 ## Conversation
-
 * **Enter** sends the input, or queues it while a response is in progress.
 * **Escape** aborts the current response and restores any queued message to the input.
 * **Ctrl+C** exits shdn.
@@ -15,7 +14,6 @@
 * **Ctrl+End** scrolls to the bottom of the conversation.
 
 ## Input
-
 * **Shift+Enter** inserts a newline.
 * **Ctrl+E** edits the input in the editor specified by `$EDITOR`.
 * **Ctrl+L** clears the input without clearing any queued message.

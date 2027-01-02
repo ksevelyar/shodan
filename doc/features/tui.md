@@ -1,7 +1,6 @@
 # TUI
 
 ## Requirements
-
 * The user can scroll through conversation history.
 * The user can scroll through tool results and abort while a response is in progress.
 * The status panel remains visible at the bottom while the user scrolls through conversation history.
@@ -12,9 +11,7 @@
 
 ## User scenarios
 
-
 ### 2. User scrolls through a file read and aborts a response
-
 * User asks the model to read `fibonacci.rs`.
 * The model reads the file and begins responding.
 * User presses the read result; more of the response arrives and moves the conversation before the user releases the mouse.

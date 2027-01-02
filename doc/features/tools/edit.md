@@ -1,7 +1,6 @@
 # Edit file
 
 ## Requirements
-
 * The model receives this tool description:
 
   > Edit one file using exact, unique, non-overlapping replacements against the original. Include all changes to the file in one call. Prefer over bash for edits.
@@ -21,13 +20,11 @@
 ## User scenarios
 
 ### 1. User edits file in home directory
-
 * A text file exists in the user’s home directory.
 * User asks Shodan to edit it using a `~/` path.
 * The file contains the requested changes.
 
 ### 2. User edits a file
-
 * A file named `fibonacci.rs` contains:
 
 ```rust
@@ -77,7 +74,6 @@ fn fibonacci(number: u32) -> u64 {
 * User resizes the terminal and still sees the syntax-highlighted diff.
 
 ### 3. User edits multiple parts of a file
-
 * A file named `greeting.txt` contains `Hello, world! Goodbye, world!`.
 * User asks Shodan to change `Hello` to `Welcome` and `Goodbye` to `Farewell` together.
 * User sees the editing request and its result in the conversation.
@@ -85,14 +81,12 @@ fn fibonacci(number: u32) -> u64 {
 * Model reports the changes.
 
 ### 4. User edits a nonexistent file
-
 * The file `missing.txt` does not exist in the session directory.
 * User asks Shodan to edit `missing.txt`.
 * User sees the editing request and its error in the conversation.
 * User is informed that the file could not be edited.
 
 ### 5. User edits text that cannot be found
-
 * A file named `greeting.txt` contains `Hello, world!`.
 * User asks Shodan to change `Goodbye` to `Farewell` in `greeting.txt`.
 * User sees the editing request and its error in the conversation.
@@ -100,7 +94,6 @@ fn fibonacci(number: u32) -> u64 {
 * User is informed that the text could not be found.
 
 ### 6. User edits text that occurs more than once
-
 * A file named `greeting.txt` contains `Hello, world! Goodbye, world!`.
 * User asks Shodan to replace `world` in `greeting.txt`.
 * User sees the editing request and its error in the conversation.
@@ -108,7 +101,6 @@ fn fibonacci(number: u32) -> u64 {
 * User is informed that the text is ambiguous.
 
 ### 7. User requests overlapping changes
-
 * A file named `greeting.txt` contains `Hello, world!`.
 * User asks Shodan to replace `Hello, world` and `world` together.
 * User sees the editing request and its error in the conversation.
@@ -116,7 +108,6 @@ fn fibonacci(number: u32) -> u64 {
 * User is informed that the changes overlap.
 
 ### 8. User requests a change alongside an invalid change
-
 * A file named `greeting.txt` contains `Hello, world!`.
 * User asks Shodan to change `Hello` to `Welcome` and `Goodbye` to `Farewell` together.
 * User sees the editing request and its error in the conversation.
@@ -124,14 +115,12 @@ fn fibonacci(number: u32) -> u64 {
 * User is informed that `Goodbye` could not be found.
 
 ### 9. User requests changes that leave file unchanged
-
 * A file named `greeting.txt` contains `Hello, world!`.
 * User asks Shodan to replace `Hello` with `Hello`.
 * User sees that no changes were made.
 * The file still contains `Hello, world!`.
 
 ## Tool contract
-
 * `edit` accepts a relative or absolute `path` and a nonempty `edits` list.
 * Each edit contains a nonempty `oldText` and a `newText`. An empty `newText` deletes the matched text.
 * Each `oldText` must match exactly one region of the original file. All regions must be disjoint.

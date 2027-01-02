@@ -1,7 +1,6 @@
 # OpenAI authentication
 
 ## Requirements
-
 * User can log in to OpenAI with `shdn login openai` using a ChatGPT subscription.
 * Shodan displays the authorization URL and login instructions in the conversation area.
 * User can complete login through a browser callback or by entering the final redirect URL in the message input.
@@ -24,7 +23,6 @@
 ## User scenarios
 
 ### 1. User logs in to OpenAI
-
 * User starts with the default llama configuration and runs `shdn login openai`.
 * Shodan displays an OpenAI authorization URL in the conversation area and copies it to the clipboard.
 * Below the URL, user sees `Complete sign-in on this machine, or paste the redirect URL below and press Enter. The authorization URL was copied to your clipboard.`
@@ -38,7 +36,6 @@
 * The default provider remains `llama`.
 
 ### 2. User logs in to OpenAI on a headless machine
-
 * User runs `shdn login openai` on a headless machine without clipboard access.
 * Shodan displays an OpenAI authorization URL in the conversation area.
 * User sees `Complete sign-in on this machine, or paste the redirect URL below and press Enter.`
@@ -48,7 +45,6 @@
 * User sees `openai gpt-6.1-terra high` in the status panel and can send a message.
 
 ### 3. User logs in again
-
 * User has an OpenAI provider configuration with `gpt-6-luna` as the default model and thinking level `max`.
 * User runs `shdn login openai`.
 * User sees an authorization URL.
@@ -58,14 +54,12 @@
 * The configured default provider remains unchanged.
 
 ### 4. User continues with refreshed credentials
-
 * User has expired OpenAI credentials that can be refreshed.
 * User starts an OpenAI session and sends a message.
 * Shodan refreshes and saves the credentials.
 * User receives a response.
 
 ### 5. User sees an authentication error
-
 * User starts an OpenAI session with credentials that cannot be refreshed.
 * User sees an error directing them to run `shdn login openai`.
 
@@ -74,7 +68,6 @@
 * User sees the authorization error in the conversation area.
 
 ### 7. User corrects a redirect URL
-
 * User runs `shdn login openai`.
 * User enters an invalid redirect URL and sees an error.
 * User enters the valid redirect URL.

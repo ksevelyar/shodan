@@ -25,7 +25,6 @@
 * Shodan exits successfully.
 
 ### 2. User sees benchmark measurements when the run fails
-
 * The provider rejects the prompt request with `Bad Request`.
 * User runs Shodan with `--benchmark --prompt "Say hello."`.
 * User receives one JSON object with `status: "failed"`, `error` containing `Bad Request`, `final_message: null`, `tool_calls: 0`, and numeric `duration` and `provider_duration`.

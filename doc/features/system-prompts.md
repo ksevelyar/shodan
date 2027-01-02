@@ -1,9 +1,7 @@
 # System prompts
-
 See [system prompt validation](system-prompts/validation.md) for configuration and selection errors.
 
 ## Requirements
-
 * User defines system prompts as Markdown files in `~/.shodan/system-prompts`.
 * Each prompt has a metadata block with built-in tools and enabled MCP server names. A prompt may be marked as the default and may have a hotkey.
 * Built-in tool and MCP server lists may be empty.
@@ -34,20 +32,17 @@ See [system prompt validation](system-prompts/validation.md) for configuration a
 ## User scenarios
 
 ### 1. User starts a session with project instructions
-
 * User configures a default prompt with selected built-in tools.
 * User starts Shodan with `--working-directory` selecting a project with an `AGENTS.md`.
 * User sees the selected prompt and project instructions.
 * User sends a message and the model receives those instructions, the current working directory, and selected tools.
 
 ### 2. User selects a system prompt
-
 * User configures multiple system prompts.
 * User starts Shodan with `--system-prompt` and a prompt name.
 * User sends a message and the model receives the selected prompt and its tools.
 
 ### 3. User switches system prompts
-
 * User sends a message and receives a model response.
 * User types a draft and presses Tab.
 * User sees the same prompt and the last response prepended to the draft.
@@ -55,19 +50,16 @@ See [system prompt validation](system-prompts/validation.md) for configuration a
 * User sends the input and the model receives it in a new conversation with the selected prompt.
 
 ### 4. User presses Tab during a response
-
 * User sends a message and presses Tab while the response is in progress.
 * The response completes in the current session with the current prompt.
 * User presses Tab and starts a new session with the same prompt.
 
 ### 5. User starts without prompt files
-
 * User starts Shodan without prompt files.
 * User sees blank selected and can send a message with no tools.
 * Model receives the current working directory in the system message.
 
 ### 6. User enables an MCP server for a prompt
-
 * User configures an MCP server in settings and enables it in a system prompt.
 * User sends a message with that prompt selected.
 * Model receives the server's tool definitions.
@@ -75,93 +67,78 @@ See [system prompt validation](system-prompts/validation.md) for configuration a
 * Model receives no MCP tool definitions.
 
 ### 7. User resumes a session after changing a prompt
-
 * User has an existing session whose prompt instructions and built-in tools have since changed.
 * User resumes the session and sends another message.
 * Model receives the saved system message and the originally selected built-in tools.
 
 ### 8. User selects tools and MCP servers for blank
-
 * User configures Blender and Playwright MCP servers.
 * User starts Shodan with `--system-prompt blank --tools read,grep --mcp blender,playwright`.
 * User sends a message.
 * Model receives the selected built-in tools and both servers' tools.
 
 ### 9. User resumes a session after deleting its prompt
-
 * User has an existing session whose configured prompt has since been deleted.
 * User resumes the session.
 * User sees blank selected and sends another message.
 * Model receives the saved system message and originally selected tools and MCP servers' tools.
 
 ### 10. User starts with an unavailable MCP server
-
 * User selects a prompt enabling an unavailable MCP server.
 * User sees a connection error and sends a message.
 * Model receives the selected built-in tools without the unavailable server's tools.
 
 ### 11. User connects an available server with multiple unavailable servers
-
 * User selects a prompt enabling one available MCP server and two unavailable servers.
 * User sees an error for each unavailable server.
 * User sends a message and the model receives the available server's tools.
 * User resumes the session and sees the connection errors in the conversation.
 
 ### 12. User starts a session with workspace and project instructions
-
 * User starts Shodan in a project with an `AGENTS.md` and another `AGENTS.md` in its parent directory.
 * Model receives the selected prompt, followed by the parent directory's instructions and then the project instructions.
 
 ### 13. User overrides a prompt's built-in tools
-
 * User configures a prompt with `write` and the Blender MCP server.
 * User selects the prompt with `--tools read,grep` and sends a message.
 * Model receives `read`, `grep`, and Blender's tools, but not `write`.
 
 ### 14. User overrides a prompt's MCP servers
-
 * User configures a prompt with `read` and the Blender MCP server.
 * User selects the prompt with `--mcp playwright` and sends a message.
 * Model receives `read` and Playwright's tools, but not Blender's tools.
 
 ### 15. User switches prompts with command-line selections
-
 * User starts with `--tools read --mcp blender` and sends a message.
 * Model receives `read` and Blender's tools.
 * User switches to another prompt with different tool and MCP server lists and sends a message.
 * Model receives `read` and Blender's tools in the new session.
 
 ### 16. User disables a prompt's tools and MCP servers
-
 * User configures a prompt with built-in tools and an MCP server.
 * User selects the prompt with `--tools "" --mcp ""` and sends a message.
 * Model receives no tools.
 
 ### 17. User presses Tab in unsaved session
-
 * User types a draft in an unsaved session and presses Tab.
 * The selected prompt and draft remain unchanged.
 
 ### 18. User selects prompt from saved session
-
 * User sends a message and receives a model response.
 * User types a draft and selects another prompt using its hotkey.
 * The model receives the response and draft in a new conversation with the selected prompt.
 
 ### 19. User starts without default prompt
-
 * User configures a prompt without marking any prompt as default.
 * User starts Shodan and sees blank selected.
 
 ### 20. User starts session from resumed session with changed prompt
-
 * User resumes a saved session.
 * User changes its prompt instructions, tools, and project instructions.
 * User presses Tab and sends a message in the new session.
 * The model receives the updated prompt, project instructions, and tools.
 
 ### 21. User sees rendered system prompt and message
-
 * User starts a session with a formatted, long system prompt.
 * User sees the formatted prompt and sends a message.
 * User sees the message in the conversation.

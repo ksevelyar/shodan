@@ -18,7 +18,6 @@ cargo bench --bench conversation -- user_scrolls_restored_conversation
 ```
 
 ## 3. User selects text in a restored conversation
-
 * User resumes a saved session of 475 records containing source reads and edit results.
 * User drags a selection across the conversation.
 
@@ -54,7 +53,6 @@ cargo bench --bench tools -- user_asks_model_to_read_image_with_large_dimensions
 ```
 
 ## 7. User runs a batch of independent tools
-
 * Model requests two `bash` calls that wait 2 and 3 seconds, a `read`, and a `grep` in one response.
 * Both file tools use the existing `tests/features/fixtures/assets/workspace/project/notes.txt` fixture.
 * Model receives all four expected results.

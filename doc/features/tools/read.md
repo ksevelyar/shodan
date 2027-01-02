@@ -20,6 +20,7 @@
 * User is informed when a file cannot be read.
 
 ## User scenarios
+
 ### 1. User reads file in home directory
 * A file named `~/shodan-feature/notes.txt` contains `original marker`.
 * User asks Shodan to read it using a `~/` path.

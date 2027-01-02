@@ -1,7 +1,6 @@
 # Model selection
 
 ## Requirements
-
 * User can select the initial provider and model with CLI arguments.
 * A selected provider uses its configured default model unless the user selects a model.
 * User can select a model with its configured hotkey.
@@ -17,26 +16,22 @@
 ## User scenarios
 
 ### 1. User selects a provider
-
 * User configures OpenAI with `gpt-6.1-terra` as its default model.
 * User starts Shodan with `--provider openai`.
 * User sees `openai gpt-6.1-terra high` in the status panel.
 
 ### 2. User selects a model
-
 * User configures OpenAI with `gpt-6.1-terra` and `gpt-6-luna`.
 * User starts Shodan with `--provider openai --model gpt-6-luna`.
 * User sees `openai gpt-6-luna max` in the status panel.
 
 ### 3. User selects a model by hotkey
-
 * User assigns `ctrl+1` to `gpt-6.1-terra` and `ctrl+i` to `gpt-6-luna`.
 * User starts Shodan with `gpt-6.1-terra` selected and presses ctrl+i.
 * User sees `gpt-6-luna` in the status panel.
 * User sends a message and receives a response from `gpt-6-luna`.
 
 ### 4. User selects a model from another provider
-
 * User assigns `ctrl+1` to `gpt-6.1-terra` in OpenAI and `ctrl+3` to inkling2-code in llama.
 * User starts Shodan with `gpt-6.1-terra` selected and has a conversation.
 * User presses ctrl+3.
@@ -45,7 +40,6 @@
 * Inkling receives the previous conversation without the earlier reasoning.
 
 ### 5. User selects a model while a response is in progress
-
 * User sends a message to a configured model.
 * While the response is in progress, user selects another model with its hotkey and sees the new selection.
 * The original model calls a tool and receives its result.
@@ -54,17 +48,14 @@
 * The selected provider and model receive the new message.
 
 ### 6. User selects an unavailable provider
-
 * User starts Shodan with a provider that is not configured.
 * User sees an error identifying the provider.
 
 ### 7. User selects an unavailable model
-
 * User starts Shodan with a model that is not configured for the selected provider.
 * User sees an error identifying the model.
 
 ### 8. User resumes a session after sending a message to another provider
-
 * User has an existing session whose last message used a model from another provider.
 * User resumes the session.
 * User sees the conversation and the last-used provider and model.

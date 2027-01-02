@@ -1,7 +1,6 @@
 # MCP
 
 ## Requirements
-
 * User can use tools from an MCP server when the selected system prompt enables it.
 * User sees MCP tool calls and their results in the conversation.
 * When a model configured with `image: false` receives an image from an MCP tool, the model and user see a text placeholder instead of the image.
@@ -19,7 +18,6 @@
 ## User scenarios
 
 ### 1. User creates a character blockout from a reference image
-
 1. User starts Blender with the Blender MCP add-on connected.
 2. User asks:
 
@@ -33,7 +31,6 @@
 6. User sees both file paths in the response.
 
 ### 2. User switches to a prompt while its MCP server connects
-
 1. User switches to a prompt that enables Blender.
 2. User immediately sees the selected prompt and an MCP spinner.
 3. User edits the draft while Blender connects.
@@ -47,7 +44,6 @@
 11. User sees the model response and its response time.
 
 ### 3. User reconnects after an MCP connection fails
-
 1. User switches to a prompt that enables Blender.
 2. Blender fails to connect.
 3. User sees the connection error and is offered Tab to reconnect.
@@ -57,7 +53,6 @@
 7. User submits the draft.
 
 ### 4. User reconnects to an MCP server with a prompt hotkey
-
 1. User assigns `ctrl+b` to a prompt that enables Blender.
 2. User selects the prompt, but Blender fails to connect.
 3. User presses Ctrl+B again.
@@ -65,7 +60,6 @@
 5. User submits the draft.
 
 ### 5. User starts with an MCP-enabled prompt
-
 1. User starts the application with a prompt that enables Blender.
 2. User immediately sees the prompt and an MCP spinner.
 3. User edits the draft while Blender connects.
@@ -74,14 +68,12 @@
 6. User submits the draft.
 
 ### 6. User submits a single prompt when an MCP server is unavailable
-
 1. User starts the application in single-prompt mode with a prompt that enables Blender.
 2. Blender fails to connect.
 3. User sees a connection error.
 4. The application exits unsuccessfully without sending the message.
 
 ### 7. User receives an MCP image with an image-disabled model
-
 * User configures a model with `image: false`.
 * User asks the model to use an MCP tool that returns text and an image.
 * The model receives the text and `Image omitted: the selected model does not support image input.`

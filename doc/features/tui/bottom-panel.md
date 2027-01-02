@@ -9,6 +9,7 @@
 * The accumulated session cost is displayed in dollars, rounded to three decimal places.
 
 ## User scenarios
+
 ### 1. User views response time
 * User sends a message and sees an animated spinner and `0s` in the center.
 * After 5 seconds, user sees the spinner and `5s`.

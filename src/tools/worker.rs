@@ -1,9 +1,4 @@
-use std::{
-    any::Any,
-    collections::{BTreeMap, VecDeque},
-    panic::AssertUnwindSafe,
-    path::PathBuf,
-};
+use std::{any::Any, collections::BTreeMap, panic::AssertUnwindSafe, path::PathBuf};
 
 use futures_util::FutureExt;
 use tokio::{
@@ -55,11 +50,7 @@ impl ToolsWorker {
             servers: mcp::Servers::default(),
             connection: JoinSet::new(),
             connection_session: None,
-            turn_id: None,
-            image: true,
-            calls: VecDeque::new(),
-            execution: JoinSet::new(),
-            active_call: None,
+            batch: None,
         };
         let task = tokio::spawn(async move {
             let result = AssertUnwindSafe(run(receiver, state)).catch_unwind().await;
@@ -105,11 +96,14 @@ struct State {
     servers: mcp::Servers,
     connection: JoinSet<Result<mcp::Servers, ApplicationError>>,
     connection_session: Option<String>,
-    turn_id: Option<u64>,
+    batch: Option<Batch>,
+}
+
+struct Batch {
+    turn_id: u64,
     image: bool,
-    calls: VecDeque<ToolCall>,
-    execution: JoinSet<Result<ToolOutput, String>>,
-    active_call: Option<String>,
+    pending: Vec<String>,
+    execution: JoinSet<(String, Result<ToolOutput, String>)>,
 }
 
 async fn run(mut commands: mpsc::UnboundedReceiver<Command>, mut state: State) {
@@ -134,12 +128,11 @@ async fn run(mut commands: mpsc::UnboundedReceiver<Command>, mut state: State) {
                 });
                 state.complete_mcp_connection(result);
             }
-            Some(result) = state.execution.join_next(), if !state.execution.is_empty() => {
+            Some(result) = async {
+                state.batch.as_mut().expect("a batch is active").execution.join_next().await
+            }, if state.batch.is_some() => {
                 match result {
-                    Ok(result) => {
-                        state.complete_tool_call(result);
-                        state.execute_next_tool_call();
-                    }
+                    Ok((call_id, result)) => state.complete_tool_call(call_id, result),
                     Err(error) => state.fail_tool_call(&error),
                 }
             }
@@ -216,33 +209,27 @@ impl State {
     }
 
     fn execute_batch(&mut self, turn_id: u64, image: bool, calls: Vec<ToolCall>) {
-        self.turn_id = Some(turn_id);
-        self.image = image;
-        self.calls = calls.into();
-        self.execute_next_tool_call();
-    }
-
-    fn execute_next_tool_call(&mut self) {
-        let Some(turn_id) = self.turn_id else {
-            return;
+        let mut batch = Batch {
+            turn_id,
+            image,
+            pending: Vec::new(),
+            execution: JoinSet::new(),
         };
-        if self.active_call.is_some() {
-            return;
-        }
-
-        while let Some(call) = self.calls.pop_front() {
-            let ToolCall {
-                id: call_id,
-                name,
-                arguments,
-            } = call;
-            if let Some(tool) = self.servers.select_tool(&name) {
-                self.execution
-                    .spawn(async move { tool.call(&arguments).await });
-            } else if self.builtin_tools.contains(&name) {
-                let working_directory = self.working_directory.clone();
-                let proxy = self.proxy.clone();
-                self.execution.spawn(async move {
+        for ToolCall {
+            id,
+            name,
+            arguments,
+        } in calls
+        {
+            let tool = self.servers.select_tool(&name);
+            let builtin = self.builtin_tools.contains(&name);
+            let working_directory = self.working_directory.clone();
+            let proxy = self.proxy.clone();
+            batch.pending.push(id.clone());
+            batch.execution.spawn(async move {
+                let result = if let Some(tool) = tool {
+                    tool.call(&arguments).await
+                } else if builtin {
                     execute_builtin(
                         &name,
                         &arguments,
@@ -250,33 +237,25 @@ impl State {
                         proxy.as_ref(),
                     )
                     .await
-                });
-            } else {
-                let _ = self
-                    .events
-                    .send(ApplicationEvent::Tool(ToolEvent::ToolResult {
-                        id: turn_id,
-                        call_id,
-                        result: ToolOutput::fail("tool unavailable for selected system prompt"),
-                    }));
-                continue;
-            }
-            self.active_call = Some(call_id);
-            return;
+                } else {
+                    Err("tool unavailable for selected system prompt".to_owned())
+                };
+                (id, result)
+            });
         }
-
-        let _ = self
-            .events
-            .send(ApplicationEvent::Tool(ToolEvent::BatchCompleted {
-                id: turn_id,
-            }));
-        self.turn_id = None;
+        self.batch = Some(batch);
     }
 
-    fn complete_tool_call(&mut self, result: Result<ToolOutput, String>) {
-        let call_id = self.active_call.take().expect("tool call is active");
+    fn complete_tool_call(&mut self, call_id: String, result: Result<ToolOutput, String>) {
+        let batch = self.batch.as_mut().expect("a batch is active");
+        let position = batch
+            .pending
+            .iter()
+            .position(|id| id == &call_id)
+            .expect("the tool call is pending");
+        batch.pending.remove(position);
         let mut result = result.unwrap_or_else(ToolOutput::fail);
-        if !self.image {
+        if !batch.image {
             for item in &mut result.items {
                 if matches!(item, Content::Image(_)) {
                     *item = Content::Text(
@@ -289,37 +268,51 @@ impl State {
         let _ = self
             .events
             .send(ApplicationEvent::Tool(ToolEvent::ToolResult {
-                id: self.turn_id.expect("a tool call has an active turn"),
+                id: batch.turn_id,
                 call_id,
                 result,
             }));
+        if batch.execution.is_empty() {
+            let batch = self.batch.take().expect("a batch is active");
+            let _ = self
+                .events
+                .send(ApplicationEvent::Tool(ToolEvent::BatchCompleted {
+                    id: batch.turn_id,
+                }));
+        }
     }
 
     fn fail_tool_call(&mut self, error: &tokio::task::JoinError) {
-        self.active_call.take().expect("tool call is active");
+        self.batch = None;
         let error = ApplicationError::Tool(format!("Tool execution task failed: {error}"));
         let _ = self
             .events
             .send(ApplicationEvent::Tool(ToolEvent::Failed(error)));
-        self.turn_id = None;
-        self.calls.clear();
     }
 
     fn interrupt_tool_calls(&mut self) {
-        let Some(turn_id) = self.turn_id.take() else {
+        while let Some(result) = self
+            .batch
+            .as_mut()
+            .and_then(|batch| batch.execution.try_join_next())
+        {
+            match result {
+                Ok((call_id, result)) => self.complete_tool_call(call_id, result),
+                Err(error) => {
+                    self.fail_tool_call(&error);
+                    return;
+                }
+            }
+        }
+        let Some(batch) = self.batch.take() else {
             return;
         };
-        self.execution = JoinSet::new();
-        let interrupted = self
-            .active_call
-            .take()
-            .into_iter()
-            .chain(self.calls.drain(..).map(|call| call.id));
-        for call_id in interrupted {
+        drop(batch.execution);
+        for call_id in batch.pending {
             let _ = self
                 .events
                 .send(ApplicationEvent::Tool(ToolEvent::ToolResult {
-                    id: turn_id,
+                    id: batch.turn_id,
                     call_id,
                     result: ToolOutput::fail(
                         "The tool call was interrupted. Side effects are unknown.",
@@ -329,7 +322,7 @@ impl State {
         let _ = self
             .events
             .send(ApplicationEvent::Tool(ToolEvent::BatchCompleted {
-                id: turn_id,
+                id: batch.turn_id,
             }));
     }
 }

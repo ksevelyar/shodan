@@ -113,7 +113,6 @@ Complete responses, partial responses, and HTTP errors share one request-order s
 ```
 
 ## Replay MCP interactions
-
 ```rust
 let transcript = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
     .join("tests/features/fixtures/openai/akira_blockout/mcp-blender.jsonl");

@@ -1,7 +1,6 @@
 # Text rendering
 
 ## Requirements
-
 * User and model messages display Markdown highlighting.
 * Headings appear in bold and retain their heading markers.
 * Bold text appears in bold without its delimiters.
@@ -18,7 +17,6 @@
 ## User scenarios
 
 ### 1. User reads Markdown in a message
-
 * User sends a message containing a heading, bold text, italic text, inline code, a link, a list, and a blockquote.
 * User sees the heading in bold with its marker.
 * User sees bold text in bold without its delimiters.
@@ -28,29 +26,24 @@
 * User sees the list and blockquote markers.
 
 ### 2. User reads Markdown in a model response
-
 * User asks for a response containing Markdown.
 * Model streams the response.
 * User sees its Markdown highlighted as it appears.
 
 ### 3. User reads a code block
-
 * User receives a fenced code block.
 * User sees the code without its fences or language label.
 * User sees the code highlighted for that language.
 
 ### 4. User reads a diff in a model response
-
 * User receives a fenced diff containing added and removed lines.
 * User sees added lines with green markers on dark green backgrounds and removed lines with red markers on dark red backgrounds.
 
 ### 5. User reads Elixir and TypeScript code
-
 * User receives Elixir and TypeScript code blocks in a model response.
 * User sees both code blocks highlighted for their languages.
 
 ### 6. User toggles raw model responses
-
 * User receives a model response containing a fenced code block and a table.
 * User sees the code without fences and the rendered table.
 * User presses Ctrl+R.
@@ -59,6 +52,5 @@
 * User sees the rendered response.
 
 ### 7. User copies highlighted text
-
 * User selects highlighted conversation text and copies it.
 * User pastes the displayed text.

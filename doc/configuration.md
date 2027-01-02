@@ -1,5 +1,4 @@
 # Configuration
-
 Shodan reads `~/.shodan/settings.json` and creates a default configuration on first startup. Use `--state <path>` to select a different state directory. Existing settings are preserved.
 
 See this [example configuration](https://github.com/ksevelyar/idempotent-desktop/tree/main/users/shared/shodan) for settings, system prompts, and a handoff request.
@@ -62,7 +61,6 @@ Set a model's `image` to `false` to replace images returned by tools with a text
 Model and system-prompt hotkeys consist of `alt` or `ctrl` and one lowercase ASCII letter or digit, such as `alt+b` or `ctrl+1`. Hotkeys must be unique across models and prompts and cannot conflict with Shodan controls. Terminals and multiplexers may intercept hotkeys.
 
 ### OpenAI
-
 Run `shdn login openai` to sign in with a ChatGPT subscription. The first login adds OpenAI to the configuration if needed, without changing the default provider. Subsequent logins preserve the existing provider configuration. Credentials are stored in `~/.shodan/openai/authentication.json`.
 
 ### llama.cpp

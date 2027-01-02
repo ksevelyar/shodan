@@ -1,5 +1,4 @@
 # Command line
-
 ```text
 shdn [OPTIONS]
 shdn login openai [OPTIONS]
@@ -8,7 +7,6 @@ shdn login openai [OPTIONS]
 Without a command or `--prompt`, Shodan starts an interactive session.
 
 ## Options
-
 * `-h`, `--help`: Print usage, available options, and hotkeys, then exit.
 * `-v`, `--version`: Print the Shodan version, then exit.
 * `--state <path>`: Store settings, credentials, prompts, sessions, and recordings in this directory. Defaults to `~/.shodan`.
@@ -23,5 +21,4 @@ Without a command or `--prompt`, Shodan starts an interactive session.
 * `--record`: Record provider requests and responses and MCP interactions.
 
 ## Commands
-
 * `login openai`: Start OpenAI authentication. This command cannot be combined with `--prompt`.

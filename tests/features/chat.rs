@@ -2,12 +2,19 @@ use crate::features::support::{build_app_snapshot, build_test_app};
 use std::time::Duration;
 
 use super::support::{
-    ASTEROIDS_PLAN_PROMPT, RecordedProvider, assert_received_messages, read_bottom_line,
-    read_history, read_screen, receive_request, receive_request_or_error,
-    wait_for_response_disconnect,
+    ASTEROIDS_PLAN_PROMPT, RecordedProvider, assert_received_messages, get_tool_output,
+    read_bottom_line, read_history, read_screen, receive_request, receive_request_or_error,
+    send_response, wait_for_response_disconnect, wait_for_tool_process_death,
+    wait_for_tool_process_start,
 };
 use crossterm::event::{KeyCode, MouseButton, MouseEventKind};
 use ratatui::style::{Color, Modifier};
+
+const CONCURRENT_TOOLS_RESPONSE: &str =
+    include_str!("fixtures/llama/benchmark_tool_batch/0001.response.txt");
+const CONCURRENT_TOOLS_FOLLOWUP: &str =
+    include_str!("fixtures/llama/benchmark_tool_batch/0002.response.txt");
+static CONCURRENT_COMMANDS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[tokio::test]
 async fn user_copies_selected_text_with_configured_clipboard_command() {
@@ -1315,6 +1322,203 @@ async fn user_starts_session_and_scrolls_through_long_response() {
         .wait_for_screen(|screen| {
             read_screen(screen).contains("restart the game.")
                 && read_bottom_line(screen).contains('⌛')
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn user_runs_concurrent_tools() {
+    let _commands = CONCURRENT_COMMANDS.lock().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(CONCURRENT_TOOLS_RESPONSE)
+        .with_response(CONCURRENT_TOOLS_FOLLOWUP)
+        .start_paused()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_llama(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--tools", "bash,read,grep"])
+        .with_terminal_size(200, 50)
+        .run();
+    application.send_message("Run both commands, read notes.txt, and search it for Notes.");
+    let mut request = receive_request(&mut requests).await;
+    send_response(&mut request).await;
+    wait_for_tool_process_start("sleep 2; printf first-marker").await;
+    wait_for_tool_process_start("sleep 3; printf second-marker").await;
+    wait_for_tool_process_start("sleep 2; printf first-marker").await;
+    let mut request = receive_request(&mut requests).await;
+    let input = request.body["input"]
+        .as_array()
+        .expect("the request contains the conversation");
+    assert_eq!(
+        input
+            .iter()
+            .filter(|item| item["type"] == "function_call_output")
+            .count(),
+        4
+    );
+    assert_eq!(get_tool_output(&request, "read"), "Notes\n");
+    assert_eq!(get_tool_output(&request, "grep"), "notes.txt:1:Notes");
+    for (command, output) in [
+        ("sleep 2; printf first-marker", "first-marker"),
+        ("sleep 3; printf second-marker", "second-marker"),
+    ] {
+        let call = input
+            .iter()
+            .find(|item| {
+                item["type"] == "function_call"
+                    && item["name"] == "bash"
+                    && item["arguments"]
+                        .as_str()
+                        .is_some_and(|arguments| arguments.contains(command))
+            })
+            .expect("the model requested the command");
+        assert!(
+            input
+                .iter()
+                .any(|item| item["type"] == "function_call_output"
+                    && item["call_id"] == call["call_id"]
+                    && item["output"] == output)
+        );
+    }
+    application
+        .wait_for_screen(|screen| {
+            let history = read_history(screen);
+            history.contains("project/notes.txt 1-1")
+                && history.contains("notes.txt:1:Notes")
+                && history.matches("first-marker").count() == 2
+                && history.matches("second-marker").count() == 2
+        })
+        .await;
+    send_response(&mut request).await;
+    application
+        .wait_for_screen(|screen| {
+            read_history(screen).contains("All four tool calls completed successfully.")
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn user_interrupts_concurrent_tools() {
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(include_str!(
+            "fixtures/llama/interrupt_concurrent_tools/0001.response.txt"
+        ))
+        .with_response(include_str!(
+            "fixtures/llama/watch_model_thinking/0001.response.txt"
+        ))
+        .start_paused()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_llama(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--tools", "bash,read,grep"])
+        .with_terminal_size(200, 50)
+        .run();
+    application.send_message("Run both commands, read notes.txt, and search it for Notes.");
+    let mut request = receive_request(&mut requests).await;
+    send_response(&mut request).await;
+    wait_for_tool_process_start("sleep 10; printf first-marker").await;
+    wait_for_tool_process_start("sleep 12; printf second-marker").await;
+    application
+        .wait_for_screen(|screen| {
+            let history = read_history(screen);
+            history.contains("notes.txt:1:Notes") && history.contains("project/notes.txt 1-1")
+        })
+        .await;
+    application.press_key(KeyCode::Esc);
+    let interruption = "The tool call was interrupted. Side effects are unknown.";
+    application
+        .wait_for_screen(|screen| {
+            let history = read_history(screen);
+            history.contains("project/notes.txt 1-1") && history.matches(interruption).count() == 2
+        })
+        .await;
+    wait_for_tool_process_death("sleep 10; printf first-marker").await;
+    wait_for_tool_process_death("sleep 12; printf second-marker").await;
+    application.send_message("Say hello.");
+    let mut request = receive_request(&mut requests).await;
+    let input = request.body["input"]
+        .as_array()
+        .expect("the request contains the conversation");
+    assert_eq!(get_tool_output(&request, "read"), "Notes\n");
+    assert_eq!(get_tool_output(&request, "grep"), "notes.txt:1:Notes");
+    let calls = input
+        .iter()
+        .filter(|item| item["type"] == "function_call" && item["name"] == "bash")
+        .collect::<Vec<_>>();
+    assert_eq!(calls.len(), 2);
+    for call in calls {
+        assert!(
+            input
+                .iter()
+                .any(|item| item["type"] == "function_call_output"
+                    && item["call_id"] == call["call_id"]
+                    && item["output"] == format!("Error: {interruption}"))
+        );
+    }
+    send_response(&mut request).await;
+    application
+        .wait_for_screen(|screen| read_history(screen).contains("Hello! How can I help you today?"))
+        .await;
+}
+
+#[tokio::test]
+async fn user_receives_concurrent_results_when_tool_fails() {
+    let _commands = CONCURRENT_COMMANDS.lock().await;
+    let (address, mut requests) = RecordedProvider::build_llama()
+        .with_response(CONCURRENT_TOOLS_RESPONSE)
+        .with_response(CONCURRENT_TOOLS_FOLLOWUP)
+        .start_paused()
+        .await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_llama(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    let mut application = build_test_app(home.path())
+        .with_arguments(&["--tools", "bash,read"])
+        .with_terminal_size(200, 50)
+        .run();
+    application.send_message("Run both commands, read notes.txt, and search it for Notes.");
+    let mut request = receive_request(&mut requests).await;
+    send_response(&mut request).await;
+    let request = receive_request(&mut requests).await;
+    let input = request.body["input"]
+        .as_array()
+        .expect("the request contains the conversation");
+    assert_eq!(
+        input
+            .iter()
+            .filter(|item| item["type"] == "function_call_output")
+            .count(),
+        4
+    );
+    assert_eq!(get_tool_output(&request, "read"), "Notes\n");
+    assert_eq!(
+        get_tool_output(&request, "grep"),
+        "Error: tool unavailable for selected system prompt"
+    );
+    for output in ["first-marker", "second-marker"] {
+        assert!(
+            input
+                .iter()
+                .any(|item| item["type"] == "function_call_output" && item["output"] == output)
+        );
+    }
+    application
+        .wait_for_screen(|screen| {
+            let history = read_history(screen);
+            history.contains("project/notes.txt 1-1")
+                && history.contains("tool unavailable for selected system prompt")
+                && history.matches("first-marker").count() == 2
+                && history.matches("second-marker").count() == 2
         })
         .await;
 }

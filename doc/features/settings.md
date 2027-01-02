@@ -1,7 +1,6 @@
 # Settings
 
 ## Requirements
-
 * Shodan creates `~/.shodan` on startup when needed.
 * Shodan creates `~/.shodan/settings.json` when it does not exist.
 * Shodan preserves existing settings.
@@ -16,61 +15,51 @@
 ## User scenarios
 
 ### 1. User starts Shodan for the first time
-
 * User has no `~/.shodan` directory.
 * User starts Shodan with inkling2-code available on the llama router.
 * Shodan creates `~/.shodan/settings.json` with llama as the default provider and inkling2-code as its default and only model.
 * User sees `llama inkling2-code low` in the status panel.
 
 ### 2. User starts with an existing Shodan directory
-
 * User has a `~/.shodan` directory without `settings.json`.
 * User starts Shodan with inkling2-code available on the llama router.
 * Shodan creates the default provider configuration and selects inkling2-code.
 
 ### 3. User starts with existing settings
-
 * User has an existing `~/.shodan/settings.json`.
 * User starts Shodan.
 * Shodan preserves the settings file.
 
 ### 4. User starts with invalid configuration
-
 * User starts Shodan with an invalid `~/.shodan/settings.json`.
 * User sees an error identifying the configuration file.
 
 ### 5. User starts with an invalid model hotkey
-
 * User configures a model with hotkey `ctrl+10`.
 * User starts Shodan.
 * User sees an error identifying the model and invalid hotkey.
 
 ### 6. User starts with a duplicated model hotkey
-
 * User assigns `ctrl+1` to an OpenAI model and a llama model.
 * User starts Shodan.
 * User sees an error identifying the hotkey and both models.
 
 ### 7. User starts with an existing provider configuration
-
 * User has configured OpenAI as the default provider and removed llama from `~/.shodan/settings.json`.
 * User starts Shodan.
 * Shodan uses the configured OpenAI default model and preserves the provider configuration.
 
 ### 8. User chats with Inkling at its configured thinking level
-
 * User starts Shodan with inkling2-code configured at thinking level `low`.
 * User sends a message.
 * The model receives the request with thinking level `low` and responds.
 
 ### 9. User starts with a hotkey assigned to a model and a prompt
-
 * User assigns `alt+b` to a model and a system prompt.
 * User starts Shodan.
 * User sees an error identifying the hotkey, model, and prompt.
 
 ### 10. User assigns a hotkey reserved for exit
-
 * User assigns `ctrl+c` to a model.
 * User starts Shodan.
 * User sees an error explaining that Ctrl+C is reserved for exit.

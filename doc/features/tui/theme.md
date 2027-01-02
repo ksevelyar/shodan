@@ -24,6 +24,7 @@
 * Identifiers use `#C16FB4`.
 
 ## User scenarios
+
 ### 1. User views the interface
 * User opens Shodan and sees grey text on both grey panels and light text on the dark conversation background.
 * User sends a message and sees yellow text on the conversation background.

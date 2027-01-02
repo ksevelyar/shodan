@@ -1,13 +1,11 @@
 # MCP recording
 
 ## Requirements
-
 * User can record MCP interactions with `--record` and is informed when recording fails.
 
 ## User scenarios
 
 ### 1. User records MCP interactions
-
 1. User starts Blender with the Blender MCP add-on connected.
 2. User starts Shodan with `--record` and asks:
 
