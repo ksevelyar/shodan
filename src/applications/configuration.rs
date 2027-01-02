@@ -11,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use self::system_prompts::PromptDefinitions;
+use self::system_prompts::SystemPrompt;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -253,7 +253,7 @@ fn validate_tool_selections(
 
 fn build_hotkeys(
     settings: &Settings,
-    prompt_hotkeys: &[(Hotkey, String)],
+    prompts: &[SystemPrompt],
 ) -> Result<Hotkeys, ApplicationError> {
     let mut hotkeys = Hotkeys::default();
     for (provider, models) in [
@@ -312,23 +312,22 @@ fn build_hotkeys(
             }
         }
     }
-    for (hotkey, name) in prompt_hotkeys {
-        hotkeys.insert(
-            *hotkey,
-            ApplicationAction::SelectPrompt {
-                name: name.to_owned(),
-            },
-        )?;
+    for prompt in prompts {
+        if let Some(hotkey) = prompt.hotkey {
+            hotkeys.insert(
+                hotkey,
+                ApplicationAction::SelectPrompt {
+                    name: prompt.name.clone(),
+                },
+            )?;
+        }
     }
     Ok(hotkeys)
 }
 
-fn validate_prompt(
-    name: Option<&str>,
-    prompts: &PromptDefinitions,
-) -> Result<(), ApplicationError> {
+fn validate_prompt(name: Option<&str>, prompts: &[SystemPrompt]) -> Result<(), ApplicationError> {
     if let Some(name) = name
-        && prompts.get(name).is_none()
+        && prompts.iter().all(|prompt| prompt.name != name)
     {
         return Err(ApplicationError::Configuration(format!(
             "Unknown system prompt: {name}"
@@ -384,10 +383,13 @@ pub fn load_application_settings(arguments: Arguments) -> Result<LoadedSettings,
         ApplicationError::Configuration(format!("Failed to load configuration: {error}"))
     })?;
     validate_tool_selections(&arguments, &settings)?;
-    let (mut system_prompts, prompt_hotkeys) =
-        system_prompts::load(&state_directory, &settings.mcp)?;
-    system_prompts.override_selections(arguments.tools.as_deref(), arguments.mcp.as_deref());
-    let hotkeys = build_hotkeys(&settings, &prompt_hotkeys)?;
+    let mut system_prompts = system_prompts::load(&state_directory, &settings.mcp)?;
+    system_prompts::override_selections(
+        &mut system_prompts,
+        arguments.tools.as_deref(),
+        arguments.mcp.as_deref(),
+    );
+    let hotkeys = build_hotkeys(&settings, &system_prompts)?;
     validate_prompt(arguments.system_prompt.as_deref(), &system_prompts)?;
     let selected_session = arguments
         .session_number
@@ -427,31 +429,35 @@ pub fn load_application_settings(arguments: Arguments) -> Result<LoadedSettings,
         .as_ref()
         .and_then(|proxy| proxy.get_for_provider(selection.kind.get_name()))
         .cloned();
-    let mut builder = crate::agent::AgentBuilder::new(selection.kind, initial_model)
-        .with_persistent_sessions(&state_directory)
-        .with_working_directory(&working_directory);
-    builder.provider.state_directory = Some(state_directory);
     let prompt_name = selected_session
         .as_ref()
         .map(crate::sessions::SelectedSession::get_prompt_name)
         .or(arguments.system_prompt.as_deref());
     let prompt = prompt_name
-        .and_then(|name| system_prompts.get(name))
+        .and_then(|name| system_prompts.iter().find(|prompt| prompt.name == name))
         .unwrap_or_else(|| {
             if selected_session.is_some() {
-                system_prompts.get_blank()
+                system_prompts::get_blank(&system_prompts)
             } else {
-                system_prompts.get_default()
+                system_prompts::get_default(&system_prompts)
             }
         });
-    builder.prompt = prompt.resolve(&working_directory);
-    builder.provider.models = selection.models;
-    builder.provider.proxy = proxy;
-    builder.other_providers = other_providers;
-    builder.record = arguments.record;
-    builder.selected_session = selected_session;
-    builder.mcp_servers = settings.mcp;
-    builder.webpage_proxy = settings.proxy.and_then(ProxySettings::get_for_fetch);
+    let mut builder = crate::agent::AgentBuilder::new(selection.kind, initial_model)
+        .with_persistent_sessions(&state_directory)
+        .with_provider_state_directory(&state_directory)
+        .with_working_directory(&working_directory)
+        .with_prompt(prompt.resolve(&working_directory))
+        .with_provider_models(selection.models)
+        .with_other_providers(other_providers)
+        .with_recording(arguments.record)
+        .with_selected_session(selected_session)
+        .with_mcp_servers(settings.mcp);
+    if let Some(proxy) = proxy {
+        builder = builder.with_provider_proxy(proxy);
+    }
+    if let Some(proxy) = settings.proxy.and_then(ProxySettings::get_for_fetch) {
+        builder = builder.with_webpage_proxy(proxy);
+    }
     Ok(LoadedSettings {
         mode,
         login: arguments.login,

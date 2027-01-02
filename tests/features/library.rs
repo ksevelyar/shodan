@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use shdn::agent::{
-    AgentBuilder, Command, Message, Model, Prompt, ProviderSelection, TurnOutcome, Update,
+    AgentBuilder, McpServer, Message, Model, Prompt, ProviderSelection, SubmitError,
 };
 use tokio::time::timeout;
 
@@ -27,7 +27,7 @@ async fn developer_selects_unknown_tool() {
         tools: vec!["unknown".to_owned()],
         ..Prompt::default()
     })
-    .build()
+    .spawn()
     .await;
 
     assert!(
@@ -43,7 +43,7 @@ async fn developer_tags_images_in_independent_conversations() {
         .with_response(recording)
         .start()
         .await;
-    let (agent, input, mut updates) = AgentBuilder::new(
+    let mut agent = AgentBuilder::new(
         ProviderSelection::Llama { address },
         Model {
             name: "muse-glimmer-tagger".to_owned(),
@@ -51,10 +51,9 @@ async fn developer_tags_images_in_independent_conversations() {
             image: true,
         },
     )
-    .build()
+    .spawn()
     .await
-    .expect("the agent can be built");
-    let task = tokio::spawn(agent.run());
+    .expect("the agent can be spawned");
     let image = include_bytes!("fixtures/assets/akira.png");
     let prompt = "For each tag, return true only if the feature is visibly present. Return only a JSON object with boolean values for exactly these keys: \"building\", \"motorcycle\".";
     let encoded = base64::engine::general_purpose::STANDARD.encode(image);
@@ -68,75 +67,45 @@ async fn developer_tags_images_in_independent_conversations() {
     let mut identities = Vec::new();
     for turn in 0..2 {
         if turn == 1 {
-            input
-                .send(Command::StartSession {
-                    prompt: Prompt::default(),
-                })
-                .expect("the agent starts a conversation");
-            timeout(Duration::from_secs(5), async {
-                loop {
-                    match updates.recv().await.expect("the agent continues running") {
-                        Update::SessionRequestFinished => break,
-                        Update::Fatal(error) | Update::CommandRejected(error) => {
-                            panic!("the agent failed: {error}")
-                        }
-                        _ => {}
-                    }
-                }
-            })
-            .await
-            .expect("the new conversation starts");
+            agent
+                .start_session(Prompt::default())
+                .await
+                .expect("a new session starts");
         }
-        input
-            .send(Command::Submit(vec![
+        let response = agent
+            .submit(vec![
                 Message::Text(prompt.to_owned()),
                 Message::Image(image.to_vec()),
-            ]))
-            .expect("the agent receives the messages");
+            ])
+            .await
+            .expect("the turn completes");
         let request = receive_request(&mut provider).await;
         assert_eq!(request.body["instructions"], "");
         assert_eq!(request.body["input"], expected_input);
         identities.push(request.headers["session_id"].clone());
-        let response = timeout(Duration::from_secs(5), async {
-            loop {
-                match updates.recv().await.expect("the agent continues running") {
-                    Update::TurnFinished(TurnOutcome::Completed { response, .. }) => {
-                        break response;
-                    }
-                    Update::TurnFinished(TurnOutcome::Failed { error, .. })
-                    | Update::Fatal(error)
-                    | Update::CommandRejected(error) => panic!("the agent failed: {error}"),
-                    _ => {}
-                }
-            }
-        })
-        .await
-        .expect("the agent completes the turn");
         let tags: serde_json::Value =
-            serde_json::from_str(&response).expect("the response contains JSON");
+            serde_json::from_str(&response.0).expect("the response contains JSON");
         assert_eq!(
             tags,
             serde_json::json!({"building": false, "motorcycle": true})
         );
     }
     assert_ne!(identities[0], identities[1]);
-    input
-        .send(Command::Shutdown)
-        .expect("the agent receives shutdown");
-    task.await
-        .expect("the agent task completes")
+    agent
+        .shutdown()
+        .await
         .expect("the agent exits successfully");
 }
 
 #[tokio::test]
-async fn developer_submits_while_turn_is_active() {
+async fn developer_cancels_submission_and_starts_another() {
+    let recording = include_str!("fixtures/llama/tag_akira/0001.response.txt");
     let (address, mut provider) = RecordedProvider::build_llama()
-        .with_response(include_str!(
-            "fixtures/llama/watch_model_thinking/0001.response.txt"
-        ))
+        .with_response(recording)
+        .with_response(recording)
         .start_paused()
         .await;
-    let (agent, input, mut updates) = AgentBuilder::new(
+    let mut agent = AgentBuilder::new(
         ProviderSelection::Llama { address },
         Model {
             name: "model".to_owned(),
@@ -144,46 +113,62 @@ async fn developer_submits_while_turn_is_active() {
             image: true,
         },
     )
-    .build()
+    .spawn()
     .await
-    .expect("the agent can be built");
-    let task = tokio::spawn(agent.run());
-    input
-        .send(Command::Submit(vec![Message::Text("First".to_owned())]))
-        .expect("the agent receives the first submission");
-    let mut request = receive_request(&mut provider).await;
-    input
-        .send(Command::Submit(vec![Message::Text("Second".to_owned())]))
-        .expect("the agent receives the second submission");
-    let error = timeout(Duration::from_secs(5), async {
-        loop {
-            match updates.recv().await.expect("the agent continues running") {
-                Update::CommandRejected(error) => break error,
-                Update::Fatal(error) => panic!("the agent failed: {error}"),
-                _ => {}
-            }
+    .expect("the agent can be spawned");
+    let mut first = Box::pin(agent.submit(vec![Message::Text("First".to_owned())]));
+    let _first_request = tokio::select! {
+        request = receive_request(&mut provider) => request,
+        _ = &mut first => panic!("the first response is paused"),
+    };
+    drop(first);
+    let mut second = Box::pin(agent.submit(vec![Message::Text("Second".to_owned())]));
+    let mut request = timeout(Duration::from_secs(5), async {
+        tokio::select! {
+            request = receive_request(&mut provider) => request,
+            result = &mut second => panic!("the second response is paused: {}", result.expect_err("the second turn did not complete")),
         }
-    })
-    .await
-    .expect("the agent rejects the second submission");
-    assert!(error.to_string().contains("turn is already in progress"));
+    }).await.expect("the second request is sent");
     send_response(&mut request).await;
-    timeout(Duration::from_secs(5), async {
-        loop {
-            match updates.recv().await.expect("the agent continues running") {
-                Update::TurnFinished(TurnOutcome::Completed { .. }) => break,
-                Update::Fatal(error) => panic!("the agent failed: {error}"),
-                _ => {}
-            }
-        }
-    })
+    timeout(Duration::from_secs(5), &mut second)
+        .await
+        .expect("the second turn completes")
+        .expect("the second turn succeeds");
+    drop(second);
+    agent
+        .shutdown()
+        .await
+        .expect("the agent exits successfully");
+}
+
+#[tokio::test]
+async fn developer_continues_after_rejected_submission() {
+    let (address, _provider) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/tag_akira/0001.response.txt"))
+        .start()
+        .await;
+    let mut agent = AgentBuilder::new(
+        ProviderSelection::Llama { address },
+        Model {
+            name: "model".to_owned(),
+            thinking_level: None,
+            image: true,
+        },
+    )
+    .spawn()
     .await
-    .expect("the first turn completes");
-    input
-        .send(Command::Shutdown)
-        .expect("the agent receives shutdown");
-    task.await
-        .expect("the agent task completes")
+    .expect("the agent can be spawned");
+    assert!(matches!(
+        agent.submit(vec![]).await,
+        Err(SubmitError::Turn { .. })
+    ));
+    agent
+        .submit(vec![Message::Text("Hello".to_owned())])
+        .await
+        .expect("the next submission completes");
+    agent
+        .shutdown()
+        .await
         .expect("the agent exits successfully");
 }
 
@@ -199,7 +184,7 @@ async fn user_resumes_session_containing_image() {
         .build_llama(&address)
         .write()
         .expect("the application snapshot can be written");
-    let (agent, input, mut updates) = AgentBuilder::new(
+    let mut agent = AgentBuilder::new(
         ProviderSelection::Llama { address },
         Model {
             name: "inkling2-code".to_owned(),
@@ -209,38 +194,22 @@ async fn user_resumes_session_containing_image() {
     )
     .with_persistent_sessions(home.path().join(".shodan"))
     .with_working_directory(".")
-    .build()
+    .spawn()
     .await
-    .expect("the agent can be built");
-    let task = tokio::spawn(agent.run());
+    .expect("the agent can be spawned");
     let image = include_bytes!("fixtures/assets/akira.png");
-    input
-        .send(Command::Submit(vec![
+    agent
+        .submit(vec![
             Message::Text("Describe this image".to_owned()),
             Message::Image(image.to_vec()),
-        ]))
-        .expect("the agent receives the image");
+        ])
+        .await
+        .expect("the first turn completes");
     receive_request(&mut provider).await;
-    timeout(Duration::from_secs(5), async {
-        loop {
-            match updates.recv().await.expect("the agent continues running") {
-                Update::TurnFinished(TurnOutcome::Completed { .. }) => break,
-                Update::Fatal(error) | Update::CommandRejected(error) => {
-                    panic!("the agent failed: {error}")
-                }
-                _ => {}
-            }
-        }
-    })
-    .await
-    .expect("the first turn completes");
-    input
-        .send(Command::Shutdown)
-        .expect("the agent receives shutdown");
-    task.await
-        .expect("the agent task completes")
+    agent
+        .shutdown()
+        .await
         .expect("the agent exits successfully");
-
     let mut application = build_test_app(home.path())
         .with_arguments(&["--session", "0"])
         .run();
@@ -265,4 +234,99 @@ async fn user_resumes_session_containing_image() {
         image
     );
     application.stop().await;
+}
+
+#[tokio::test]
+async fn developer_uses_mcp_server() {
+    let (address, mut provider) = RecordedProvider::build_llama()
+        .with_response(include_str!("fixtures/llama/tag_akira/0001.response.txt"))
+        .start()
+        .await;
+    let home = tempfile::tempdir().expect("the working directory can be created");
+    let server = super::support::MockedMcp::new(std::path::Path::new(
+        super::support::BLENDER_TOOLS_TRANSCRIPT,
+    ));
+    let mut agent = AgentBuilder::new(
+        ProviderSelection::Llama { address },
+        Model {
+            name: "model".to_owned(),
+            thinking_level: None,
+            image: true,
+        },
+    )
+    .with_working_directory(home.path())
+    .with_mcp_servers(std::collections::BTreeMap::from([(
+        "blender".to_owned(),
+        McpServer {
+            command: server.command(),
+        },
+    )]))
+    .with_prompt(Prompt {
+        mcp_servers: vec!["blender".to_owned()],
+        ..Prompt::default()
+    })
+    .spawn()
+    .await
+    .expect("the agent can be spawned");
+    timeout(
+        Duration::from_secs(10),
+        agent.submit(vec![Message::Text("Hello".to_owned())]),
+    )
+    .await
+    .expect("the server connects")
+    .expect("the turn completes");
+    let request = receive_request(&mut provider).await;
+    assert!(
+        request.body["tools"]
+            .as_array()
+            .expect("the tools are sent")
+            .iter()
+            .any(|tool| tool["name"] == "blender_execute_blender_code")
+    );
+    agent
+        .shutdown()
+        .await
+        .expect("the agent exits successfully");
+}
+
+#[tokio::test]
+async fn developer_sees_mcp_server_error() {
+    let (address, mut provider) = RecordedProvider::build_llama().start().await;
+    let home = tempfile::tempdir().expect("the working directory can be created");
+    let mut agent = AgentBuilder::new(
+        ProviderSelection::Llama { address },
+        Model {
+            name: "model".to_owned(),
+            thinking_level: None,
+            image: true,
+        },
+    )
+    .with_working_directory(home.path())
+    .with_mcp_servers(std::collections::BTreeMap::from([(
+        "missing".to_owned(),
+        McpServer {
+            command: vec!["/nonexistent/mcp-server".to_owned()],
+        },
+    )]))
+    .with_prompt(Prompt {
+        mcp_servers: vec!["missing".to_owned()],
+        ..Prompt::default()
+    })
+    .spawn()
+    .await
+    .expect("the agent can be spawned");
+    let error = timeout(
+        Duration::from_secs(10),
+        agent.submit(vec![Message::Text("Hello".to_owned())]),
+    )
+    .await
+    .expect("the connection fails")
+    .expect_err("the submission is rejected");
+    assert!(matches!(&error, SubmitError::Turn { .. }));
+    assert!(error.to_string().contains("missing"));
+    assert!(provider.try_recv().is_err());
+    agent
+        .shutdown()
+        .await
+        .expect("the agent exits successfully");
 }

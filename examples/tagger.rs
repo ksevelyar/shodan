@@ -1,6 +1,6 @@
-use std::{error::Error, io};
+use std::error::Error;
 
-use shdn::agent::{AgentBuilder, Command, Message, Model, ProviderSelection, TurnOutcome, Update};
+use shdn::agent::{AgentBuilder, Message, Model, ProviderSelection};
 
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -11,13 +11,12 @@ struct Tags {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
-    let address =
-        std::env::var("TAGGER_URL").unwrap_or_else(|_| "http://127.0.0.1:8080".to_owned());
+    let address = std::env::var("LLAMA_URL").unwrap_or_else(|_| "http://127.0.0.1:8080".to_owned());
     let image = std::fs::read(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/tests/features/fixtures/assets/akira.png"
     ))?;
-    let (agent, input, mut updates) = AgentBuilder::new(
+    let mut agent = AgentBuilder::new(
         ProviderSelection::Llama { address },
         Model {
             name: "muse-glimmer-tagger".to_owned(),
@@ -25,43 +24,20 @@ async fn main() -> Result<(), Box<dyn Error>> {
             image: true,
         },
     )
-    .build()
+    .spawn()
     .await?;
-    let task = tokio::spawn(agent.run());
-    let response: Result<String, Box<dyn Error>> = async {
-        input.send(Command::Submit(vec![
+    let response = agent
+        .submit(vec![
             Message::Text(
                 "For each tag, return true only if the feature is visibly present. Return only a JSON object with boolean values for exactly these keys: \"building\", \"motorcycle\"."
                     .to_owned(),
             ),
             Message::Image(image),
-        ]))?;
-        loop {
-            match updates.recv().await {
-                Some(Update::TurnFinished(TurnOutcome::Completed { response, .. })) => {
-                    break Ok(response);
-                }
-                Some(
-                    Update::TurnFinished(TurnOutcome::Failed { error, .. })
-                    | Update::CommandRejected(error)
-                    | Update::Fatal(error),
-                ) => {
-                    break Err(error.into());
-                }
-                Some(Update::TurnFinished(TurnOutcome::Aborted)) => {
-                    break Err(io::Error::other("the turn was aborted").into());
-                }
-                None => break Err(io::Error::other("the agent stopped before completing the turn").into()),
-                _ => {}
-            }
-        }
-    }
-    .await;
-    let _ = input.send(Command::Shutdown);
-    let agent_result = task.await?;
-    let response = response?;
-    agent_result?;
-    let tags: Tags = serde_json::from_str(&response)?;
+        ])
+        .await;
+    let shutdown = agent.shutdown().await;
+    let tags: Tags = serde_json::from_str(&response?.0)?;
+    shutdown?;
     println!("building: {}", tags.building);
     println!("motorcycle: {}", tags.motorcycle);
     Ok(())

@@ -6,63 +6,53 @@ use super::{Hotkey, McpServer};
 use crate::{agent::ApplicationError, tools};
 
 #[derive(Clone)]
-pub(crate) struct PromptDefinition {
+pub(crate) struct SystemPrompt {
     pub name: String,
     pub instructions: String,
     pub tools: Vec<String>,
     pub mcp_servers: Vec<String>,
     pub(crate) default: bool,
+    pub(crate) hotkey: Option<Hotkey>,
 }
 
-pub(crate) struct PromptDefinitions {
-    pub(crate) prompts: Vec<PromptDefinition>,
+pub(crate) fn build_blank() -> SystemPrompt {
+    SystemPrompt {
+        name: "blank".to_owned(),
+        instructions: String::new(),
+        tools: Vec::new(),
+        mcp_servers: Vec::new(),
+        default: false,
+        hotkey: None,
+    }
 }
 
-impl PromptDefinitions {
-    pub(crate) fn build_blank() -> PromptDefinition {
-        PromptDefinition {
-            name: "blank".to_owned(),
-            instructions: String::new(),
-            tools: Vec::new(),
-            mcp_servers: Vec::new(),
-            default: false,
+pub(crate) fn override_selections(
+    prompts: &mut [SystemPrompt],
+    tools: Option<&[String]>,
+    servers: Option<&[String]>,
+) {
+    for prompt in prompts {
+        if let Some(tools) = tools {
+            prompt.tools = tools.to_vec();
+        }
+        if let Some(servers) = servers {
+            prompt.mcp_servers = servers.to_vec();
         }
     }
-
-    pub(crate) fn override_selections(
-        &mut self,
-        tools: Option<&[String]>,
-        servers: Option<&[String]>,
-    ) {
-        for prompt in &mut self.prompts {
-            if let Some(tools) = tools {
-                prompt.tools = tools.to_vec();
-            }
-            if let Some(servers) = servers {
-                prompt.mcp_servers = servers.to_vec();
-            }
-        }
-    }
-
-    pub(crate) fn get(&self, name: &str) -> Option<&PromptDefinition> {
-        self.prompts.iter().find(|prompt| prompt.name == name)
-    }
-
-    pub(crate) fn get_blank(&self) -> &PromptDefinition {
-        self.prompts
-            .last()
-            .expect("the blank prompt is always present")
-    }
-
-    pub(crate) fn get_default(&self) -> &PromptDefinition {
-        self.prompts
-            .iter()
-            .find(|prompt| prompt.default)
-            .unwrap_or_else(|| self.get_blank())
-    }
 }
 
-impl PromptDefinition {
+pub(crate) fn get_blank(prompts: &[SystemPrompt]) -> &SystemPrompt {
+    prompts.last().expect("the blank prompt is always present")
+}
+
+pub(crate) fn get_default(prompts: &[SystemPrompt]) -> &SystemPrompt {
+    prompts
+        .iter()
+        .find(|prompt| prompt.default)
+        .unwrap_or_else(|| get_blank(prompts))
+}
+
+impl SystemPrompt {
     fn build_instructions(&self, working_directory: &std::path::Path) -> String {
         let working_directory_message =
             format!("Current working directory: {}", working_directory.display());
@@ -105,17 +95,12 @@ struct Metadata {
 pub(crate) fn load(
     state_directory: &Path,
     servers: &BTreeMap<String, McpServer>,
-) -> Result<(PromptDefinitions, Vec<(Hotkey, String)>), ApplicationError> {
+) -> Result<Vec<SystemPrompt>, ApplicationError> {
     let directory = state_directory.join("system-prompts");
     let entries = match fs::read_dir(&directory) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Ok((
-                PromptDefinitions {
-                    prompts: vec![PromptDefinitions::build_blank()],
-                },
-                Vec::new(),
-            ));
+            return Ok(vec![build_blank()]);
         }
         Err(error) => {
             return Err(ApplicationError::Configuration(format!(
@@ -125,7 +110,6 @@ pub(crate) fn load(
         }
     };
     let mut prompts = Vec::new();
-    let mut hotkeys = Vec::new();
     for entry in entries {
         let entry = entry.map_err(|error| {
             ApplicationError::Configuration(format!("Cannot read {}: {error}", directory.display()))
@@ -134,21 +118,17 @@ pub(crate) fn load(
         if path.extension().is_none_or(|extension| extension != "md") {
             continue;
         }
-        let (prompt, hotkey) = read_prompt(&path, servers)?;
-        if let Some(hotkey) = hotkey {
-            hotkeys.push((hotkey, prompt.name.clone()));
-        }
-        prompts.push(prompt);
+        prompts.push(read_prompt(&path, servers)?);
     }
     validate(&mut prompts)?;
-    prompts.push(PromptDefinitions::build_blank());
-    Ok((PromptDefinitions { prompts }, hotkeys))
+    prompts.push(build_blank());
+    Ok(prompts)
 }
 
 fn read_prompt(
     path: &Path,
     servers: &BTreeMap<String, McpServer>,
-) -> Result<(PromptDefinition, Option<Hotkey>), ApplicationError> {
+) -> Result<SystemPrompt, ApplicationError> {
     let name = path
         .file_stem()
         .and_then(|name| name.to_str())
@@ -192,25 +172,23 @@ fn read_prompt(
             return Err(invalid(format!("duplicate MCP server: {name}")));
         }
     }
-    Ok((
-        PromptDefinition {
-            name,
-            instructions: instructions.to_owned(),
-            tools: metadata.tools,
-            mcp_servers: metadata.mcp_servers,
-            default: metadata.default,
-        },
-        metadata.hotkey,
-    ))
+    Ok(SystemPrompt {
+        name,
+        instructions: instructions.to_owned(),
+        tools: metadata.tools,
+        mcp_servers: metadata.mcp_servers,
+        default: metadata.default,
+        hotkey: metadata.hotkey,
+    })
 }
 
 pub(crate) fn load_selected(
     state_directory: &Path,
     servers: &BTreeMap<String, McpServer>,
     name: &str,
-) -> Result<PromptDefinition, ApplicationError> {
+) -> Result<SystemPrompt, ApplicationError> {
     if name == "blank" {
-        return Ok(PromptDefinitions::build_blank());
+        return Ok(build_blank());
     }
     if !matches!(
         Path::new(name).components().collect::<Vec<_>>().as_slice(),
@@ -223,10 +201,10 @@ pub(crate) fn load_selected(
     let path = state_directory
         .join("system-prompts")
         .join(format!("{name}.md"));
-    read_prompt(&path, servers).map(|(prompt, _)| prompt)
+    read_prompt(&path, servers)
 }
 
-fn validate(prompts: &mut [PromptDefinition]) -> Result<(), ApplicationError> {
+fn validate(prompts: &mut [SystemPrompt]) -> Result<(), ApplicationError> {
     prompts.sort_by(|left, right| left.name.cmp(&right.name));
     let mut defaults = prompts.iter().filter(|prompt| prompt.default);
     if let (Some(first), Some(second)) = (defaults.next(), defaults.next()) {
@@ -238,7 +216,7 @@ fn validate(prompts: &mut [PromptDefinition]) -> Result<(), ApplicationError> {
     Ok(())
 }
 
-impl PromptDefinition {
+impl SystemPrompt {
     pub(crate) fn resolve(&self, working_directory: &Path) -> crate::agent::Prompt {
         crate::agent::Prompt {
             name: self.name.clone(),

@@ -145,3 +145,40 @@ async fn user_sees_benchmark_measurements_when_run_fails() {
     let error = String::from_utf8_lossy(&output.stderr);
     assert!(error.contains("Bad Request"), "{error}");
 }
+
+#[tokio::test]
+async fn user_sees_benchmark_measurements_when_recording_fails() {
+    let (address, _provider) = RecordedProvider::build_llama().start().await;
+    let home = tempfile::tempdir().expect("the test home can be created");
+    build_app_snapshot(home.path())
+        .build_llama(&address)
+        .write()
+        .expect("the application snapshot can be written");
+    std::fs::write(home.path().join(".shodan/recordings"), "file")
+        .expect("the recording path can be occupied");
+    let process = Command::new(env!("CARGO_BIN_EXE_shdn"))
+        .env("HOME", home.path())
+        .current_dir(home.path())
+        .args(["--record", "--benchmark", "--prompt", "Say hello."])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .expect("Shodan starts");
+    let output = timeout(Duration::from_secs(10), process.wait_with_output())
+        .await
+        .expect("Shodan exits")
+        .expect("Shodan output is available");
+    assert!(!output.status.success());
+    let result: Value =
+        serde_json::from_slice(&output.stdout).expect("stdout contains a benchmark");
+    assert_eq!(result["status"], "failed");
+    assert!(
+        result["error"]
+            .as_str()
+            .expect("the error is present")
+            .contains("recording")
+    );
+    assert!(result["duration"].as_f64().is_some());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("recording"));
+}

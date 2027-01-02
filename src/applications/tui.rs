@@ -22,8 +22,8 @@ use futures_util::{Stream, StreamExt};
 use ratatui::backend::Backend;
 
 use crate::agent::{
-    AgentInput, ApplicationError, Display, McpStatus, Message, ResponseDelta, ResponseOutcome,
-    TurnOutcome, Update,
+    ApplicationError, ApplicationEvent, ApplicationEventSender, Display, McpStatus, Message,
+    ResponseDelta, ResponseOutcome, TurnOutcome, Update,
 };
 
 #[derive(Clone, Copy)]
@@ -303,7 +303,7 @@ fn apply_update<BackendType: Backend, EventSource>(
         Update::Status(status) => {
             display.status = status;
         }
-        Update::Fatal(error) => return Err(error),
+        Update::Fatal { error, .. } => return Err(error),
         Update::CommandRejected(error) => {
             display
                 .messages
@@ -341,7 +341,13 @@ fn apply_update<BackendType: Backend, EventSource>(
                 tui.screen.input.prepend_text(&text);
             }
         }
-        Update::SessionRequestFinished => {
+        Update::SessionRequestFinished(result) => {
+            if let Err(error) = result {
+                display
+                    .messages
+                    .push(Message::ApplicationError(error.to_string()));
+                tui.turn = TurnState::Stopped;
+            }
             tui.pending_session_requests = tui
                 .pending_session_requests
                 .checked_sub(1)
@@ -382,7 +388,7 @@ pub(crate) struct Settings {
 async fn run_interface<BackendType, EventSource>(
     mut tui: Tui<BackendType, EventSource>,
     settings: Settings,
-    events: AgentInput,
+    events: ApplicationEventSender,
     mut updates: tokio::sync::mpsc::UnboundedReceiver<Update>,
 ) -> Result<(), ApplicationError>
 where
@@ -392,7 +398,7 @@ where
 {
     let initial = match updates.recv().await {
         Some(Update::Started(display)) => Ok(display),
-        Some(Update::Fatal(error)) => Err(error),
+        Some(Update::Fatal { error, .. }) => Err(error),
         _ => Err(ApplicationError::Output(
             "Agent stopped before starting".to_owned(),
         )),
@@ -428,7 +434,7 @@ where
                 let Some(mut update) = update else { break Ok(()); };
                 loop {
                     match apply_update(&mut tui, &mut display, update) {
-                        Ok(Some(event)) => { let _ = events.send(event); }
+                        Ok(Some(event)) => { let _ = events.send(ApplicationEvent::Command(event)); }
                         Ok(None) => {}
                         Err(error) => break 'interface Err(error),
                     }
@@ -453,7 +459,7 @@ where
                 match handle_input(&mut tui, input, &mut display, &hotkeys, status, &settings).await {
                     Ok(Some(event)) => {
                         let exiting = matches!(event, crate::agent::Command::Shutdown);
-                        if events.send(event).is_err() || exiting {
+                        if events.send(ApplicationEvent::Command(event)).is_err() || exiting {
                             break Ok(());
                         }
                     }

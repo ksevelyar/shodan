@@ -1,6 +1,6 @@
 # shdn [![CI](https://github.com/ksevelyar/shodan/actions/workflows/ci.yml/badge.svg)](https://github.com/ksevelyar/shodan/actions/workflows/ci.yml) [![crates.io](https://img.shields.io/crates/v/shdn.svg)](https://crates.io/crates/shdn)
 
-An async agent built around switchable system prompts. Works as cli, tui or library.
+An async agent built around switchable system prompts, available as a TUI, a CLI, or a Rust library.
 
 ![](doc/shodan-1.png)
 ![](doc/shodan-2.png)

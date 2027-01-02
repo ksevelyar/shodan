@@ -28,7 +28,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 #[derive(Clone, Deserialize)]
-pub(crate) struct McpServer {
+pub struct McpServer {
     pub command: Vec<String>,
 }
 

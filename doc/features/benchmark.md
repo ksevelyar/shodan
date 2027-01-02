@@ -30,3 +30,9 @@
 * User receives one JSON object with `status: "failed"`, `error` containing `Bad Request`, `final_message: null`, `tool_calls: 0`, and numeric `duration` and `provider_duration`.
 * Token fields, `peak_context_tokens`, and `output_tokens_per_second` are `null`.
 * Shodan exits unsuccessfully.
+
+### 3. User sees benchmark measurements when recording fails
+* The recordings path is occupied by a file.
+* User runs Shodan with `--record --benchmark --prompt "Say hello."`.
+* User receives a failed benchmark result with the recording error and available measurements.
+* Shodan exits unsuccessfully.

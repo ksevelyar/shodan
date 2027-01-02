@@ -8,7 +8,7 @@ use crate::{
     tools::{ToolCall, ToolOutput},
 };
 
-pub enum Command {
+pub(crate) enum Command {
     Submit(Vec<Message>),
     AbortResponse,
     Shutdown,
@@ -18,13 +18,13 @@ pub enum Command {
 }
 
 #[derive(Clone)]
-pub enum McpStatus {
+pub(crate) enum McpStatus {
     Ready,
     Connecting(Instant),
     Failed(ApplicationError),
 }
 
-pub struct DisplayStatus {
+pub(crate) struct DisplayStatus {
     pub prompt_name: String,
     pub session_start: String,
     pub tool_count: usize,
@@ -35,15 +35,18 @@ pub struct DisplayStatus {
     pub mcp: McpStatus,
 }
 
-pub struct Display {
+pub(crate) struct Display {
     pub messages: Vec<Message>,
     pub status: DisplayStatus,
 }
 
-pub enum Update {
+pub(crate) enum Update {
     Started(Display),
     Status(DisplayStatus),
-    Fatal(ApplicationError),
+    Fatal {
+        error: ApplicationError,
+        statistics: Option<Statistics>,
+    },
     CommandRejected(ApplicationError),
     MessageAdded(Message),
     ResponseDelta(ResponseDelta),
@@ -52,21 +55,21 @@ pub enum Update {
         messages: Vec<Message>,
         prefill: Option<String>,
     },
-    SessionRequestFinished,
+    SessionRequestFinished(Result<(), ApplicationError>),
     TurnFinished(TurnOutcome),
 }
 
-pub enum ResponseDelta {
+pub(crate) enum ResponseDelta {
     Text(String),
     Thinking(String),
 }
 
-pub enum ResponseOutcome {
+pub(crate) enum ResponseOutcome {
     Completed { calls: Vec<ToolCall> },
     Interrupted { error: Option<String> },
 }
 
-pub enum TurnOutcome {
+pub(crate) enum TurnOutcome {
     Completed {
         response: String,
         statistics: Statistics,
@@ -202,6 +205,7 @@ fn display_partial(partial: &PartialResponse) -> Option<Message> {
 
 pub use crate::providers::{Model, ProviderSelection, ThinkingLevel};
 pub use crate::sessions::Statistics;
+pub use crate::tools::McpServer;
 
 #[derive(Clone)]
 pub struct Prompt {
@@ -219,6 +223,223 @@ impl Default for Prompt {
             tools: Vec::new(),
             mcp_servers: Vec::new(),
         }
+    }
+}
+
+#[doc = "A failed submission, distinguishing turn failures from agent failures."]
+#[derive(Debug)]
+pub enum SubmitError {
+    #[doc = "The turn failed or the submission was rejected; the agent can continue."]
+    Turn {
+        error: ApplicationError,
+        statistics: Option<Box<Statistics>>,
+    },
+    #[doc = "The agent stopped or could not process the operation."]
+    Agent {
+        error: ApplicationError,
+        statistics: Option<Box<Statistics>>,
+    },
+}
+
+impl fmt::Display for SubmitError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Turn { error, .. } | Self::Agent { error, .. } => error.fmt(formatter),
+        }
+    }
+}
+
+impl Error for SubmitError {}
+
+enum Pending {
+    Session,
+    Turn,
+}
+
+#[doc = "A running agent. Call `shutdown` to wait for it to stop and report errors. Dropping the handle aborts its task."]
+pub struct Agent {
+    events: ApplicationEventSender,
+    updates: mpsc::UnboundedReceiver<Update>,
+    task: tokio::task::JoinHandle<Result<(), ApplicationError>>,
+    pending: Option<Pending>,
+    mcp_status: Option<McpStatus>,
+}
+
+impl Agent {
+    fn spawn(
+        agent: AgentRuntime,
+        events: ApplicationEventSender,
+        updates: mpsc::UnboundedReceiver<Update>,
+    ) -> Self {
+        Self {
+            events,
+            updates,
+            task: tokio::spawn(agent.run()),
+            pending: None,
+            mcp_status: None,
+        }
+    }
+
+    #[doc = "Starts a new conversation and waits for it to be initialized.\n\n# Errors\nReturns an error if the session cannot be started or the agent stops."]
+    pub async fn start_session(&mut self, prompt: Prompt) -> Result<(), ApplicationError> {
+        self.finish_pending().await?;
+        self.send(Command::StartSession { prompt })?;
+        self.pending = Some(Pending::Session);
+        loop {
+            match self.receive().await? {
+                Update::SessionRequestFinished(result) => {
+                    self.pending = None;
+                    return result;
+                }
+                Update::Fatal { error, .. } => return Err(error),
+                _ => {}
+            }
+        }
+    }
+
+    #[doc = "Submits messages and waits for the final response. If the future is dropped, the next operation aborts the pending turn before continuing.\n\n# Errors\nReturns an error if the turn fails, is aborted, or the agent stops."]
+    pub async fn submit(
+        &mut self,
+        messages: Vec<Message>,
+    ) -> Result<(String, Statistics), SubmitError> {
+        self.finish_pending()
+            .await
+            .map_err(|error| SubmitError::Agent {
+                error,
+                statistics: None,
+            })?;
+        loop {
+            match &self.mcp_status {
+                Some(McpStatus::Ready) => break,
+                Some(McpStatus::Failed(error)) => {
+                    return Err(SubmitError::Turn {
+                        error: error.clone(),
+                        statistics: None,
+                    });
+                }
+                Some(McpStatus::Connecting(_)) | None => {}
+            }
+            if let Update::Fatal { error, statistics } =
+                self.receive().await.map_err(|error| SubmitError::Agent {
+                    error,
+                    statistics: None,
+                })?
+            {
+                return Err(SubmitError::Agent {
+                    error,
+                    statistics: statistics.map(Box::new),
+                });
+            }
+        }
+        self.send(Command::Submit(messages))
+            .map_err(|error| SubmitError::Agent {
+                error,
+                statistics: None,
+            })?;
+        self.pending = Some(Pending::Turn);
+        loop {
+            match self.receive().await.map_err(|error| SubmitError::Agent {
+                error,
+                statistics: None,
+            })? {
+                Update::TurnFinished(outcome) => {
+                    self.pending = None;
+                    return match outcome {
+                        TurnOutcome::Completed {
+                            response,
+                            statistics,
+                        } => Ok((response, statistics)),
+                        TurnOutcome::Failed { error, statistics } => Err(SubmitError::Turn {
+                            error,
+                            statistics: Some(Box::new(statistics)),
+                        }),
+                        TurnOutcome::Aborted => Err(SubmitError::Turn {
+                            error: ApplicationError::Provider("Request was aborted".to_owned()),
+                            statistics: None,
+                        }),
+                    };
+                }
+                Update::CommandRejected(error) => {
+                    self.pending = None;
+                    return Err(SubmitError::Turn {
+                        error,
+                        statistics: None,
+                    });
+                }
+                Update::Fatal { error, statistics } => {
+                    return Err(SubmitError::Agent {
+                        error,
+                        statistics: statistics.map(Box::new),
+                    });
+                }
+                _ => {}
+            }
+        }
+    }
+
+    #[doc = "Stops the agent and waits for its task.\n\n# Errors\nReturns an error if the agent cannot shut down successfully."]
+    pub async fn shutdown(mut self) -> Result<(), ApplicationError> {
+        let _ = self.send(Command::Shutdown);
+        (&mut self.task)
+            .await
+            .map_err(|error| ApplicationError::Output(format!("Agent task failed: {error}")))?
+    }
+
+    fn send(&self, command: Command) -> Result<(), ApplicationError> {
+        self.events
+            .send(ApplicationEvent::Command(command))
+            .map_err(|_| {
+                ApplicationError::Output("Agent stopped before receiving the command".to_owned())
+            })
+    }
+
+    async fn finish_pending(&mut self) -> Result<(), ApplicationError> {
+        match &self.pending {
+            Some(Pending::Session) => loop {
+                match self.receive().await? {
+                    Update::SessionRequestFinished(_) => {
+                        self.pending = None;
+                        return Ok(());
+                    }
+                    Update::Fatal { error, .. } => return Err(error),
+                    _ => {}
+                }
+            },
+            Some(Pending::Turn) => {
+                self.send(Command::AbortResponse)?;
+                loop {
+                    match self.receive().await? {
+                        Update::TurnFinished(_) | Update::CommandRejected(_) => {
+                            self.pending = None;
+                            return Ok(());
+                        }
+                        Update::Fatal { error, .. } => return Err(error),
+                        _ => {}
+                    }
+                }
+            }
+            None => Ok(()),
+        }
+    }
+
+    async fn receive(&mut self) -> Result<Update, ApplicationError> {
+        let update = self
+            .updates
+            .recv()
+            .await
+            .ok_or_else(|| ApplicationError::Output("Agent stopped".to_owned()))?;
+        match &update {
+            Update::Started(display) => self.mcp_status = Some(display.status.mcp.clone()),
+            Update::Status(status) => self.mcp_status = Some(status.mcp.clone()),
+            _ => {}
+        }
+        Ok(update)
+    }
+}
+
+impl Drop for Agent {
+    fn drop(&mut self) {
+        self.task.abort();
     }
 }
 
@@ -272,60 +493,79 @@ impl AgentBuilder {
         self
     }
 
+    pub fn with_mcp_servers(
+        mut self,
+        servers: std::collections::BTreeMap<String, McpServer>,
+    ) -> Self {
+        self.mcp_servers = servers;
+        self
+    }
+
+    pub fn with_provider_state_directory(
+        mut self,
+        directory: impl Into<std::path::PathBuf>,
+    ) -> Self {
+        self.provider.state_directory = Some(directory.into());
+        self
+    }
+
+    pub fn with_provider_proxy(mut self, proxy: reqwest::Url) -> Self {
+        self.provider.proxy = Some(proxy);
+        self
+    }
+
+    pub fn with_webpage_proxy(mut self, proxy: reqwest::Url) -> Self {
+        self.webpage_proxy = Some(proxy);
+        self
+    }
+
+    pub(crate) fn with_provider_models(mut self, models: Vec<Model>) -> Self {
+        self.provider.models = models;
+        self
+    }
+
+    pub(crate) fn with_other_providers(
+        mut self,
+        providers: Vec<providers::ProviderSettings>,
+    ) -> Self {
+        self.other_providers = providers;
+        self
+    }
+
+    pub(crate) fn with_recording(mut self, record: bool) -> Self {
+        self.record = record;
+        self
+    }
+
+    pub(crate) fn with_selected_session(
+        mut self,
+        session: Option<crate::sessions::SelectedSession>,
+    ) -> Self {
+        self.selected_session = session;
+        self
+    }
+
+    #[doc = "Initializes the agent and spawns its event loop on the Tokio runtime.\n\n# Errors\nReturns an error if the agent cannot be initialized."]
+    pub async fn spawn(self) -> Result<Agent, ApplicationError> {
+        let (agent, input, updates) = self.build().await?;
+        Ok(Agent::spawn(agent, input, updates))
+    }
+
     #[doc = "# Errors\nReturns an error if the agent cannot be initialized."]
-    pub async fn build(
+    pub(crate) async fn build(
         self,
-    ) -> Result<(Agent, AgentInput, mpsc::UnboundedReceiver<Update>), ApplicationError> {
+    ) -> Result<
+        (
+            AgentRuntime,
+            ApplicationEventSender,
+            mpsc::UnboundedReceiver<Update>,
+        ),
+        ApplicationError,
+    > {
         let (event_sender, events) = mpsc::unbounded_channel();
-        let state = build_agent(self, event_sender.clone()).await?;
         let (updates, receiver) = mpsc::unbounded_channel();
-        Ok((
-            Agent {
-                state,
-                events,
-                updates,
-            },
-            AgentInput {
-                events: event_sender,
-            },
-            receiver,
-        ))
-    }
-}
-
-#[derive(Clone)]
-pub struct AgentInput {
-    events: ApplicationEventSender,
-}
-
-impl AgentInput {
-    #[doc = "# Errors\nReturns an error if the agent has stopped."]
-    pub fn send(&self, command: Command) -> Result<(), ApplicationError> {
-        self.events
-            .send(ApplicationEvent::Command(command))
-            .map_err(|_| {
-                ApplicationError::Output("Agent stopped before receiving the command".to_owned())
-            })
-    }
-}
-
-pub struct Agent {
-    state: AgentState,
-    events: ApplicationEvents,
-    updates: mpsc::UnboundedSender<Update>,
-}
-
-impl Agent {
-    #[doc = "# Errors\nReturns an error if the agent cannot run."]
-    pub async fn run(mut self) -> Result<(), ApplicationError> {
-        let display = Display {
-            messages: build_display_messages(&self.state.session.history),
-            status: self.state.get_display_status(),
-        };
-        if self.updates.send(Update::Started(display)).is_err() {
-            return Ok(());
-        }
-        run_events(&mut self.state, &mut self.events, self.updates).await
+        let agent = build_agent(self, event_sender.clone(), events, updates).await?;
+        Ok((agent, event_sender, receiver))
     }
 }
 
@@ -449,7 +689,9 @@ struct ActiveTurn {
     aborted: bool,
 }
 
-struct AgentState {
+pub(crate) struct AgentRuntime {
+    events: ApplicationEvents,
+    update_sender: mpsc::UnboundedSender<Update>,
     session: Session,
     next_turn_id: u64,
     models: Vec<(String, providers::Model)>,
@@ -461,7 +703,62 @@ struct AgentState {
     mcp_tools: Vec<serde_json::Value>,
 }
 
-impl AgentState {
+impl AgentRuntime {
+    pub(crate) async fn run(mut self) -> Result<(), ApplicationError> {
+        let display = Display {
+            messages: build_display_messages(&self.session.history),
+            status: self.get_display_status(),
+        };
+        if self.update_sender.send(Update::Started(display)).is_err() {
+            return Ok(());
+        }
+
+        loop {
+            let Some(event) = self.events.recv().await else {
+                return Ok(());
+            };
+            let is_delta = matches!(
+                &event,
+                ApplicationEvent::Provider(
+                    ProviderEvent::TextDelta { .. } | ProviderEvent::ThinkingDelta { .. }
+                )
+            );
+            let result = match event {
+                ApplicationEvent::Command(command) => apply_command(&mut self, command).await,
+                ApplicationEvent::Provider(event) => {
+                    apply_provider_event(&mut self, event).map(|()| false)
+                }
+                ApplicationEvent::Tool(event) => apply_tool_event(&mut self, event).map(|()| false),
+            };
+            if let Err(error) = &result {
+                let statistics = self.active_turn.take().map(|_| {
+                    self.session.finish_turn_measurement();
+                    self.session.statistics.clone()
+                });
+                self.updates.push(Update::Fatal {
+                    error: error.clone(),
+                    statistics,
+                });
+            }
+            if !is_delta
+                && self
+                    .update_sender
+                    .send(Update::Status(self.get_display_status()))
+                    .is_err()
+            {
+                return Ok(());
+            }
+            for update in self.updates.drain(..) {
+                if self.update_sender.send(update).is_err() {
+                    return Ok(());
+                }
+            }
+            if result? {
+                return Ok(());
+            }
+        }
+    }
+
     fn get_display_status(&self) -> DisplayStatus {
         let thinking = self
             .session
@@ -506,7 +803,9 @@ fn validate_tools(prompt: &Prompt) -> Result<(), ApplicationError> {
 async fn build_agent(
     settings: AgentBuilder,
     event_sender: ApplicationEventSender,
-) -> Result<AgentState, ApplicationError> {
+    events: ApplicationEvents,
+    update_sender: mpsc::UnboundedSender<Update>,
+) -> Result<AgentRuntime, ApplicationError> {
     validate_tools(&settings.prompt)?;
     let record = settings.record;
     let models = std::iter::once(&settings.provider)
@@ -577,7 +876,9 @@ async fn build_agent(
         recordings,
         event_sender.clone(),
     );
-    let mut agent = AgentState {
+    let mut agent = AgentRuntime {
+        events,
+        update_sender,
         session,
         next_turn_id: 0,
         models,
@@ -593,7 +894,7 @@ async fn build_agent(
     Ok(agent)
 }
 
-fn configure_tools(agent: &mut AgentState) -> Result<(), ApplicationError> {
+fn configure_tools(agent: &mut AgentRuntime) -> Result<(), ApplicationError> {
     let prompt = agent.session.get_prompt();
     agent.tools.send(crate::tools::Command::Configure {
         session_id: agent.session.get_identifier().to_owned(),
@@ -609,51 +910,7 @@ fn configure_tools(agent: &mut AgentState) -> Result<(), ApplicationError> {
     Ok(())
 }
 
-async fn run_events(
-    agent: &mut AgentState,
-    events: &mut ApplicationEvents,
-    updates: mpsc::UnboundedSender<Update>,
-) -> Result<(), ApplicationError> {
-    loop {
-        let Some(event) = events.recv().await else {
-            return Ok(());
-        };
-        let is_delta = matches!(
-            &event,
-            ApplicationEvent::Provider(
-                ProviderEvent::TextDelta { .. } | ProviderEvent::ThinkingDelta { .. }
-            )
-        );
-        let result = match event {
-            ApplicationEvent::Command(command) => apply_command(agent, command).await,
-            ApplicationEvent::Provider(event) => apply_provider_event(agent, event).map(|()| false),
-            ApplicationEvent::Tool(event) => apply_tool_event(agent, event).map(|()| false),
-        };
-        if let Err(error) = &result {
-            if agent.active_turn.is_some() {
-                fail_active_turn(agent, error.clone());
-            }
-            agent.updates.push(Update::Fatal(error.clone()));
-        }
-        if !is_delta
-            && updates
-                .send(Update::Status(agent.get_display_status()))
-                .is_err()
-        {
-            return Ok(());
-        }
-        for update in agent.updates.drain(..) {
-            if updates.send(update).is_err() {
-                return Ok(());
-            }
-        }
-        if result? {
-            return Ok(());
-        }
-    }
-}
-
-async fn start_session(agent: &mut AgentState, prompt: Prompt) -> Result<(), ApplicationError> {
+async fn start_session(agent: &mut AgentRuntime, prompt: Prompt) -> Result<(), ApplicationError> {
     let prefill = agent.session.start_session(prompt).await?;
     refresh_context_budget(agent)?;
     configure_tools(agent)?;
@@ -664,7 +921,7 @@ async fn start_session(agent: &mut AgentState, prompt: Prompt) -> Result<(), App
     Ok(())
 }
 
-fn queue_response_start(agent: &mut AgentState) {
+fn queue_response_start(agent: &mut AgentRuntime) {
     agent
         .updates
         .push(Update::MessageAdded(Message::ModelResponse {
@@ -674,7 +931,7 @@ fn queue_response_start(agent: &mut AgentState) {
         }));
 }
 
-fn queue_interrupted_response(agent: &mut AgentState, error: Option<String>) {
+fn queue_interrupted_response(agent: &mut AgentRuntime, error: Option<String>) {
     agent
         .updates
         .push(Update::ResponseFinished(ResponseOutcome::Interrupted {
@@ -683,7 +940,7 @@ fn queue_interrupted_response(agent: &mut AgentState, error: Option<String>) {
 }
 
 fn record_tool_result(
-    agent: &mut AgentState,
+    agent: &mut AgentRuntime,
     call_id: String,
     result: ToolOutput,
 ) -> Result<(), ApplicationError> {
@@ -699,7 +956,7 @@ fn record_tool_result(
     Ok(())
 }
 
-fn complete_turn(agent: &mut AgentState) {
+fn complete_turn(agent: &mut AgentRuntime) {
     agent.active_turn = None;
     agent.session.finish_turn_measurement();
     let response = agent
@@ -715,7 +972,7 @@ fn complete_turn(agent: &mut AgentState) {
         }));
 }
 
-fn fail_active_turn(agent: &mut AgentState, error: ApplicationError) {
+fn fail_active_turn(agent: &mut AgentRuntime, error: ApplicationError) {
     agent.active_turn = None;
     agent.session.finish_turn_measurement();
     agent
@@ -726,7 +983,7 @@ fn fail_active_turn(agent: &mut AgentState, error: ApplicationError) {
         }));
 }
 
-fn abort_turn(agent: &mut AgentState) {
+fn abort_turn(agent: &mut AgentRuntime) {
     agent.active_turn = None;
     agent.session.finish_turn_measurement();
     agent
@@ -734,11 +991,11 @@ fn abort_turn(agent: &mut AgentState) {
         .push(Update::TurnFinished(TurnOutcome::Aborted));
 }
 
-fn is_active_turn(agent: &AgentState, id: u64) -> bool {
+fn is_active_turn(agent: &AgentRuntime, id: u64) -> bool {
     agent.active_turn.as_ref().is_some_and(|turn| turn.id == id)
 }
 
-fn validate_submission(agent: &AgentState, messages: &[Message]) -> Result<(), ApplicationError> {
+fn validate_submission(agent: &AgentRuntime, messages: &[Message]) -> Result<(), ApplicationError> {
     if agent.active_turn.is_some() {
         return Err(ApplicationError::Input(
             "A turn is already in progress".to_owned(),
@@ -770,7 +1027,10 @@ fn validate_submission(agent: &AgentState, messages: &[Message]) -> Result<(), A
     Ok(())
 }
 
-fn submit_messages(agent: &mut AgentState, messages: Vec<Message>) -> Result<(), ApplicationError> {
+fn submit_messages(
+    agent: &mut AgentRuntime,
+    messages: Vec<Message>,
+) -> Result<(), ApplicationError> {
     agent.session.start_turn_measurement();
     let id = agent.next_turn_id;
     agent.next_turn_id = agent.next_turn_id.wrapping_add(1);
@@ -788,7 +1048,7 @@ fn submit_messages(agent: &mut AgentState, messages: Vec<Message>) -> Result<(),
     Ok(())
 }
 
-fn start_response(agent: &mut AgentState) -> Result<(), ApplicationError> {
+fn start_response(agent: &mut AgentRuntime) -> Result<(), ApplicationError> {
     agent.session.start_model_response();
     agent.session.start_response_measurement();
     let turn = agent
@@ -808,7 +1068,7 @@ fn start_response(agent: &mut AgentState) -> Result<(), ApplicationError> {
         .send(providers::Command::Request(request))
 }
 
-fn abort_response(agent: &mut AgentState) -> Result<(), ApplicationError> {
+fn abort_response(agent: &mut AgentRuntime) -> Result<(), ApplicationError> {
     let Some(turn) = agent.active_turn.as_mut() else {
         return Ok(());
     };
@@ -826,7 +1086,7 @@ fn abort_response(agent: &mut AgentState) -> Result<(), ApplicationError> {
 }
 
 fn fail_turn(
-    agent: &mut AgentState,
+    agent: &mut AgentRuntime,
     error: ApplicationError,
     cost: Option<f64>,
 ) -> Result<(), ApplicationError> {
@@ -843,7 +1103,7 @@ fn fail_turn(
 }
 
 fn fail_model_request(
-    agent: &mut AgentState,
+    agent: &mut AgentRuntime,
     error: providers::ProviderError,
 ) -> Result<(), ApplicationError> {
     let (error, cost) = match error {
@@ -859,7 +1119,7 @@ fn fail_model_request(
 }
 
 fn finish_model_retries(
-    agent: &mut AgentState,
+    agent: &mut AgentRuntime,
     explanation: &str,
     retries: usize,
     cost: Option<f64>,
@@ -873,7 +1133,7 @@ fn finish_model_retries(
 }
 
 fn complete_model_response(
-    agent: &mut AgentState,
+    agent: &mut AgentRuntime,
     calls: Vec<ToolCall>,
     provider_output: Vec<serde_json::Value>,
     statistics: ResponseStatistics,
@@ -913,7 +1173,7 @@ fn complete_model_response(
 }
 
 fn apply_mcp_configuration(
-    agent: &mut AgentState,
+    agent: &mut AgentRuntime,
     session_id: &str,
     tools: Result<Vec<serde_json::Value>, ApplicationError>,
 ) -> Result<(), ApplicationError> {
@@ -937,7 +1197,7 @@ fn apply_mcp_configuration(
     Ok(())
 }
 
-fn refresh_context_budget(agent: &mut AgentState) -> Result<(), ApplicationError> {
+fn refresh_context_budget(agent: &mut AgentRuntime) -> Result<(), ApplicationError> {
     agent.session.reset_context_budget();
     agent
         .provider_worker
@@ -948,7 +1208,7 @@ fn refresh_context_budget(agent: &mut AgentState) -> Result<(), ApplicationError
 }
 
 fn select_model(
-    agent: &mut AgentState,
+    agent: &mut AgentRuntime,
     provider: String,
     model: &str,
 ) -> Result<(), ApplicationError> {
@@ -966,7 +1226,10 @@ fn select_model(
     refresh_context_budget(agent)
 }
 
-async fn apply_command(agent: &mut AgentState, command: Command) -> Result<bool, ApplicationError> {
+async fn apply_command(
+    agent: &mut AgentRuntime,
+    command: Command,
+) -> Result<bool, ApplicationError> {
     match command {
         Command::Submit(messages) => match validate_submission(agent, &messages) {
             Ok(()) => submit_messages(agent, messages)?,
@@ -975,19 +1238,24 @@ async fn apply_command(agent: &mut AgentState, command: Command) -> Result<bool,
         Command::AbortResponse => abort_response(agent)?,
         Command::Shutdown => return Ok(true),
         Command::StartSession { prompt } => {
-            if agent.active_turn.is_none() {
+            let result = if agent.active_turn.is_none() {
                 match validate_tools(&prompt) {
-                    Ok(()) => start_session(agent, prompt).await?,
-                    Err(error) => agent.updates.push(Update::CommandRejected(error)),
+                    Ok(()) => {
+                        start_session(agent, prompt).await?;
+                        Ok(())
+                    }
+                    Err(error) => Err(error),
                 }
-            }
-            agent.updates.push(Update::SessionRequestFinished);
+            } else {
+                Ok(())
+            };
+            agent.updates.push(Update::SessionRequestFinished(result));
         }
         Command::ReconnectMcp => {
             if agent.active_turn.is_none() {
                 configure_tools(agent)?;
             }
-            agent.updates.push(Update::SessionRequestFinished);
+            agent.updates.push(Update::SessionRequestFinished(Ok(())));
         }
         Command::SelectModel { provider, model } => {
             select_model(agent, provider, &model)?;
@@ -997,7 +1265,7 @@ async fn apply_command(agent: &mut AgentState, command: Command) -> Result<bool,
 }
 
 fn apply_provider_event(
-    agent: &mut AgentState,
+    agent: &mut AgentRuntime,
     event: ProviderEvent,
 ) -> Result<(), ApplicationError> {
     if let ProviderEvent::RequestFailed {
@@ -1090,7 +1358,7 @@ fn apply_provider_event(
     Ok(())
 }
 
-fn apply_tool_event(agent: &mut AgentState, event: ToolEvent) -> Result<(), ApplicationError> {
+fn apply_tool_event(agent: &mut AgentRuntime, event: ToolEvent) -> Result<(), ApplicationError> {
     match event {
         ToolEvent::McpConnected { session_id, tools } => {
             apply_mcp_configuration(agent, &session_id, tools)?;

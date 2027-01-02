@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+* add experimental library api
+* run tools concurrently
+
 ## 0.41.0
 * optimize restored conversation rendering
 * unify application event loop across interfaces

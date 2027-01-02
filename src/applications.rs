@@ -11,7 +11,7 @@ use crate::{
 };
 
 pub(crate) async fn run_agent(
-    agent: crate::agent::Agent,
+    agent: crate::agent::AgentRuntime,
     frontend: impl std::future::Future<Output = Result<(), crate::agent::ApplicationError>>,
 ) -> Result<(), crate::agent::ApplicationError> {
     let mut tasks = tokio::task::JoinSet::new();

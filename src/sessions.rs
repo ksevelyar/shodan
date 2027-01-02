@@ -94,7 +94,7 @@ use crate::{
     tools::{ToolCall, ToolOutput},
 };
 
-#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Statistics {
     pub total_input_tokens: u64,
     pub total_cached_tokens: u64,
